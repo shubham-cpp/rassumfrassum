@@ -37,6 +37,12 @@ jobs:
       if: runner.os != 'Windows'
       run: npm install --silent --prefix test/vue/fixture
 
+    # For the tsc test, which needs 'tsc --lsp'.  Not on Windows,
+    # where that test is skipped.
+    - name: Install TypeScript 7
+      if: runner.os != 'Windows'
+      run: npm install --silent -g typescript@7
+
     - name: Run tests
       shell: bash
       # Timing-sensitive tests get flaky when 8 of them compete for
