@@ -2934,7 +2934,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Scope:** S
 
 ### Checkpoint CI-C (after CI-14)
-- [ ] `test/run-all.sh` green; ruff + basedpyright report zero findings; cleanup rows #1–#9 each covered by a passing scenario.
+- [x] `test/run-all.sh` green; ruff + basedpyright report zero findings; cleanup rows #1–#9 each covered by a passing scenario. (138 passed on both lanes after CI-14. Rows: 1 crash-secondary-keeps-session, crash-write-error; 2 crash-exit-after-reply; 3 crash-inflight-aggregation, crash-inflight-single; 4 crash-vue-broker-answers; 5 crash-server-request-orphaned; 6 crash-stash-dropped; 7 crash-command-owner-dead; 8 crash-unregister; 9 crash-progress-ended.)
 - [ ] USER GATE (non-blocking): Kate with `kate-vue` on the `kate-impl` build: `pkill -9 -f vtsls` → template features keep working, nothing hangs.
 
 ## Task CI-15: Republish aggregated diagnostics without the dead server
