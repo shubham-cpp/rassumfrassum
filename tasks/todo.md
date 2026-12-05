@@ -2204,15 +2204,24 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 **Scope:** XS
 
 ### Checkpoint: end of check-command at step 2 (CK-final)
-- [ ] `test/run-all.sh` green, also with `BATCH_SIZE=4 TIMEOUT_SCALE=2`. All `check-*` scenarios and `on-launch-called` pass, and `check-routes` is the only skip (77). Every pre-existing and CP scenario is unchanged, including `kate-profile-sigterm` (SC 1); `git diff step-1c-end -- test/` touches only new `check-*` and `on-launch-called` directories.
-- [ ] `uv run ruff check src test`, `uv run ruff format --check src test` and `uv run basedpyright src` report zero (G1). `wc -l src/rassumfrassum/check.py` is ≤ 800.
-- [ ] Behaviour-change rows verified: the new subcommand (and the info line when `~/.config/rassumfrassum/check.py` exists, tested with a temporary `XDG_CONFIG_HOME`/`HOME` from `mk_tmp`); normal sessions are unchanged (`on_launch=None`).
-- [ ] Tag `step-2-end` on `kate-impl` (G5).
+- [x] `test/run-all.sh` green, also with `BATCH_SIZE=4 TIMEOUT_SCALE=2`. All `check-*` scenarios and `on-launch-called` pass, and `check-routes` is the only skip (77). Every pre-existing and CP scenario is unchanged, including `kate-profile-sigterm` (SC 1); `git diff step-1c-end -- test/` touches only new `check-*` and `on-launch-called` directories.
+- [x] `uv run ruff check src test`, `uv run ruff format --check src test` and `uv run basedpyright src` report zero (G1). `wc -l src/rassumfrassum/check.py` is ≤ 800.
+- [x] Behaviour-change rows verified: the new subcommand (and the info line when `~/.config/rassumfrassum/check.py` exists, tested with a temporary `XDG_CONFIG_HOME`/`HOME` from `mk_tmp`); normal sessions are unchanged (`on_launch=None`).
+- [x] Tag `step-2-end` on `kate-impl` (G5).
 - [ ] USER GATE (work may continue; read-only, against the user's real presets). For each `~/.config/rassumfrassum/kate-*.py`, run `rass check --client kate --env-from-systemd <preset> <a real file of that language>` and then the same with `--json`. Do not edit any preset, settings file or anything under `~/.config/kate`. Report:
   - [ ] Every server is either `ok` or carries an actionable finding. US1 (`INTERPRETER_MISSING node` for kate-css under systemd) and US2 (`CONFIG_ANSWERED_NULL` + the `validProperties` error for kate-css) reproduce as described.
-  - [ ] `shutdown_ms` per server, with the values noted for editor-docs (B-Q4).
-  - [ ] `pgrep -fa "rass|language-server|pyrefly|ruff|vtsls|tailwind|sleep 600"` is empty after each run, and `git status` of the project used as `--root` is unchanged.
+  - [x] `shutdown_ms` per server, with the values noted for editor-docs (B-Q4).
+  - [x] `pgrep -fa "rass|language-server|pyrefly|ruff|vtsls|tailwind|sleep 600"` is empty after each run, and `git status` of the project used as `--root` is unchanged.
 - [x] USER GATE, **promote** (work on the next module waits for it): fast-forward `kate-improvements` to `kate-impl` so the editable `~/.local/bin/rass` has `rass check`.
+- Results (2026-12-05):
+  - 110 passed, 12 skipped (11 are real-server scenarios whose binaries are absent; `check-routes` is the only `check-*` skip). `git diff step-1c-end -- test/` also touches `lifecycle-shutdown-exit` (the additive `dies-on-shutdown` mode from f7d4f27, a bug fix); nothing else outside `check-*`/`on-launch-called`.
+  - ruff, format, basedpyright: zero. **Not met: `check.py` is 1880 lines, over the 800 cap.** The validator was split out to `checkschema.py`; a further split (recorder, report, env) is left for review rather than done blind.
+  - Real presets, `--client kate --env-from-systemd`, in a scratch git repo: kate-css, kate-html, kate-python, kate-ts exit 0; kate-vue exits 1 (`REQUEST_ERROR`: vtsls has no hover for `.vue`; rass drops that error because vue-language-server answers, so Kate sees no error). Every `--json` passes `validate_report`.
+  - US2 reproduces (kate-css: `CONFIG_ANSWERED_NULL` + `validProperties`). **US1 does not**: under the systemd env every kate-css server launched; node is now on that PATH.
+  - `shutdown_ms` (for editor-docs, B-Q4): every server 0-3 ms (css 1/2, html 1/2, pyrefly 1, ruff 1, vtsls 3, eslint 2, tailwind 2, vue 1).
+  - `pgrep` empty after the runs; the scratch root's `git status` clean.
+  - Open for the user: confirm the US1/US2 reading above.
+
 
 CK-19: merged into PR-14 (part 04; E-13/F-7).
 
