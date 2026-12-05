@@ -3612,8 +3612,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-toml-presets.md §2, §5, Code Style (`origin`); CONVENTIONS `ServerSpec`, `Preset` rows; G6
 **Description:** Apply the "Decided" items of the TP Module notes as spec text, with the exact lines quoted in the commit message. No code. CONVENTIONS: `Preset.path` and `ServerSpec.origin` are `field(compare=False)`. SPEC-toml-presets: `--logic-class` overrides a TOML `logic_class` (U12); owner errors are re-raised once with the `FILE: routes.<key>: ` / `FILE: servers[i].<key>: ` prefix.
 **Acceptance criteria:**
-- [ ] Every TP "Decided" note has a matching spec line; no other spec text changes.
-- [ ] User sign-off recorded at checkpoint TP-A.
+- [x] Every TP "Decided" note has a matching spec line; no other spec text changes.
+- [ ] User sign-off recorded at checkpoint TP-A. (Pending: amendments committed, awaiting the user.)
 **Verification:** `git diff --stat` shows only `spec/SPEC-toml-presets.md` and `spec/CONVENTIONS.md`; std checks (smoke).
 **Dependencies:** server-spec module complete.
 **Files likely touched:** `spec/SPEC-toml-presets.md`, `spec/CONVENTIONS.md`.

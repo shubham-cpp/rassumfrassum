@@ -66,6 +66,7 @@ Errors are `SpecError` (CONVENTIONS §Exceptions) whose text starts `FILE: key.p
 - `cmd` only: `command` gets "unknown key (did you mean 'cmd'?)", with no alias (B-n3).
 - Route values are D8 route words (`primary`, `first`, `all`, `none`) or labels. Whether a word is valid for a family, and `intercepts` conflicts, are preset-routing's checks.
 - `logic_class` must be importable from rass's environment (bundled presets, installed packages). Classes defined in user files stay in `.py` presets.
+- `--logic-class=X` on the command line overrides a TOML `logic_class`, exactly as it overrides a `.py` preset's (U12).
 
 ### 2. Loading
 
@@ -105,7 +106,7 @@ A TOML preset is self-contained: no `extends`, no Python layers, no user code ru
 | wrong type | `servers[0].cmd: expected a list of strings, got a string (use a list)` |
 | `version` | `version: required; this rass understands version 1` |
 | unset env var / bad `${…}` | §3 |
-| owner validation | the owner's message, prefixed by the key path (`servers[2]: …`, `routes.hover: …`) |
+| owner validation | the owner's message, prefixed by the key path (`servers[2]: …`, `routes.hover: …`). `tomlpreset.py` catches the owner's `SpecError` once (`try/except SpecError`) and re-raises it with the `FILE: routes.<key>: ` or `FILE: servers[i].<key>: ` prefix, exactly once; a message that already carries the prefix (via `origin`) is not prefixed again |
 
 - Line numbers appear **only** for syntax errors. Semantic errors carry the key path, never a guessed line.
 - Suggestions: `difflib.get_close_matches(key, allowed, n=1, cutoff=0.6)`.
