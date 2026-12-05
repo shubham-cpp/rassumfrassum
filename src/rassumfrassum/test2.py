@@ -39,6 +39,37 @@ class LspTestEndpoint:
         self.writer = writer
         self.name = name
         self._next_id = 1
+        # Messages skipped by read_response/read_notification/read_request,
+        # kept in arrival order for later reads instead of being dropped.
+        self._inbox: list[JSON] = []
+
+    def _take_from_inbox(self, pred: Callable[[JSON], bool]) -> JSON | None:
+        """Remove and return the first inbox message matching PRED."""
+        for i, msg in enumerate(self._inbox):
+            if pred(msg):
+                return self._inbox.pop(i)
+        return None
+
+    def drain_inbox(self) -> list[JSON]:
+        """Return the skipped messages kept so far, and empty the inbox."""
+        msgs, self._inbox = self._inbox, []
+        return msgs
+
+    async def send_raw(self, obj: JSON) -> None:
+        """Send OBJ framed but otherwise verbatim (no 'jsonrpc' or 'id' added)."""
+        await write_message(self.writer, obj)
+
+    async def wait_eof(self, timeout_sec: float) -> None:
+        """
+        Wait for rass to close our stdin.  Raises AssertionError if a
+        message arrives (or is in the inbox) first, and
+        asyncio.TimeoutError on timeout.
+        """
+        if self._inbox:
+            raise AssertionError(f"Expected EOF, but inbox has: {self._inbox[0]}")
+        msg = await asyncio.wait_for(read_message(self.reader), timeout=timeout_sec)
+        if msg is not None:
+            raise AssertionError(f"Expected EOF, but got: {msg}")
 
     @staticmethod
     async def create(name : str = "client") -> 'LspTestEndpoint':
@@ -78,8 +109,12 @@ class LspTestEndpoint:
         This is useful when you need to verify what message arrives (or doesn't)
         without filtering.
 
+        Messages kept in the inbox come first, in arrival order.
+
         Raises asyncio.TimeoutError if no message arrives within timeout.
         """
+        if self._inbox:
+            return self._inbox.pop(0)
         msg = await asyncio.wait_for(
             read_message(self.reader),
             timeout=timeout_sec
@@ -90,6 +125,10 @@ class LspTestEndpoint:
 
     async def read_notification(self, method: str) -> JSON:
         """Read messages until we get a notification with the given method."""
+        kept = self._take_from_inbox(
+            lambda m: 'id' not in m and m.get('method') == method)
+        if kept is not None:
+            return kept['params']
         while True:
             msg = await read_message(self.reader)
             if not msg:
@@ -98,6 +137,7 @@ class LspTestEndpoint:
             # Skip responses (have 'id' field)
             if 'id' in msg:
                 log(self.name, f"Skipping non-notification: {msg}")
+                self._inbox.append(msg)
                 continue
 
             # Check if it's the notification we want
@@ -105,9 +145,14 @@ class LspTestEndpoint:
                 return msg['params']
 
             log(self.name, f"Skipping uninteresting notification: {msg}")
+            self._inbox.append(msg)
 
     async def read_request(self, method) -> tuple[int, JSON]:
         """Read messages until we get a request for the given method"""
+        kept = self._take_from_inbox(
+            lambda m: 'id' in m and m.get('method') == method)
+        if kept is not None:
+            return (kept["id"], cast(JSON, kept.get('params')))
         while True:
             msg = await read_message(self.reader)
             if not msg:
@@ -115,18 +160,25 @@ class LspTestEndpoint:
 
             if 'id' not in msg:
                 log(self.name, f"Skipping notification: {msg}")
+                self._inbox.append(msg)
                 continue
 
             if 'method' not in msg:
                 log(self.name, f"Skipping server response: {msg}")
+                self._inbox.append(msg)
                 continue
 
             if  msg["method"] == method:
                 return (msg["id"], cast(JSON, msg.get('params')))
             log(self.name, f"Skipping uninteresting request: {msg}")
+            self._inbox.append(msg)
 
     async def read_response(self, req_id: int) -> JSON:
         """Read messages until we get a response with the given id."""
+        kept = self._take_from_inbox(
+            lambda m: 'method' not in m and m.get('id') == req_id)
+        if kept is not None:
+            return kept
         while True:
             msg = await read_message(self.reader)
             if not msg:
@@ -135,11 +187,13 @@ class LspTestEndpoint:
             # Skip notifications (no 'id' field)
             if 'id' not in msg:
                 log(self.name, f"Skipping notification: {msg.get('method')}")
+                self._inbox.append(msg)
                 continue
 
             # Skip server requests (have both 'id' and 'method')
             if 'method' in msg:
                 log(self.name, f"Skipping server request: {msg.get('method')} id={msg['id']}")
+                self._inbox.append(msg)
                 continue
 
             # Check if it's the response we want
@@ -147,6 +201,7 @@ class LspTestEndpoint:
                 return msg
 
             log(self.name, f"Skipping response: id={msg['id']}")
+            self._inbox.append(msg)
 
     async def initialize(
         self,
@@ -228,7 +283,12 @@ class LspTestEndpoint:
             sys.exit(0)
 
     async def assert_no_message_pending(self, timeout_sec: float) -> None:
-        """Assert that no message arrives within the given timeout."""
+        """
+        Assert that no message arrives within the given timeout, and that
+        no skipped message is waiting in the inbox.
+        """
+        if self._inbox:
+            raise AssertionError(f"Expected no message, but inbox has: {self._inbox[0]}")
         try:
             msg = await asyncio.wait_for(
                 read_message(self.reader),
