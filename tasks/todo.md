@@ -1466,10 +1466,10 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Cancel the leftover reader, writer and stderr tasks.
 - On Windows, call `terminate()`/`kill()` on the child only.
 **Acceptance criteria:**
-- [ ] New `test/exit-reaps-grandchildren` passes. s1 runs with `--spawn-grandchild --lsp-exit --pid-file`. After the Kate sequence (id-less `shutdown` + `exit`), rc is 0 and the grandchild is dead within one scaled bound. `exit 77` on Windows.
-- [ ] `hung-server-does-not-block` (the stalled s2 never gets `exit`; its group is killed after `EXIT_GRACE_S + TERM_GRACE_S`), `lifecycle-shutdown-exit` `stubborn` and `hung-server-fatal` are green.
-- [ ] `grep -n "wait_closed(" src/rassumfrassum/rassum.py` is empty.
-- [ ] `pgrep -f "sleep 600"` is empty after the full loop (the toy grandchild is `sleep 600`).
+- [x] New `test/exit-reaps-grandchildren` passes. s1 runs with `--spawn-grandchild --lsp-exit --pid-file`. After the Kate sequence (id-less `shutdown` + `exit`), rc is 0 and the grandchild is dead within one scaled bound. `exit 77` on Windows.
+- [x] `hung-server-does-not-block` (the stalled s2 never gets `exit`; its group is killed after `EXIT_GRACE_S + TERM_GRACE_S`), `lifecycle-shutdown-exit` `stubborn` and `hung-server-fatal` are green.
+- [x] `grep -n "wait_closed(" src/rassumfrassum/rassum.py` is empty.
+- [x] `pgrep -f "sleep 600"` is empty after the full loop (the toy grandchild is `sleep 600`).
 **Verification:** std with `bash test/exit-reaps-grandchildren/run.sh`.
 **Dependencies:** CP-9
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/exit-reaps-grandchildren/*`.

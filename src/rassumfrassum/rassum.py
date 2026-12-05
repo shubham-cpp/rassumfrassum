@@ -5,7 +5,9 @@ rassumfrassum - A simple LSP multiplexer that forwards JSONRPC messages.
 import argparse
 import asyncio
 import json
+import os
 import shlex
+import signal
 import sys
 import time
 import traceback
@@ -72,9 +74,13 @@ _NON_IDEMPOTENT = frozenset(
     }
 )
 
-# After the client's 'exit' (or EOF), how long each reaping step
-# waits: servers get this long to exit, then SIGTERM, then SIGKILL
+# From the reap clock's start (the last 'exit' enqueued, client EOF),
+# how long servers get to exit on their own (SPEC-core-protocol §2.4)
 EXIT_GRACE_S = 1.0
+
+# Then each server's process group gets SIGTERM, and this long before
+# SIGKILL
+TERM_GRACE_S = 0.5
 
 
 # A server whose input queue grows past this has stopped reading
@@ -121,6 +127,8 @@ class InferiorProcess:
         # Set past HUNG_QUEUE_BYTES; nothing more is queued then
         self.hung = False
         self.on_hung: Callable[[InferiorProcess], None] | None = None
+        # The server's own process group (see _own_group), or None
+        self.pgid: int | None = None
 
     def __repr__(self):
         return f"InferiorProcess({self.name})"
@@ -184,8 +192,14 @@ async def server_writer(proc: InferiorProcess) -> None:
         debug(f"[{proc.name}] stdin closed: {e!r}")
     finally:
         proc.writer_done = True
+        # Never wait on the pipe: drop unwritten bytes rather than
+        # block on a server that stopped reading
         try:
-            stdin.close()
+            transport = stdin.transport
+            if transport.get_write_buffer_size() > 0:
+                transport.abort()
+            else:
+                stdin.close()
         except Exception:  # noqa: BLE001, S110 (already closed)
             pass
 
@@ -253,33 +267,89 @@ async def launch_server(
     server = Server(spec=spec)
     proc = InferiorProcess(process=process, server=server)
     proc.stderr_mode = stderr_mode
+    proc.pgid = _own_group(process.pid)
     server.cookie = proc
     return proc
+
+
+def _own_group(pid: int) -> int | None:
+    """PID's process group, which launch() made its own; None if not
+    POSIX or if it is rass's group, which is never signalled."""
+    if os.name != 'posix':
+        return None
+    try:
+        pgid = os.getpgid(pid)
+    except (ProcessLookupError, PermissionError):
+        return None
+    return pgid if pgid != os.getpgrp() else None
 
 
 def _drop_optional(e: ServerLaunchError) -> None:
     warn(f"optional server '{e.label}' not started: {e.reason_text}")
 
 
-async def abort_started(procs: list[InferiorProcess]) -> None:
-    """Terminate PROCS, then kill those still alive after EXIT_GRACE_S."""
-    for step in ("terminate", "kill"):
-        alive = [p for p in procs if p.process.returncode is None]
-        if not alive:
+def _group_alive(p: InferiorProcess) -> bool:
+    """Whether P's process group still has members (its leader may be
+    gone), or, without a group, whether P itself still runs."""
+    if p.pgid is None:
+        return p.process.returncode is None
+    try:
+        os.killpg(p.pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # a member we may not signal; still there
+    return True
+
+
+def _signal(p: InferiorProcess, sig: int) -> None:
+    """Send SIG to P's process group, or (no group, Windows) to P."""
+    try:
+        if p.pgid is not None:
+            os.killpg(p.pgid, sig)
+        elif sig == signal.SIGTERM:
+            p.process.terminate()
+        else:
+            p.process.kill()
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+async def _wait_exits(procs: list[InferiorProcess], timeout: float) -> None:
+    """Wait up to TIMEOUT for PROCS' leaders to exit and their groups
+    to empty."""
+    end = time.monotonic() + timeout
+    waits = [
+        asyncio.ensure_future(p.process.wait())
+        for p in procs
+        if p.process.returncode is None
+    ]
+    if waits:
+        _, pending = await asyncio.wait(waits, timeout=timeout)
+        for w in pending:
+            w.cancel()
+    # Grandchildren outlive their leader by a moment after a group signal
+    while any(_group_alive(p) for p in procs) and time.monotonic() < end:
+        await asyncio.sleep(0.02)
+
+
+async def kill_groups(procs: list[InferiorProcess]) -> None:
+    """SIGTERM every group of PROCS that still has members, wait
+    TERM_GRACE_S, then SIGKILL what is left (SPEC-core-protocol §2.4)."""
+    for sig in (signal.SIGTERM, getattr(signal, 'SIGKILL', signal.SIGTERM)):
+        live = [p for p in procs if _group_alive(p)]
+        if not live:
             return
-        for p in alive:
-            try:
-                if step == "terminate":
-                    p.process.terminate()
-                else:
-                    p.process.kill()
-            except ProcessLookupError:
-                pass
-        waits = [p.process.wait() for p in alive]
-        try:
-            await asyncio.wait_for(asyncio.gather(*waits), EXIT_GRACE_S)
-        except asyncio.TimeoutError:
-            pass
+        for p in live:
+            name = getattr(signal.Signals(sig), 'name', str(sig))
+            warn(f"Server {p.name} did not exit; sending {name}")
+            _signal(p, sig)
+        await _wait_exits(live, TERM_GRACE_S)
+
+
+async def abort_started(procs: list[InferiorProcess]) -> None:
+    """Kill PROCS' groups after a failed launch."""
+    await kill_groups(procs)
 
 
 async def launch_servers(
@@ -387,6 +457,8 @@ async def run_multiplexer(
     # Set when rass ends the session itself (a hung server): the client
     # reader is cancelled and leaves through its normal cleanup
     quitting = False
+    # Set by reap_servers before it cancels the leftover readers
+    reaped = False
     client_task: asyncio.Future | None = None
     # Exit status: 1 if the client sends 'exit' without 'shutdown'
     exit_rc = 0
@@ -807,25 +879,21 @@ async def run_multiplexer(
             )
 
     async def reap_servers() -> None:
-        """Wait for servers to exit; terminate, then kill, stragglers."""
-        for step in ("", "terminate", "kill"):
-            live = [p for p in procs if p.process.returncode is None]
-            if not live:
-                return
-            for p in live if step else ():
-                warn(f"Server {p.name} did not exit; sending {step}")
-                try:
-                    if step == "terminate":
-                        p.process.terminate()
-                    else:
-                        p.process.kill()
-                except ProcessLookupError:
-                    pass
-            waits = asyncio.gather(*(p.process.wait() for p in live))
-            try:
-                await asyncio.wait_for(waits, EXIT_GRACE_S)
-            except asyncio.TimeoutError:
-                pass
+        """The reap clock (SPEC-core-protocol §2.4): wait EXIT_GRACE_S
+        for every server to exit, then kill the groups still populated.
+        Then end the leftover readers, so the session's gather returns
+        even if a pipe is held open by a process outside the group."""
+        nonlocal reaped
+        await _wait_exits(procs, EXIT_GRACE_S)
+        await kill_groups(procs)
+        reaped = True
+        me = asyncio.current_task()
+        others = [t for t in running if t is not me and not t.done()]
+        if others:
+            # Normally EOF has arrived; let them log the last lines
+            _, pending = await asyncio.wait(others, timeout=TERM_GRACE_S)
+            for t in pending:
+                t.cancel()
 
     async def reply_cancelled(req_id: ReqId, method: str) -> None:
         """Reply -32800 to REQ_ID, instead of its aggregation timer."""
@@ -1173,8 +1241,16 @@ async def run_multiplexer(
     # Create all tasks
     tasks = [handle_client_messages()]
 
+    async def until_reaped(coro) -> None:
+        """Run CORO; a cancel from reap_servers ends it quietly."""
+        try:
+            await coro
+        except asyncio.CancelledError:
+            if not reaped:
+                raise
+
     for p in procs:
-        tasks.append(handle_server_messages(p))
+        tasks.append(until_reaped(handle_server_messages(p)))
 
     running = [asyncio.ensure_future(t) for t in tasks]
     client_task = running[0]
@@ -1187,7 +1263,7 @@ async def run_multiplexer(
             continue  # the editor drains it
         # Forward stderr, or just drain it; the ring is kept either way
         p.stderr_task = asyncio.ensure_future(
-            drain_stderr(p.stderr, p.name, p.stderr_mode, p.ring)
+            until_reaped(drain_stderr(p.stderr, p.name, p.stderr_mode, p.ring))
         )
         running.append(p.stderr_task)
     try:
@@ -1205,8 +1281,9 @@ async def run_multiplexer(
             t.cancel()
         await asyncio.gather(*writers, return_exceptions=True)
 
-    # Servers are reaped by now; collect their statuses
-    for p in procs:
-        _ = await p.process.wait()
+    # Servers are reaped by now; collect their statuses.  Bounded:
+    # wait() also waits for the pipes, which a process that left the
+    # group may hold
+    await _wait_exits(procs, TERM_GRACE_S)
 
     return exit_rc
