@@ -237,6 +237,7 @@ class AggregationState:
     timeout_task: asyncio.Task | None = field(default=None)
     timer_ends: float = float('inf')  # loop time timeout_task fires
     deadline_task: asyncio.Task | None = field(default=None)
+    params: Any = None  # the client's params, for process_responses
 
 
 def open_request(
@@ -689,7 +690,7 @@ async def run_multiplexer(
         """Reconstruct payload part of response from aggregation state."""
 
         payload, is_error = logic.process_responses(
-            ag.method, list(ag.aggregate.values())
+            ag.method, list(ag.aggregate.values()), ag.params
         )
 
         return {
@@ -852,6 +853,7 @@ async def run_multiplexer(
             }
             inflight_requests[req_id] = (method, params, target_procs)
             ag = open_request(req_id, method, target_procs)
+            ag.params = params
             response_aggregations[req_id] = ag
             ag.deadline_task = asyncio.create_task(request_deadline(ag))
             debug(outstanding_text(ag))

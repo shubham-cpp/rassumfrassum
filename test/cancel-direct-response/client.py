@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """
-A completionItem/resolve that rass answers itself (a DirectResponse from
-its stash), followed in the same write by its cancel, gets exactly one
-reply.  The dispatcher handles messages in order and a DirectResponse
+A completionItem/resolve that rass answers itself (a DirectResponse: s1
+cannot resolve, so rass echoes the item), followed in the same write by
+its cancel, gets exactly one reply.  The dispatcher handles messages in order and a DirectResponse
 is always answered (SPEC-core-protocol §3), so that reply is the
 result; the late cancel is ignored.  rass does not crash on it, and
 keeps serving.
@@ -39,7 +39,7 @@ async def main():
     }
     req = await client.request('textDocument/completion', doc)
     item = (await client.read_response(req))['result']['items'][0]
-    assert isinstance(item.get('data'), int), item  # rass stashed it
+    assert item.get('data') == {'$rass': 1}, item  # rass wrapped it
 
     # The resolve and its cancel arrive in one write.
     resolve = {
@@ -61,11 +61,11 @@ async def main():
     log('client', 'resolve answered once; late cancel ignored')
     await client.assert_no_message_pending(1.0)
 
-    # rass still serves: an uncancelled resolve is answered from the stash
+    # rass still serves: an uncancelled resolve is echoed
     req = await client.request('completionItem/resolve', item)
     resp = await asyncio.wait_for(client.read_response(req), timeout=5)
     assert resp.get('result', {}).get('detail') == 'from s1', resp
-    log('client', 'second resolve answered from the stash')
+    log('client', 'second resolve echoed')
     await client.byebye()
 
 

@@ -30,6 +30,7 @@ from .protocol import (
     watch_mask,
 )
 from .serverspec import ServerSpec, default_label, supported
+from .stash import MISSING, TOKEN_KEY, ResolveStash, token_of
 from .strategy import (
     CAP_METHODS,
     METHODS,
@@ -200,6 +201,21 @@ def _is_stash_id(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+# Methods whose items carry resolve tokens, and the resolves routed by
+# them (the rest stay on the lean-id stash until RA-22 and RA-26)
+_WRAPPED = frozenset({'textDocument/completion'})
+_TOKEN_RESOLVES = frozenset({'completionItem/resolve'})
+
+
+def _token_routed(method: str, params: JSON | None) -> bool:
+    """Whether METHOD with PARAMS is a resolve routed by token."""
+    return method in _TOKEN_RESOLVES or (
+        method.endswith('resolve')
+        and isinstance(params, dict)
+        and token_of(params.get('data')) is not None
+    )
+
+
 class RouteTargetDead(Exception):
     """A LABEL route names a server that has died (SPEC-RA §1)."""
 
@@ -299,6 +315,8 @@ class LspLogic:
         self.progress: dict[str, tuple[Server, int | str]] = {}
         # Stash for lean identifiers: lean_id -> (payload, original_data, server)
         self.stash: dict[int, tuple[JSON, JSON | None, Server]] = {}
+        # Resolve tokens (SPEC-RA §7)
+        self.resolve_stash = ResolveStash()
         self.commands_map: dict[str, Server] = {}
         # Track file watchers: registration_id -> (server, list of expanded glob patterns)
         # (server, registration id) -> its watchers
@@ -413,6 +431,10 @@ class LspLogic:
                 # Oops!  This will be an error to the client
                 return []
 
+        spec = self.method_spec(method)
+        if spec.strategy is Strategy.ORIGIN and _token_routed(method, params):
+            return self._route_resolve(method, spec, params)
+
         # Transitional pre-pipeline code (moves to process_request at
         # RA-28b): initialize param munging
         if method == 'initialize':
@@ -423,7 +445,6 @@ class LspLogic:
             self._munge_initialize(params)
 
         # The pipeline (SPEC-RA §1)
-        spec = self.method_spec(method)
         cands = self.candidates(method, spec, params)
         try:
             targets = self.select_targets(method, spec, cands, params)
@@ -454,6 +475,25 @@ class LspLogic:
             # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
             return DirectResponse(payload=copy.deepcopy(spec.empty))
         return targets
+
+    def _route_resolve(
+        self, method: str, spec: MethodSpec, params: JSON
+    ) -> list[Server] | DirectResponse:
+        """Where a resolve goes (SPEC-RA §7): the item's origin if it
+        can resolve; on a miss the only server that can; else an echo.
+        process_request shapes the params."""
+        parent = self.method_spec(spec.pair or '')
+        cap = f'{parent.cap}.resolveProvider'
+        resolvers = [
+            s for s in self.candidates(method, spec, params) if s.supports(cap)
+        ]
+        entry = self.resolve_stash.lookup(params.get('data'))
+        if entry is not None:
+            if entry.server in resolvers:
+                return [entry.server]
+        elif len(resolvers) == 1:
+            return resolvers
+        return DirectResponse(payload=params)
 
     def _munge_initialize(self, params: JSON) -> None:
         """Rewrite the client's initialize params for the servers."""
@@ -967,18 +1007,6 @@ class LspLogic:
             doc_state.inflight_pulls[id(server)] = cast(
                 str | int, payload.get("resultId")
             )
-        elif (
-            method == 'textDocument/completion'
-            and (uri := request_params.get('textDocument', {}).get('uri'))
-            and (doc_state := self.documents.get(uri))
-        ):
-            items = (
-                payload
-                if isinstance(payload, list)
-                else payload.get('items', [])
-            )
-            for item in cast(list, items):
-                self._stash_data(item, server, doc_state)
 
         # Extract server name and capabilities from initialize response
         if method == 'initialize':
@@ -1036,9 +1064,11 @@ class LspLogic:
         self,
         method: str,
         items: list[PayloadItem],
+        params: JSON | None = None,
     ) -> tuple[JSON | list, bool]:
-        """Shape the reply to METHOD from ITEMS, one per server that
-        answered (SPEC-RA §6).  Returns (payload, is_error)."""
+        """Shape the reply to METHOD (sent with PARAMS) from ITEMS, one
+        per server that answered (SPEC-RA §6).  Returns (payload,
+        is_error)."""
         spec = self.method_spec(method)
         last = len(self._rank)
         items = sorted(items, key=lambda i: self._rank.get(id(i.server), last))
@@ -1060,6 +1090,9 @@ class LspLogic:
                         for x in i.payload
                         if self.routes.keeps(method, i.server, x)
                     ]
+
+        # Wrap and record (§6 step 5); merges keep the wrapped items
+        self._wrap(method, ok, params or {})
 
         if method == 'initialize':
             return (self._initialize_result(ok), False)
@@ -1086,6 +1119,33 @@ class LspLogic:
             warn(f'merge {name} failed for {method}: {e!r}')
             res = merge_first(ok, ctx)
         return (res, False)
+
+    def _wrap(self, method: str, ok: list[PayloadItem], params: JSON) -> None:
+        """Replace the data of OK's items with resolve tokens; a
+        resolved item keeps its token (SPEC-RA §7)."""
+        stash = self.resolve_stash
+        if method in _WRAPPED:
+            text_doc = params.get('textDocument')
+            uri = text_doc.get('uri') if isinstance(text_doc, dict) else None
+            scope = ('doc', str(uri), method)
+            stash.new_generation(scope)
+            for i in ok:
+                p = i.payload
+                elems = p.get('items') if isinstance(p, dict) else p
+                for x in elems if isinstance(elems, list) else []:
+                    if isinstance(x, dict):
+                        x['data'] = stash.wrap(x, i.server, scope)
+        elif _token_routed(method, params):
+            token = params.get('data')
+            entry = stash.lookup(token)
+            for i in ok:
+                if (
+                    entry is not None
+                    and i.server is entry.server
+                    and isinstance(i.payload, dict)
+                ):
+                    stash.update(token, i.payload)
+                    i.payload['data'] = token
 
     def _initialize_result(self, items: list[PayloadItem]) -> JSON:
         """The merged initialize result: serverInfo, and the
@@ -1249,6 +1309,21 @@ class LspLogic:
         """Called just before request is forwarded to a specific server.
 
         Return the params to send to this server, or None for no params."""
+        if _token_routed(method, params):
+            data = params.get('data')
+            entry = self.resolve_stash.lookup(data)
+            if entry is not None and entry.server is server:
+                # Kate sends a few fields back: the rest from the stash
+                params = {**copy.deepcopy(entry.item), **params}
+                if entry.data is MISSING:
+                    del params['data']
+                else:
+                    params['data'] = copy.deepcopy(entry.data)
+            elif isinstance(data, dict) and TOKEN_KEY in data:
+                # A token never reaches a server
+                params = {k: v for k, v in params.items() if k != 'data'}
+            return params
+
         if (
             method == 'textDocument/codeAction'
             and (context := params.get('context'))

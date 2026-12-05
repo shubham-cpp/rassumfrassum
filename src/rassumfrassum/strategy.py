@@ -229,11 +229,11 @@ METHODS: dict[str, MethodSpec] = {
     ),
     # Not routable (B-B2); colorProvider from the chosen server
     TD + 'documentColor': _row(S.ONE, cap='colorProvider'),
-    # Resolves: the item's origin (§7)
-    'completionItem/resolve': _row(S.ORIGIN),
-    'codeAction/resolve': _row(S.ORIGIN),
-    'inlayHint/resolve': _row(S.ORIGIN),
-    'workspaceSymbol/resolve': _row(S.ORIGIN),
+    # Resolves: the item's origin (§7); pair is the parent method
+    'completionItem/resolve': _row(S.ORIGIN, pair=TD + 'completion'),
+    'codeAction/resolve': _row(S.ORIGIN, pair=TD + 'codeAction'),
+    'inlayHint/resolve': _row(S.ORIGIN, pair=TD + 'inlayHint'),
+    'workspaceSymbol/resolve': _row(S.ORIGIN, pair='workspace/symbol'),
 }
 
 _UNKNOWN = MethodSpec(Strategy.ONE)

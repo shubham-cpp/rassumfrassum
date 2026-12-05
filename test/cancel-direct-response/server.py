@@ -13,6 +13,7 @@ def handle_completion(msg_id, params):
 
 run_toy_server(
     name='s1',
-    capabilities={'completionProvider': {'resolveProvider': True}},
+    # No resolveProvider: rass answers resolves itself (an echo)
+    capabilities={'completionProvider': {}},
     request_handlers={'textDocument/completion': handle_completion},
 )

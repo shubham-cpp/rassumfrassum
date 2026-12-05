@@ -89,8 +89,9 @@ except Exception as e:  # noqa: BLE001 (report any crash as a failure)
 got = route(logic, 'textDocument/completion', {'context': {'triggerKind': 1}})
 check(got == [t, o], f'invoked completion goes to both, got {got!r}')
 
-# 4. A bool 'data' is not a stash id (bool is an int subclass).
-s = srv('s')
+# 4. A bool 'data' is not a stash id (bool is an int subclass): it
+#    follows the miss rule, so the only resolver gets it.
+s = srv('s', caps={'completionProvider': {'resolveProvider': True}})
 logic = make_logic([s])
 logic.stash[1] = ({'label': 'x'}, 'orig', s)
 logic.stash[0] = ({'label': 'y'}, 'orig', s)
