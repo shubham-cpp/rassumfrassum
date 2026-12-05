@@ -7,7 +7,6 @@ import asyncio
 import codecs
 import importlib
 import json
-import os
 import sys
 import traceback
 from dataclasses import dataclass, field
@@ -23,6 +22,7 @@ from .json import (
 from .json import (
     write_message as write_lsp_message,
 )
+from .serverspec import ServerSpec
 from .stdio import create_stdin_reader, create_stdout_writer
 from .util import debug, error, event, log, warn
 
@@ -158,13 +158,10 @@ async def forward_server_stderr(
         log(f"[{proc.name}] Error reading stderr: {e}")
 
 
-async def launch_server(
-    server_command: list[str], server_index: int
-) -> InferiorProcess:
+async def launch_server(spec: ServerSpec) -> InferiorProcess:
     """Launch a single LSP server subprocess."""
-    basename = os.path.basename(server_command[0])
-    # Make name unique by including index for multiple servers
-    name = f"{basename}#{server_index}" if server_index > 0 else basename
+    server_command = list(spec.cmd)
+    name = spec.label
 
     log(f"Launching {name}: {' '.join(server_command)}")
 
@@ -181,7 +178,7 @@ async def launch_server(
 
 
 async def run_multiplexer(
-    server_commands: list[list[str]], opts: argparse.Namespace
+    specs: list[ServerSpec], opts: argparse.Namespace
 ) -> int:
     """
     Main multiplexer.
@@ -190,8 +187,8 @@ async def run_multiplexer(
     """
     # Launch all servers
     procs: list[InferiorProcess] = []
-    for i, cmd in enumerate(server_commands):
-        p = await launch_server(cmd, i)
+    for spec in specs:
+        p = await launch_server(spec)
         procs.append(p)
 
     # Create message router using specified logic class

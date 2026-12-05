@@ -5,11 +5,13 @@ rassumfrassum - A simple LSP multiplexer that forwards JSONRPC messages.
 
 import argparse
 import asyncio
+import os
 import sys
 
 from . import __version__
 from .preset import load_preset
 from .rassum import run_multiplexer
+from .serverspec import SpecError, normalize_servers
 from .util import (
     LOG_DEBUG,
     LOG_EVENT,
@@ -22,6 +24,19 @@ from .util import (
     set_log_level,
     set_max_log_length,
 )
+
+
+def _fatal(msg: str) -> None:
+    """Report a fatal error, whatever the log level.
+
+    Stand-in for logging's fatal(), with the same output."""
+    print(f"rass: fatal: {msg}", file=sys.stderr, flush=True)
+
+
+def _preset_file(name_or_path: str) -> str:
+    """The preset's file name, for error origins."""
+    base = os.path.basename(name_or_path)
+    return base if base.endswith(".py") else f"{base}.py"
 
 
 def parse_server_commands(argv: list[str]) -> tuple[list[str], list[list[str]]]:
@@ -144,15 +159,23 @@ def main(argv=None) -> None:
 
     # Load preset if specified
     preset_logic_class = None
+    entries: list = []
+    origins: list[str] = []
     if opts.preset:
         preset_servers, preset_logic_class = load_preset(opts.preset)
-        server_commands = preset_servers + server_commands
+        entries = list(preset_servers)
+        origins = [
+            f"preset {_preset_file(opts.preset)} servers()[{i}]"
+            for i in range(len(entries))
+        ]
+    entries += server_commands
+    origins += [f"CLI server {i}" for i in range(len(server_commands))]
 
     # An explicit --logic-class wins over the preset's class
     if opts.logic_class is None:
         opts.logic_class = preset_logic_class or 'LspLogic'
 
-    if not server_commands:
+    if not entries:
         error(
             "Usage: rass [OPTIONS] -- <primary-server> [args] [-- <secondary-server> [args]]..."
         )
@@ -162,7 +185,13 @@ def main(argv=None) -> None:
     assert opts.delay_ms >= 0, "--delay-ms must be non-negative"
 
     try:
-        rc = asyncio.run(run_multiplexer(server_commands, opts))
+        specs = normalize_servers(entries, origins=origins)
+    except SpecError as e:
+        _fatal(f"config error: {e}")
+        sys.exit(2)
+
+    try:
+        rc = asyncio.run(run_multiplexer(specs, opts))
     except KeyboardInterrupt:
         log("\nShutting down...")
     except Exception as e:  # noqa: BLE001 (last resort: report, exit 1)

@@ -643,8 +643,8 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
 - **Labels in scenarios (G4):** Testing note that label-asserting scenarios use a `toys.py` preset with dict entries from SS-6 on, and `python`/`python#1` before.
 - **Launch-failure cases (E-9):** Testing row for `launch-error-missing-binary` gains the spawn-failure case and the `not-executable` case.
 **Acceptance criteria:**
-- [ ] The commit touches only `spec/`.
-- [ ] USER GATE (sign-off at the checkpoint after SS-1; SS-2 waits for it): each item above is accepted or rejected. A rejected item gets a follow-up docs commit and the dependent task is re-planned.
+- [x] The commit touches only `spec/`.
+- [x] USER GATE (sign-off at the checkpoint after SS-1; SS-2 waits for it): each item above is accepted or rejected. A rejected item gets a follow-up docs commit and the dependent task is re-planned.
 **Verification:** `git show --stat HEAD`.
 **Dependencies:** UF end checkpoint (promoted).
 **Files likely touched:** `spec/SPEC-server-spec.md`, `spec/capability-map.md`.
@@ -678,7 +678,7 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
 
 ### Checkpoint: after SS-0 and SS-1 (server-spec first checkpoint)
 - [x] Suite green; raw lint and types clean.
-- [ ] USER GATE (sign-off; blocks SS-2): the SS-0 amendments.
+- [x] USER GATE (sign-off; blocks SS-2): the SS-0 amendments. (Accepted 2026-12-05: "fix them and then start SS-2".)
 
 ## Task SS-2: wire `normalize_servers` in; labels from specs; config errors exit 2
 **Spec:** SPEC-server-spec §1, §6 (`_fatal`, exit 2), §7 (`main.py:149` becomes `normalize_servers(preset.servers + cli, origins=...)`); OQ1 (resolved in SS-0); Behaviour changes (a) 1 and 5.
@@ -690,8 +690,8 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   - `rassum.launch_server` takes a `ServerSpec`. The new `Server` gets `spec.label` as its initial `name`. The `basename#index` code at `rassum.py:107-109` is deleted.
   - `InferiorProcess.name` is unchanged here; it returns the label from SS-3 on (E-34).
 **Acceptance criteria:**
-- [ ] The bad preset exits 2 with exactly one `rass: fatal: config error:` line. Before this task it was a garbage exec.
-- [ ] `rass-init-opts` (`python#1`) and `rass-workspace-config` stay green.
+- [x] The bad preset exits 2 with exactly one `rass: fatal: config error:` line. Before this task it was a garbage exec.
+- [x] `rass-init-opts` (`python#1`) and `rass-workspace-config` stay green.
 **Verification:** `bash test/server-spec-normalize/run.sh`; std checks 1–3.
 **Dependencies:** SS-1; SS-0 signed off.
 **Files likely touched:** `src/rassumfrassum/main.py`, `src/rassumfrassum/rassum.py`, `test/server-spec-normalize/{run.sh,bad_preset.py}`.
