@@ -13,8 +13,16 @@ from urllib.parse import unquote, urlparse
 
 from .json import JSON
 from .logsetup import attribute_message
-from .protocol import SERVER_CANCELLED, ns, pick_error, watch_mask
+from .protocol import (
+    REQUEST_FAILED,
+    SERVER_CANCELLED,
+    ns,
+    pick_error,
+    watch_mask,
+)
 from .serverspec import ServerSpec, default_label, supported
+from .strategy import NO_ROUTES, MethodSpec, Routes, Strategy, Word
+from .strategy import method_spec as _method_spec
 from .util import (
     debug,
     dmerge,
@@ -66,6 +74,8 @@ class Server:
     # How long the server took to answer rass's 'shutdown', in ms;
     # None if it never did
     shutdown_ms: float | None = None
+    # Set by crash-isolation once the server has died
+    dead: bool = False
 
     @property
     def label(self) -> str:
@@ -173,6 +183,35 @@ def _is_stash_id(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+class RouteTargetDead(Exception):
+    """A LABEL route names a server that has died (SPEC-RA §1)."""
+
+    def __init__(self, label: str):
+        super().__init__(label)
+        self.label = label
+
+
+def _completion_trigger(targets: list[Server], params: JSON) -> list[Server]:
+    """Fan-out completion: the servers whose triggerCharacters hold
+    the request's triggerCharacter, if it has one."""
+    ctx = params.get('context') if isinstance(params, dict) else None
+    k = ctx.get('triggerCharacter') if isinstance(ctx, dict) else None
+    if not k:
+        return targets
+    return [
+        s
+        for s in targets
+        if isinstance(cp := s.caps.get('completionProvider'), dict)
+        and k in (cp.get('triggerCharacters') or [])
+    ]
+
+
+# MethodSpec.prefilter -> filter over fan-out targets (SPEC-RA §1 step 2)
+PREFILTERS: dict[str, Callable[[list[Server], JSON], list[Server]]] = {
+    'completion-trigger': _completion_trigger,
+}
+
+
 class LspLogic:
     """Decide on message routing and response aggregation.
 
@@ -183,6 +222,13 @@ class LspLogic:
     must not await request_server or request_client: a hook that needs
     a reply spawns a task for it (as Vue3Logic does with _broker).
     The dispatcher cannot deadlock only under this rule."""
+
+    # Route words (preset-routing fills it; SPEC-RA §2)
+    routes: Routes = NO_ROUTES
+    # False: hover and signatureHelp go to the primary only (R9)
+    merge_hover: bool = True
+    # Families a subclass handles in on_client_request itself (R10)
+    intercepts: frozenset[str] = frozenset()
 
     def __init__(
         self,
@@ -197,6 +243,11 @@ class LspLogic:
     ):
         """Initialize with all servers, notification and request senders, and options."""
         self.primary = servers[0]
+        # Launch order, primary first: rank for routing and merges
+        self.ordered: list[Server] = list(servers)
+        self._rank: dict[int, int] = {id(s): i for i, s in enumerate(servers)}
+        # Sticky owners fixed at initialize: owner_key -> server
+        self.owners: dict[str, Server] = {}
         self.notify_client = notify_client
         self.request_client = request_client
         self.request_server = request_server
@@ -327,106 +378,181 @@ class LspLogic:
                 # Oops!  This will be an error to the client
                 return []
 
-        # initialize goes to all servers
-        elif method == 'initialize':
-            # The servers' parent is rass: a server that watches
-            # processId must watch us, not the editor (§2.7)
-            params['processId'] = os.getpid()
-            caps = params.setdefault('capabilities', {})
-            doc_caps = caps.setdefault('textDocument', {})
-            # Check for client $streamingDiagnostics capability
-            if doc_caps.pop('$streamingDiagnostics', None):
-                self.opts.stream_diagnostics = True
+        # Transitional pre-pipeline code (moves to process_request at
+        # RA-28b): initialize param munging
+        if method == 'initialize':
+            self._munge_initialize(params)
 
-                info("Client requested streaming diagnostics mode")
+        # The pipeline (SPEC-RA §1)
+        spec = self.method_spec(method)
+        cands = self.candidates(method, spec, params)
+        try:
+            targets = self.select_targets(method, spec, cands, params)
+        except RouteTargetDead as e:
+            return DirectResponse(
+                payload={
+                    'code': REQUEST_FAILED,
+                    'message': f'[rass] {e.label} exited',
+                },
+                is_error=True,
+            )
 
-            # Servers advertise statically what rass routes (§6)
-            _strip_dynamic_registration(caps)
+        # Transitional (moves to process_request at RA-28a): pull
+        # diagnostics bookkeeping
+        if method == 'textDocument/diagnostic' and targets:
+            text_doc = params.get('textDocument')
+            uri = text_doc.get('uri') if isinstance(text_doc, dict) else None
+            state = self.documents.get(uri) if isinstance(uri, str) else None
+            if state is None:
+                return []
+            # Register inflight pulls for all target servers
+            for target in targets:
+                state.inflight_pulls[id(target)] = -1
+            # Check if this helps complete an ongoing push aggregation
+            if self._pushdiags_complete(state):
+                await self._publish_pushdiags(cast(str, uri), state)
+        return targets
 
-            # Force UTF-16 encoding to avoid position mismatches (#8)
-            if g := caps.get('general'):
-                g['positionEncodings'] = ['utf-16']
+    def _munge_initialize(self, params: JSON) -> None:
+        """Rewrite the client's initialize params for the servers."""
+        # The servers' parent is rass: a server that watches
+        # processId must watch us, not the editor (§2.7)
+        params['processId'] = os.getpid()
+        caps = params.setdefault('capabilities', {})
+        doc_caps = caps.setdefault('textDocument', {})
+        # Check for client $streamingDiagnostics capability
+        if doc_caps.pop('$streamingDiagnostics', None):
+            self.opts.stream_diagnostics = True
 
-            # In streaming mode, add diagnostic capability to client
-            if self.opts.stream_diagnostics:
-                # TODO: also force versionSupport in the
-                # publishDiagnostics cap.
-                doc_caps['diagnostic'] = {'dynamicRegistration': False}
-            return servers
+            info("Client requested streaming diagnostics mode")
 
-        # shutdown goes to all servers
-        elif method == 'shutdown':
-            return servers
+        # Servers advertise statically what rass routes (§6)
+        _strip_dynamic_registration(caps)
 
-        # Route codeAction to all supporting servers
-        elif method == 'textDocument/codeAction':
-            return [s for s in servers if s.supports('codeActionProvider')]
+        # Force UTF-16 encoding to avoid position mismatches (#8)
+        if g := caps.get('general'):
+            g['positionEncodings'] = ['utf-16']
 
-        # Route location-based requests to all supporting servers
-        elif cap := {
-            'textDocument/definition': 'definitionProvider',
-            'textDocument/typeDefinition': 'typeDefinitionProvider',
-            'textDocument/implementation': 'implementationProvider',
-            'textDocument/declaration': 'declarationProvider',
-            'textDocument/references': 'referencesProvider',
-        }.get(method):
-            return [s for s in servers if s.supports(cap)]
+        # In streaming mode, add diagnostic capability to client
+        if self.opts.stream_diagnostics:
+            # TODO: also force versionSupport in the
+            # publishDiagnostics cap.
+            doc_caps['diagnostic'] = {'dynamicRegistration': False}
 
-        elif method == 'workspace/executeCommand':
-            probe = self.commands_map.get(cast(str, params.get('command')))
-            return [probe] if probe else []
+    # The pipeline hooks (CONVENTIONS §Interfaces)
 
-        # Completions is special
-        elif method == 'textDocument/completion':
-            cands = [s for s in servers if s.supports('completionProvider')]
-            if len(cands) <= 1:
-                return cands
-            if k := params.get("context", {}).get("triggerCharacter"):
-                return [
-                    s
-                    for s in cands
-                    if isinstance(cp := s.caps.get("completionProvider"), dict)
-                    and k in (cp.get("triggerCharacters") or [])
-                ]
-            else:
-                return cands
+    def method_spec(self, method: str) -> MethodSpec:
+        """METHOD's row of the METHODS table."""
+        return _method_spec(method)
 
-        # Route these to at most one server supporting this capability
-        elif cap := {
-            'textDocument/rename': 'renameProvider',
-            'textDocument/formatting': 'documentFormattingProvider',
-            'textDocument/rangeFormatting': 'documentRangeFormattingProvider',
-            'textDocument/documentSymbol': 'documentSymbolProvider',
-        }.get(method):
-            for s in servers:
-                if s.supports(cap):
-                    return [s]
+    def admits(self, server: Server, method: str, params: JSON | None) -> bool:
+        """Whether SERVER may receive METHOD with PARAMS at all.
+        PARAMS None means advertisement."""
+        return True
+
+    def candidates(
+        self, method: str, spec: MethodSpec, params: JSON | None
+    ) -> list[Server]:
+        """Servers in launch order that admit METHOD and support its
+        capability."""
+        return [
+            s
+            for s in self.ordered
+            if self.admits(s, method, params)
+            and (spec.cap is None or s.supports(spec.cap))
+        ]
+
+    def select_targets(
+        self,
+        method: str,
+        spec: MethodSpec,
+        cands: list[Server],
+        params: JSON | None,
+    ) -> list[Server]:
+        """The servers METHOD goes to, out of CANDS: the route word
+        if one applies, else SPEC's strategy.  Raise RouteTargetDead
+        for a LABEL route to a dead server."""
+        word = self.routes.word(method, params) if spec.family else None
+        if (
+            word is None
+            and not self.merge_hover
+            and spec.family in ('hover', 'signature-help')
+        ):
+            word = 'primary'
+        if word is not None:
+            targets = self._apply_word(word, spec, cands)
+        else:
+            targets = self._default_targets(method, spec, cands, params)
+        if spec.prefilter and len(targets) > 1 and params is not None:
+            targets = PREFILTERS[spec.prefilter](targets, params)
+        return targets
+
+    def _apply_word(
+        self, word: Word, spec: MethodSpec, cands: list[Server]
+    ) -> list[Server]:
+        """The single definition of each route word (SPEC-RA §2)."""
+        if word == 'none':
             return []
+        if word == 'primary':
+            return cands[:1]
+        if word in ('first', 'all'):
+            return cands[:1] if spec.single else list(cands)
+        labels = set(word)
+        picked = [s for s in cands if s.label in labels]
+        if not picked:
+            for label in word:
+                if (s := self.by_label.get(label)) is not None and s.dead:
+                    raise RouteTargetDead(label)
+        return picked[:1] if spec.single else picked
 
-        # Handle pull diagnostics requests
-        elif method == 'textDocument/diagnostic':
-            # fmt: off
-            if (
-                (text_doc := params.get('textDocument'))
-                and (uri := text_doc.get('uri'))
-                and (state := self.documents.get(uri))
-                and (targets := [s for s in servers if s.supports('diagnosticProvider')])
-            ):
-                # Register inflight pulls for all target servers
-                for target in targets:
-                    state.inflight_pulls[id(target)] = -1
+    def _default_targets(
+        self,
+        method: str,
+        spec: MethodSpec,
+        cands: list[Server],
+        params: JSON | None,
+    ) -> list[Server]:
+        """SPEC's default strategy over CANDS (SPEC-RA §3)."""
+        st = spec.strategy
+        if st is Strategy.ONE:
+            if spec.owner_key is not None:
+                # Sticky: never fall through to another server
+                owner = self.owners.get(spec.owner_key)
+                return [owner] if owner in cands else []
+            return cands[:1]
+        if st is Strategy.PAIR and spec.pair is not None:
+            pair_spec = self.method_spec(spec.pair)
+            got = self.select_targets(
+                spec.pair,
+                pair_spec,
+                self.candidates(spec.pair, pair_spec, params),
+                params,
+            )[:1]
+            base = pair_spec.cap or ''
+            return [
+                s
+                for s in got
+                if all(s.supports(f'{base}.{sub}') for sub in spec.sub)
+            ]
+        if st is Strategy.CMD:
+            cmd = params.get('command') if params else None
+            owner = self.commands_map.get(cmd) if isinstance(cmd, str) else None
+            return [owner] if owner in cands else []
+        if st is Strategy.ORIGIN:
+            # Transitional: a stash miss goes to the primary
+            return cands[:1]
+        if spec.single:
+            return cands[:1]
+        # MERGE, FIRST, PER_POS, ALL
+        return list(cands)
 
-                # Check if this helps completes an ongoing push
-                # aggregation JT@2026-01-08: hmmm, this should work,
-                # but could also do it in on_server_response...
-                if self._pushdiags_complete(state):
-                    await self._publish_pushdiags(uri, state)
-
-                return targets
-            return []
-
-        # Default: route to primary server
-        return [servers[0]] if servers else []
+    def choose_server(
+        self, method: str, params: JSON | None = None
+    ) -> list[Server]:
+        """The first target of METHOD for PARAMS (None: advertisement)."""
+        spec = self.method_spec(method)
+        cands = self.candidates(method, spec, params)
+        return self.select_targets(method, spec, cands, params)[:1]
 
     async def on_client_notification(self, method: str, params: JSON) -> None:
         """

@@ -1,7 +1,16 @@
 """Pure asserts over the routing model (SPEC-response-aggregation, R13)."""
 
+import asyncio
 import copy
+from types import SimpleNamespace
 
+from rassumfrassum.frassum import (
+    DirectResponse,
+    LspLogic,
+    RouteTargetDead,
+    Server,
+)
+from rassumfrassum.serverspec import ServerSpec
 from rassumfrassum.strategy import (
     METHODS,
     NO_ROUTES,
@@ -67,4 +76,149 @@ assert NO_ROUTES.keeps('textDocument/codeAction', None, {})
 assert NO_ROUTES.keeps_kind(None, 'quickfix')
 
 assert copy.deepcopy(METHODS) == METHODS
+
+
+# The pipeline over fake servers (SPEC-RA §1, §2)
+async def _noop(*_args):
+    return None
+
+
+def srv(label, **caps):
+    return Server(spec=ServerSpec(label=label, cmd=(label,)), caps=caps)
+
+
+def make_logic(servers, cls=LspLogic):
+    opts = SimpleNamespace(stream_diagnostics=False, drop_tardy=True)
+    return cls(servers, _noop, _noop, _noop, _noop, opts)
+
+
+class FakeRoutes:
+    def __init__(self, words):
+        self.words = words
+
+    def word(self, method, params):
+        return self.words.get(method)
+
+    def keeps(self, method, server, item):
+        return True
+
+    def keeps_kind(self, server, kind):
+        return True
+
+
+s1, s2, s3 = srv('s1'), srv('s2'), srv('s3')
+logic = make_logic([s1, s2, s3])
+assert LspLogic.intercepts == frozenset() and logic.intercepts == frozenset()
+assert logic.routes is NO_ROUTES and logic.merge_hover is True
+
+FIRST_SPEC = MethodSpec(Strategy.FIRST, 'document-highlight', merge='first')
+SINGLE_SPEC = MethodSpec(Strategy.ONE, 'rename', single=True, merge='first')
+cands = [s1, s2, s3]
+
+
+def words(w, spec=FIRST_SPEC, cs=cands, lg=logic):
+    lg.routes = FakeRoutes({'m': w})
+    try:
+        return lg.select_targets('m', spec, cs, {})
+    finally:
+        lg.routes = NO_ROUTES
+
+
+assert words('primary') == [s1]
+assert words('primary', cs=[s2, s3]) == [s2]  # primary not a candidate
+assert words('first') == cands
+assert words('all') == cands  # `all` on a FIRST family: every candidate
+assert words('none') == []
+assert words(('s3', 's1')) == [s1, s3]  # rank order, not list order
+assert words(('s3', 's1'), spec=SINGLE_SPEC) == [s1]
+assert words('all', spec=SINGLE_SPEC) == [s1]
+assert words(('s2',), cs=[s1, s3]) == []  # live but not a candidate
+# No route word: the default strategy
+assert logic.select_targets('m', FIRST_SPEC, cands, {}) == cands
+assert logic.select_targets('m', SINGLE_SPEC, cands, {}) == [s1]
+
+# A LABEL route to a dead server: RouteTargetDead, then -32803
+s2.dead = True
+try:
+    words(('s2',), cs=[s1, s3])
+    raise AssertionError('no RouteTargetDead')
+except RouteTargetDead as e:
+    assert e.label == 's2'
+assert words(('s2', 's3'), cs=[s1, s3]) == [s3]  # a live one is left
+# primary never raises, even with the primary dead
+assert words('primary', cs=[s3]) == [s3]
+
+
+class LiveOnly(LspLogic):
+    """crash-isolation's liveness clause, ahead of time."""
+
+    def admits(self, server, method, params):
+        return not server.dead
+
+
+dlogic = make_logic(cands, LiveOnly)
+dlogic.routes = FakeRoutes({'textDocument/hover': ('s2',)})
+out = asyncio.run(dlogic.on_client_request('textDocument/hover', {}, cands))
+assert isinstance(out, DirectResponse) and out.is_error, out
+assert out.payload['code'] == -32803 and 's2' in out.payload['message']
+s2.dead = False
+
+# Sticky owner not a candidate: no target, never another server
+STICKY = MethodSpec(
+    Strategy.ONE,
+    'semantic-tokens',
+    single=True,
+    merge='first',
+    owner_key='semanticTokens',
+)
+logic.owners['semanticTokens'] = s2
+assert logic.select_targets('m', STICKY, cands, {}) == [s2]
+assert logic.select_targets('m', STICKY, [s1, s3], {}) == []
+del logic.owners['semanticTokens']
+assert logic.select_targets('m', STICKY, cands, {}) == []
+
+
+# PAIR: the target is computed with this request's params (C-8)
+class RefusesS1ForB(LspLogic):
+    def admits(self, server, method, params):
+        doc = (params or {}).get('textDocument', {})
+        return not (server.label == 'p1' and doc.get('uri') == 'file:///b.py')
+
+
+p1 = srv('p1', renameProvider={'prepareProvider': True})
+p2 = srv('p2', renameProvider={'prepareProvider': True})
+p3 = srv('p3', renameProvider=True)
+plogic = make_logic([p1, p2, p3], RefusesS1ForB)
+PAIR = MethodSpec(
+    Strategy.PAIR,
+    'rename',
+    single=True,
+    merge='first',
+    pair='textDocument/rename',
+    sub=('prepareProvider',),
+)
+a_py = {'textDocument': {'uri': 'file:///a.py'}}
+b_py = {'textDocument': {'uri': 'file:///b.py'}}
+pc = plogic.candidates('textDocument/prepareRename', PAIR, b_py)
+assert plogic.select_targets('m', PAIR, pc, a_py) == [p1]
+assert plogic.select_targets('m', PAIR, pc, b_py) == [p2]
+nolog = make_logic([p3, p1])
+assert nolog.select_targets('m', PAIR, [p3, p1], a_py) == []  # p3: no sub
+
+# merge_hover False: hover/signature-help use primary; a route wins
+HOVER = MethodSpec(Strategy.MERGE, 'hover', merge='hover')
+SIG = MethodSpec(Strategy.FIRST, 'signature-help', merge='first')
+logic.merge_hover = False
+assert logic.select_targets('m', HOVER, cands, {}) == [s1]
+assert logic.select_targets('m', SIG, cands, {}) == [s1]
+assert logic.select_targets('m', FIRST_SPEC, cands, {}) == cands
+assert words('all', spec=HOVER) == cands
+logic.merge_hover = True
+assert logic.select_targets('m', HOVER, cands, {}) == cands
+
+# choose_server = select_targets(...)[:1] over the candidates
+c1, c2 = srv('c1'), srv('c2', renameProvider=True)
+clogic = make_logic([c1, c2])
+assert clogic.choose_server('textDocument/rename') == [c2]
+assert clogic.choose_server('textDocument/hover') == [c1]
 print('merge-unit: ok')
