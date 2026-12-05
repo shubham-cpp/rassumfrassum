@@ -235,6 +235,7 @@ class AggregationState:
     aggregate: dict[int, PayloadItem]
     dispatched: bool | str = False
     timeout_task: asyncio.Task | None = field(default=None)
+    timer_ends: float = float('inf')  # loop time timeout_task fires
     deadline_task: asyncio.Task | None = field(default=None)
 
 
@@ -682,6 +683,7 @@ async def run_multiplexer(
         notify_server,
         opts,
     )
+    logic.aggregation_count = lambda: len(response_aggregations)
 
     def _reconstruct(ag: AggregationState) -> JSON:
         """Reconstruct payload part of response from aggregation state."""
@@ -741,20 +743,25 @@ async def run_multiplexer(
         await _respond_to_client(ag.id, response, ag.method)
         send_cancels(ag)
 
-    def _start_aggregation(ag: AggregationState) -> None:
-        """Start AG's aggregation timer, on its first reply."""
+    def _start_aggregation(ag: AggregationState, wait_s: float) -> None:
+        """(Re)arm AG's aggregation timer to fire in WAIT_S, unless it
+        already fires sooner."""
+        ends = asyncio.get_running_loop().time() + wait_s
+        if ends >= ag.timer_ends:
+            return
+        if ag.timeout_task is not None:
+            ag.timeout_task.cancel()
+        ag.timer_ends = ends
 
         async def send_whatever_is_there(state: AggregationState, method):
-            await asyncio.sleep(
-                logic.get_aggregation_timeout_ms(method) / 1000.0
-            )
+            await asyncio.sleep(wait_s)
             log(f"Timeout for aggregation for {method} ({id(state)})!")
             state.dispatched = "timed-out"
             send_cancels(state)
             _forget_aggregation(state)
             await _respond_to_client(state.id, _reconstruct(state), method)
 
-        debug(f"First reply starts aggregation for {ag.method} ({id(ag)})")
+        debug(f"Aggregation for {ag.method} ({id(ag)}) ends in {wait_s:g}s")
         ag.timeout_task = asyncio.create_task(
             send_whatever_is_there(ag, ag.method)
         )
@@ -773,20 +780,31 @@ async def run_multiplexer(
         record_reply(ag, proc, item)
         debug(outstanding_text(ag))
 
-        if ag.timeout_task is None and ag.outstanding:
-            _start_aggregation(ag)
-        elif not ag.outstanding:
+        if ag.outstanding:
+            # The first reply starts the aggregation timer (§10)
+            if ag.timeout_task is None:
+                _start_aggregation(
+                    ag, logic.get_aggregation_timeout_ms(method) / 1000.0
+                )
+            verdict = logic.ready(
+                method,
+                list(ag.aggregate.values()),
+                [p.server for p in ag.outstanding],
+            )
+            if verdict is True:
+                debug(f"Early dispatch for {method} ({id(ag)})")
+                ag.dispatched = "early"
+                send_cancels(ag)
+            elif verdict is not False and isinstance(verdict, (int, float)):
+                _start_aggregation(ag, max(0.0, float(verdict)))
+                return
+            else:
+                return
+        else:
             debug(f"Completing aggregation for {method} ({id(ag)})!")
-
-            # Cancel timeout
-            if ag.timeout_task:
-                ag.timeout_task.cancel()
-
-            # Send aggregated result to client (though check if hasn't
-            # been cancelled first)
             ag.dispatched = True
-            _forget_aggregation(ag)
-            await _respond_to_client(ag.id, _reconstruct(ag), method)
+        _forget_aggregation(ag)
+        await _respond_to_client(ag.id, _reconstruct(ag), method)
 
     async def handle_client_request(
         req_id: ReqId, method: str, params: JSON | None
@@ -945,11 +963,9 @@ async def run_multiplexer(
 
     async def reply_cancelled(req_id: ReqId, method: str) -> None:
         """Reply -32800 to REQ_ID, instead of its aggregation timer."""
-        ag = response_aggregations.pop(req_id, None)
-        if ag:
-            if ag.timeout_task:
-                ag.timeout_task.cancel()
+        if ag := response_aggregations.get(req_id):
             ag.dispatched = "cancelled"
+            _forget_aggregation(ag)
         await _respond_to_client(
             req_id, {"error": REQUEST_CANCELLED_ERROR}, method
         )

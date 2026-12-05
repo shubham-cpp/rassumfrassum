@@ -2473,8 +2473,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §10 (pop on every path, `ready()`, timeouts, `stats()`); CONVENTIONS `ready()` row (already fixed by S6) (+ D-24, A-m14, R1)
 **Description:** In `rassum.py`: pop `response_aggregations[req_id]` on complete, timeout, early dispatch and cancel; call `logic.ready(method, items, outstanding)` after each arrival (`True` dispatch now, float shortens the wait, `False` keep waiting; base returns `False`); `get_aggregation_timeout_ms` returns `method_spec(method).timeout_ms` except initialize/publishDiagnostics; `protocol.cancel_stragglers(agg)` at early dispatch and timeout; `LspLogic.stats()` with the aggregation-count callable (ambiguity 6). No `spec/` edit.
 **Acceptance criteria:**
-- [ ] New scenario `aggregation-hygiene` (first case): scenario logic answers a custom request from `stats()`; after 20 fanned hovers incl. timeouts, early dispatches and cancels, `aggregations == 0`.
-- [ ] `cancel-request`, `drop-tardy-response` unchanged and green.
+- [x] New scenario `aggregation-hygiene` (first case): scenario logic answers a custom request from `stats()`; after 20 fanned hovers incl. timeouts, early dispatches and cancels, `aggregations == 0`.
+- [x] `cancel-request`, `drop-tardy-response` unchanged and green.
 **Verification:** `bash test/aggregation-hygiene/run.sh`; `bash test/cancel-request/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-4
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/frassum.py`, `test/aggregation-hygiene/` (new).

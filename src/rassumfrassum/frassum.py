@@ -279,6 +279,8 @@ class LspLogic:
         self._rank: dict[int, int] = {id(s): i for i, s in enumerate(servers)}
         # Sticky owners fixed at initialize: owner_key -> server
         self.owners: dict[str, Server] = {}
+        # rassum's count of live aggregations, for stats()
+        self.aggregation_count: Callable[[], int] = lambda: 0
         self.notify_client = notify_client
         self.request_client = request_client
         self.request_server = request_server
@@ -1007,7 +1009,22 @@ class LspLogic:
         # is ignored for the whole session
         if method == 'initialize':
             return self.opts.initialize_timeout_ms
-        return 3000
+        return self.method_spec(method or '').timeout_ms
+
+    def ready(
+        self, method: str, items: list[PayloadItem], outstanding: list[Server]
+    ) -> bool | float:
+        """Called after each reply to an aggregated METHOD: True
+        answers with ITEMS now, a number shortens the wait for
+        OUTSTANDING to that many seconds, False keeps waiting."""
+        return False
+
+    def stats(self) -> dict[str, int]:
+        """Live aggregations and stashed items, for scenario logic."""
+        return {
+            'aggregations': self.aggregation_count(),
+            'stash': len(self.stash),
+        }
 
     def process_responses(
         self,
