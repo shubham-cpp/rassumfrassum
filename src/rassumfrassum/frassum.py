@@ -1079,8 +1079,21 @@ class LspLogic:
             cmds = p.get('commands') if isinstance(p, dict) else None
             for c in cmds if isinstance(cmds, list) else []:
                 self.commands_map.setdefault(c, s)
+        self._fix_owners()
         res['capabilities'] = self.merge_capabilities(items)
         return res
+
+    def _fix_owners(self) -> None:
+        """Each sticky family's owner: the first server by rank its
+        capability-checked row would reach (SPEC-RA §3)."""
+        self.owners = {}
+        for method in METHODS:
+            spec = self.method_spec(method)
+            key = spec.owner_key
+            if key is None or key in self.owners:
+                continue
+            if cands := self.candidates(method, spec, None):
+                self.owners[key] = cands[0]
 
     def merge_capabilities(self, items: list[PayloadItem]) -> JSON:
         """Advertise exactly what is routed (SPEC-RA §5): each key's

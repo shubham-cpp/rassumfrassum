@@ -91,6 +91,7 @@ def _row(
 
 _CALLS = TD + 'prepareCallHierarchy'
 _TYPES = TD + 'prepareTypeHierarchy'
+_TOKENS = 'semanticTokensProvider'
 _COMPLETION_EMPTY = {'isIncomplete': False, 'items': []}
 _PULL_EMPTY = {'kind': 'full', 'items': []}
 
@@ -167,9 +168,6 @@ METHODS: dict[str, MethodSpec] = {
     TD + 'rangesFormatting': _row(
         S.PAIR, 'format', pair=TD + 'rangeFormatting', sub=('rangesSupport',)
     ),
-    TD + 'semanticTokens/full': _row(S.ONE, 'semantic-tokens'),
-    TD + 'semanticTokens/full/delta': _row(S.ONE, 'semantic-tokens'),
-    TD + 'semanticTokens/range': _row(S.ONE, 'semantic-tokens'),
     TD + 'colorPresentation': _row(S.PAIR, pair=TD + 'documentColor'),
     'codeLens/resolve': _row(S.PAIR, pair=TD + 'codeLens'),
     'documentLink/resolve': _row(S.PAIR, pair=TD + 'documentLink'),
@@ -203,6 +201,25 @@ METHODS: dict[str, MethodSpec] = {
     ),
     TD + 'inlineCompletion': _row(
         S.ONE, 'inline-completion', cap='inlineCompletionProvider'
+    ),
+    # One owner, fixed at initialize: the legend is its alone
+    TD + 'semanticTokens/full': _row(
+        S.ONE,
+        'semantic-tokens',
+        cap=_TOKENS,
+        owner_key='semanticTokens',
+    ),
+    TD + 'semanticTokens/full/delta': _row(
+        S.ONE,
+        'semantic-tokens',
+        cap=_TOKENS + '.full.delta',
+        owner_key='semanticTokens',
+    ),
+    TD + 'semanticTokens/range': _row(
+        S.ONE,
+        'semantic-tokens',
+        cap=_TOKENS + '.range',
+        owner_key='semanticTokens',
     ),
     TD + 'prepareCallHierarchy': _row(
         S.ONE, 'call-hierarchy', cap='callHierarchyProvider'

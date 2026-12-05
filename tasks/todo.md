@@ -2457,7 +2457,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 semanticTokens row, sticky owners (+ R6, D-02, 02 §1.2)
 **Description:** `owners['semanticTokens']` fixed at initialize from rank-sorted payloads; `full`, `full/delta`, `range` go to the owner only; owner not in `cands` → no target → `EMPTY`, never fall-through; missing `range`/`delta` not advertised; legend is the owner's.
 **Acceptance criteria:**
-- [ ] New scenario `semantic-tokens-owner`: s1 delayed `$(scaled_ms 500)` → legend is s1's and all three methods answered by s1; primary lacks the cap → owner and legend s2; scenario `admits` refuses s1 for `b.py` → `semanticTokens/full` on `b.py` gets `null` and s2 never sees it.
+- [x] New scenario `semantic-tokens-owner`: s1 delayed `$(scaled_ms 500)` → legend is s1's and all three methods answered by s1; primary lacks the cap → owner and legend s2; scenario `admits` refuses s1 for `b.py` → `semanticTokens/full` on `b.py` gets `null` and s2 never sees it.
 **Verification:** `bash test/semantic-tokens-owner/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-8, RA-9
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/strategy.py`, `src/rassumfrassum/merge.py`, `test/semantic-tokens-owner/` (new).
