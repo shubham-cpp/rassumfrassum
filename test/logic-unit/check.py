@@ -1,0 +1,102 @@
+"""Pure checks of LspLogic routing and merging, without processes."""
+
+import asyncio
+import sys
+from types import SimpleNamespace
+
+from rassumfrassum.frassum import DirectResponse, LspLogic, PayloadItem, Server
+
+failures: list[str] = []
+
+
+def check(cond: bool, what: str) -> None:
+    if not cond:
+        failures.append(what)
+        print(f'FAIL: {what}', file=sys.stderr)
+
+
+async def _noop(*_args):
+    return None
+
+
+def make_logic(servers: list[Server]) -> LspLogic:
+    opts = SimpleNamespace(stream_diagnostics=False, drop_tardy=True)
+    return LspLogic(servers, _noop, _noop, _noop, _noop, opts)  # type: ignore[arg-type]
+
+
+def route(
+    logic: LspLogic, method: str, params: dict
+) -> list[Server] | DirectResponse:
+    return asyncio.run(
+        logic.on_client_request(method, params, list(logic.servers.values()))
+    )
+
+
+# 1. When every server answers with an error, the merge is the first
+#    error, unchanged, for every method kind.
+a, b = Server(name='a'), Server(name='b')
+logic = make_logic([a, b])
+err_a = {'code': -32603, 'message': 'a failed'}
+err_b = {'code': -32601, 'message': 'b failed'}
+for method in (
+    'textDocument/definition',
+    'textDocument/references',
+    'textDocument/codeAction',
+    'textDocument/completion',
+    'textDocument/diagnostic',
+    'textDocument/hover',
+    'workspace/symbol',
+    'shutdown',
+):
+    res, is_error = logic.process_responses(
+        method, [PayloadItem(err_a, a, True), PayloadItem(err_b, b, True)]
+    )
+    check(
+        is_error and res == err_a,
+        f'{method}: all errors -> first error, got {res!r}',
+    )
+# a mix still merges the successes
+res, is_error = logic.process_responses(
+    'textDocument/references',
+    [
+        PayloadItem(err_a, a, True),
+        PayloadItem([{'uri': 'file:///x', 'range': {}}], b, False),
+    ],
+)
+check(
+    not is_error and isinstance(res, list) and len(res) == 1, f'mixed: {res!r}'
+)
+
+# 3. completionProvider: true (out of spec, but seen) has no trigger
+#    characters; routing must not crash on it.
+t = Server(name='t', caps={'completionProvider': True})
+o = Server(name='o', caps={'completionProvider': {'triggerCharacters': ['.']}})
+logic = make_logic([t, o])
+params = {'context': {'triggerKind': 2, 'triggerCharacter': '.'}}
+try:
+    got = route(logic, 'textDocument/completion', params)
+    check(got == [o], f'trigger "." goes to o only, got {got!r}')
+except Exception as e:  # noqa: BLE001 (report any crash as a failure)
+    check(False, f'completion routing crashed: {e!r}')
+got = route(logic, 'textDocument/completion', {'context': {'triggerKind': 1}})
+check(got == [t, o], f'invoked completion goes to both, got {got!r}')
+
+# 4. A bool 'data' is not a stash id (bool is an int subclass).
+s = Server(name='s')
+logic = make_logic([s])
+logic.stash[1] = ({'label': 'x'}, 'orig', s)
+logic.stash[0] = ({'label': 'y'}, 'orig', s)
+for data in (True, False):
+    p = {'label': 'z', 'data': data}
+    got = route(logic, 'completionItem/resolve', p)
+    check(p['data'] is data, f'data {data!r} left alone, got {p["data"]!r}')
+    check(got == [s], f'data {data!r} routed normally, got {got!r}')
+# an int id still restores
+p = {'label': 'z', 'data': 1}
+got = route(logic, 'completionItem/resolve', p)
+check(p['data'] == 'orig' and got == [s], f'int id restores: {p!r} {got!r}')
+
+if failures:
+    print(f'{len(failures)} failure(s)', file=sys.stderr)
+    sys.exit(1)
+print('logic-unit: ok')

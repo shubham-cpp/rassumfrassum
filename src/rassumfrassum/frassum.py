@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from functools import reduce
 from pathlib import PurePosixPath
-from typing import Any, cast
+from typing import Any, TypeGuard, cast
 from urllib.parse import unquote, urlparse
 
 from .json import JSON
@@ -94,6 +94,13 @@ def _rass_overlay(obj: Any, server: Server) -> Any:
     return generic
 
 
+def _is_stash_id(value: object) -> TypeGuard[int]:
+    """Whether VALUE can be a lean id from LspLogic._stash_data.
+
+    A bool is an int subclass, but never a lean id."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 class LspLogic:
     """Decide on message routing and response aggregation."""
 
@@ -143,7 +150,7 @@ class LspLogic:
         # Check for data recovery from stash
         if (
             method.endswith("resolve")
-            and isinstance(data := params.get('data'), int)
+            and _is_stash_id(data := params.get('data'))
             and (stashed := self.stash.get(data))
         ):
             payload, original_data, server = stashed
@@ -218,8 +225,8 @@ class LspLogic:
                 return [
                     s
                     for s in cands
-                    if (cp := s.caps.get("completionProvider"))
-                    and k in cp.get("triggerCharacters", [])
+                    if isinstance(cp := s.caps.get("completionProvider"), dict)
+                    and k in (cp.get("triggerCharacters") or [])
                 ]
             else:
                 return cands
@@ -655,11 +662,9 @@ class LspLogic:
                 return items[0].payload
             return reduce(fn, items, initial)
 
-        is_error = False
         # If all responses are errors, return the first error
-        if all(item.is_error for item in items):
-            res = items[0].payload
-            is_error = True
+        if items and all(item.is_error for item in items):
+            return (items[0].payload, True)
 
         # Otherwise, skip errors and aggregate successful responses
         items = [item for item in items if (not item.is_error) and item.payload]
@@ -720,8 +725,6 @@ class LspLogic:
                 ),
                 {},
             )
-            if is_error:
-                return (res, is_error)
             res = cast(JSON, res)
 
             # In streaming mode, advertise our custom streaming capability
@@ -758,7 +761,7 @@ class LspLogic:
                     dmerge, [p for p in payloads if isinstance(p, dict)], {}
                 )
 
-        return (res, is_error)
+        return (res, False)
 
     def process_request(
         self, method: str, params: JSON, server: Server
@@ -775,10 +778,8 @@ class LspLogic:
             # data prevent that context diagnostics from other sources
             # don't travel as context.
             for d in diags:
-                if (
-                    (lean_id := d.get('data'))
-                    and isinstance(lean_id, int)
-                    and (stashed := self.stash.get(lean_id))
+                if _is_stash_id(lean_id := d.get('data')) and (
+                    stashed := self.stash.get(lean_id)
                 ):
                     _, orig_data, _ = stashed
                     d['data'] = orig_data
