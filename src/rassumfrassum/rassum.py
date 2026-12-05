@@ -9,9 +9,9 @@ import shlex
 import sys
 import time
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import cast
+from typing import Any, cast
 
 from .frassum import DirectResponse, LspLogic, PayloadItem, Server
 from .json import (
@@ -181,7 +181,9 @@ async def server_writer(proc: InferiorProcess) -> None:
 
 @dataclass
 class AggregationState:
-    """State for tracking an ongoing message aggregation."""
+    """Per-request state of a forwarded client request, created at
+    dispatch (SPEC-core-protocol §1.1, §3.2).  OUTSTANDING holds the
+    targets that have not answered yet."""
 
     outstanding: set[InferiorProcess]
     id: ReqId
@@ -189,6 +191,26 @@ class AggregationState:
     aggregate: dict[int, PayloadItem]
     dispatched: bool | str = False
     timeout_task: asyncio.Task | None = field(default=None)
+
+
+def open_request(
+    req_id: ReqId, method: str, targets: Iterable[Any]
+) -> AggregationState:
+    """The state of REQ_ID, just forwarded to TARGETS."""
+    return AggregationState(
+        outstanding=set(targets), id=req_id, method=method, aggregate={}
+    )
+
+
+def record_reply(ag: AggregationState, proc: Any, item: PayloadItem) -> None:
+    """PROC answered AG's request with ITEM."""
+    ag.aggregate[id(proc)] = item
+    ag.outstanding.discard(proc)
+
+
+def outstanding_text(ag: AggregationState) -> str:
+    labels = sorted(getattr(p, 'name', str(p)) for p in ag.outstanding)
+    return f"inflight id={ag.id} outstanding=[{', '.join(labels)}]"
 
 
 def log_message(direction: str, message: JSON, method: str) -> None:
@@ -379,6 +401,13 @@ async def run_multiplexer(
 
     async def _respond_to_client(id: ReqId, response: JSON, method: str):
         inflight_requests.pop(id, None)
+        # The request is complete: drop its state and stop its timer
+        # (unless the timer is what is answering)
+        if ag := response_aggregations.pop(id, None):
+            ag.dispatched = ag.dispatched or True
+            t = ag.timeout_task
+            if t is not None and t is not asyncio.current_task():
+                t.cancel()
         response["id"] = id
         response["jsonrpc"] = "2.0"
         await _send_to_client(response, method)
@@ -521,11 +550,8 @@ async def run_multiplexer(
         if response_aggregations.get(ag.id) is ag:
             del response_aggregations[ag.id]
 
-    def _start_aggregation(item, req_id, method, responders):
-        """Start a new aggregation with the first response."""
-        proc = cast(InferiorProcess, item.server.cookie)
-        outstanding = responders.copy()
-        outstanding.discard(proc)
+    def _start_aggregation(ag: AggregationState) -> None:
+        """Start AG's aggregation timer, on its first reply."""
 
         async def send_whatever_is_there(state: AggregationState, method):
             await asyncio.sleep(
@@ -534,29 +560,17 @@ async def run_multiplexer(
             log(f"Timeout for aggregation for {method} ({id(state)})!")
             state.dispatched = "timed-out"
             _forget_aggregation(state)
-            await _respond_to_client(ag.id, _reconstruct(state), method)
+            await _respond_to_client(state.id, _reconstruct(state), method)
 
-        ag = AggregationState(
-            outstanding=outstanding,
-            id=req_id,
-            method=method,
-            aggregate={id(proc): item},
-        )
-        debug(
-            f"Message from {item.server.name} starts aggregation for {method} ({id(ag)})"
-        )
+        debug(f"First reply starts aggregation for {ag.method} ({id(ag)})")
         ag.timeout_task = asyncio.create_task(
-            send_whatever_is_there(ag, method)
+            send_whatever_is_there(ag, ag.method)
         )
-        response_aggregations[req_id] = ag
 
     async def _continue_aggregation(item, ag):
-        """Continue an existing aggregation with an additional message."""
+        """Add a reply to AG; answer once every target has."""
         proc = cast(InferiorProcess, item.server.cookie)
         method = ag.method
-        debug(
-            f"Message from {item.server.name} continues aggregation for {method} ({id(ag)})"
-        )
 
         if ag.dispatched:
             debug(
@@ -564,10 +578,12 @@ async def run_multiplexer(
             )
             return
 
-        ag.aggregate[id(proc)] = item
-        ag.outstanding.discard(proc)
+        record_reply(ag, proc, item)
+        debug(outstanding_text(ag))
 
-        if not ag.outstanding:
+        if ag.timeout_task is None and ag.outstanding:
+            _start_aggregation(ag)
+        elif not ag.outstanding:
             debug(f"Completing aggregation for {method} ({id(ag)})!")
 
             # Cancel timeout
@@ -620,11 +636,13 @@ async def run_multiplexer(
                 log_message(f"[{t.name}] -->", msg, method)
 
             # Record who must answer
-            inflight_requests[req_id] = (
-                method,
-                params,
-                {cast(InferiorProcess, s.cookie) for s in target_servers},
-            )
+            target_procs = {
+                cast(InferiorProcess, s.cookie) for s in target_servers
+            }
+            inflight_requests[req_id] = (method, params, target_procs)
+            ag = open_request(req_id, method, target_procs)
+            response_aggregations[req_id] = ag
+            debug(outstanding_text(ag))
         else:
             await _respond_to_client(
                 req_id,
@@ -980,18 +998,19 @@ async def run_multiplexer(
                     )
                     item = PayloadItem(payload, proc.server, is_error)
 
-                    # Skip most of aggregation state business if the
-                    # original request targeted only one server.
+                    ag = response_aggregations.get(req_id)
+                    if ag is None:
+                        # No state (not expected): relay it as is
+                        await _respond_to_client(req_id, msg, method)
+                        continue
+                    # A single target's reply is forwarded verbatim
                     if len(responders) == 1:
+                        record_reply(ag, proc, item)
+                        debug(outstanding_text(ag))
                         logic.process_responses(method, [item])
                         await _respond_to_client(req_id, msg, method)
                         continue
-
-                    # Response aggregation
-                    if ag := response_aggregations.get(req_id):
-                        await _continue_aggregation(item, ag)
-                    else:
-                        _start_aggregation(item, req_id, method, responders)
+                    await _continue_aggregation(item, ag)
                 else:
                     # Server notification - let logic layer handle it
                     log_message(f"[{proc.name}] <--", msg, method)

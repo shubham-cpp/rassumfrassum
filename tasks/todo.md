@@ -1343,8 +1343,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - The single-target reply path still forwards the reply verbatim (§3.5 last bullet). The state is popped when the request completes, on every path (reply, cancel, timer).
 - No change in what the client or the servers see. U2's cancel forwarding (`rassum.py:487-500`, every `target_procs`) is unchanged here; CP-5 switches it to `outstanding`.
 **Acceptance criteria:**
-- [ ] All existing scenarios are green, in particular `cancel-request`, `cancel-replies-once`, `definition-aggregation`, `codeaction-aggregation`, `drop-tardy-response` and `duplicate-response`.
-- [ ] New `test/protocol-helpers/{run.sh,helpers.py}` exists (plain asserts) with a first case: a fake dispatch of a single-target and a two-target request yields `outstanding` of size 1 and 2, and a reply shrinks it. If that needs closure internals, assert instead through a debug log line `inflight id=N outstanding=[labels]` read from stderr in `cancel-ordered`.
+- [x] All existing scenarios are green, in particular `cancel-request`, `cancel-replies-once`, `definition-aggregation`, `codeaction-aggregation`, `drop-tardy-response` and `duplicate-response`.
+- [x] New `test/protocol-helpers/{run.sh,helpers.py}` exists (plain asserts) with a first case: a fake dispatch of a single-target and a two-target request yields `outstanding` of size 1 and 2, and a reply shrinks it. If that needs closure internals, assert instead through a debug log line `inflight id=N outstanding=[labels]` read from stderr in `cancel-ordered`.
 **Verification:** std with `bash test/protocol-helpers/run.sh`.
 **Dependencies:** CP-4
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/protocol-helpers/{run.sh,helpers.py}`.
