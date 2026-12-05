@@ -1163,6 +1163,22 @@ async def run_multiplexer(
             warn(text)
             await notify_client(method, {"type": 2, "message": text})
 
+    async def fatal_death(proc: InferiorProcess, cause: str) -> None:
+        """PROC, the primary, died of CAUSE: tell the user, then the
+        session ends: the caller raises ServerCrashed, which stops the
+        client reader (SPEC-crash-isolation §4, §5)."""
+        text = (
+            f"[rass] {proc.server.label} (primary) stopped ({cause}); "
+            "rass is exiting so the editor can restart it."
+        )
+        try:
+            await notify_client(
+                "window/showMessage", {"type": 1, "message": text}
+            )
+        except OSError as e:  # the client is gone too
+            debug(f"Can't show the primary's death: {e}")
+        error(await exit_report(proc))
+
     async def handle_client_response(msg: JSON) -> None:
         """Route a client response to whoever asked: rass or a server."""
         id = cast(ReqId, msg.get("id"))
@@ -1617,7 +1633,9 @@ async def run_multiplexer(
                     if not shutting_down:
                         crashed = await death_of(proc.name, proc.process)
                         if proc is procs[0]:
-                            error(await exit_report(proc))
+                            await fatal_death(
+                                proc, framing or death_cause(crashed.returncode)
+                            )
                             raise crashed
                         # A secondary: the session goes on (SPEC-CI §1)
                         on_server_death(
@@ -1656,7 +1674,7 @@ async def run_multiplexer(
             return
         debug(f"[{proc.name}] exited, but its stdout is still open")
         if proc is procs[0]:
-            error(await exit_report(proc))
+            await fatal_death(proc, death_cause(rc))
             raise ServerCrashed(proc.name, rc)
         on_server_death(proc, death_cause(rc))
 

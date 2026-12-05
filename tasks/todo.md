@@ -2971,8 +2971,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §4, §5 primary row (+ D5, OQ4)
 **Description:** On `fatal_death`: stop reading the client, send the Error `showMessage` (`[rass] <label> (primary) stopped (<cause>); rass is exiting so the editor can restart it.`), wait for the client writer to drain, logging writes the crash report, the other servers go through core-protocol's stdin-EOF teardown, `run_multiplexer` raises `ServerCrashed(label, returncode)`, `main` exits 1 with one `fatal()` line.
 **Acceptance criteria:**
-- [ ] New scenario `crash-primary-exits` (servers from `toys.py`, `yoyo.py --expect-rass-rc 1`): s1 `--crash-on textDocument/hover`, s2 `--pid-file P` → Error `showMessage` naming `s1 (primary)`, then EOF; rass rc 1; stderr has the crash report for `s1`; after a scaled wait (≥ 3× `TERM_GRACE_S`) `kill -0` fails for s2's pid.
-- [ ] `errors-visible-at-warn`, `crash-report-at-warn`, `multiplexer-in-process` unchanged and green.
+- [x] New scenario `crash-primary-exits` (servers from `toys.py`, `yoyo.py --expect-rass-rc 1`): s1 `--crash-on textDocument/hover`, s2 `--pid-file P` → Error `showMessage` naming `s1 (primary)`, then EOF; rass rc 1; stderr has the crash report for `s1`; after a scaled wait (≥ 3× `TERM_GRACE_S`) `kill -0` fails for s2's pid.
+- [x] `errors-visible-at-warn`, `crash-report-at-warn`, `multiplexer-in-process` unchanged and green.
 **Verification:** `bash test/crash-primary-exits/run.sh`; `bash test/crash-report-at-warn/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`.
 - USER GATE (non-blocking): Kate with `kate-python` on the `kate-impl` build: `pkill -9 pyrefly` → one Error message, and Kate restarts the session.
 **Dependencies:** CI-3
