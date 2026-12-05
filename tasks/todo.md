@@ -3748,7 +3748,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Spec:** SPEC-editor-docs.md Code Style (markers), D4 (argv lint); G6
 **Description:** Add `preset=user` as an optional snippet-marker attribute to the Code Style marker grammar (D4's argv lint already names it). It tells the argv lint that the snippet's preset argument is a user preset, not a bundled one. No code. No other ED amendment is needed: SC 13 already says the missing-flag report "prints".
 **Acceptance criteria:**
-- [ ] The marker grammar lists `preset=user` with one sentence of meaning; no other spec text changes.
+- [x] The marker grammar lists `preset=user` with one sentence of meaning; no other spec text changes.
 - [ ] User sign-off recorded at checkpoint ED-A (before ED-2 lands on `kate-improvements`).
 **Verification:** `git diff --stat` shows only `spec/SPEC-editor-docs.md`.
 **Dependencies:** UF-0.

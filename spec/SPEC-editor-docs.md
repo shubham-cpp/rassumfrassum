@@ -61,6 +61,7 @@ No `src/` file: the `--stream-diagnostics` help text (F7) is U10 in `upstream-fi
 
 - Every pasteable fenced block has a marker on the line above it, which the checker keys on:
   `<!-- snippet: kate-flat-basic lang=json kind=kate-settings tested="Kate 26.08.3, 2026-12" -->`
+- Optional `preset=user` marks a snippet whose preset argument is a user preset, so the argv lint does not require it to be bundled.
 - `tested=` is "<editor version>, <yyyy-mm>", `untested`, `source-reading` or `unverified`; the prose shows the same label. An old label is re-labelled at the next docs pass, not failed.
 - Placeholders are `USER`, `/path/to/project` and `~`. Bundled presets only.
 - Kate snippets avoid knobs that change the approved command line. Log file and other per-user settings go through environment variables (`RASS_LOG_FILE`) set outside Kate, because TOML presets have no `[options]` or `settings` table (D13). The docs say plainly that editing `--log-level` in `command` triggers a new approval prompt.
