@@ -2871,7 +2871,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 
 ### Checkpoint CI-B (after CI-7; CI-4 … CI-6 may land in any order before CI-8, CI-7 comes after CI-8)
 - [ ] All four detection signals mark the server dead (SC 4); `test/run-all.sh` green; ruff + basedpyright report zero findings.
-- [ ] Every client request gets exactly one reply in every `crash-*` scenario so far.
+- [x] Every client request gets exactly one reply in every `crash-*` scenario so far. (10 scenarios, request and reply counts match; checked after CI-7.)
 
 ## Task CI-9: rass-originated requests fail fast; Vue broker always answers
 **Spec:** CI §2 #4, user story kate-vue
