@@ -1,12 +1,34 @@
 """Preset loading and management for rassumfrassum."""
 
 import importlib.util
+import itertools
 import os
+import re
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from types import ModuleType
 
-from .util import PresetResult
+from .frassum import LspLogic
+from .serverspec import SpecError
+
+_module_counter = itertools.count()
+
+
+@dataclass
+class Preset:
+    """A loaded preset file."""
+
+    servers: list  # raw entries; normalize_servers validates them
+    logic_class: type[LspLogic] | None
+    path: str  # absolute file name
+    path_prepend: list[str] = field(default_factory=list)
+
+
+def looks_like_path(s: str) -> bool:
+    """Whether S names a preset file rather than a preset name."""
+    seps = {'/', os.sep, os.altsep} - {None}
+    return any(sep in s for sep in seps) or s.endswith('.py')
 
 
 def _get_config_dirs() -> list[Path]:
@@ -34,61 +56,99 @@ def _get_config_dirs() -> list[Path]:
     return dirs
 
 
-def load_preset(name_or_path: str) -> PresetResult:
-    """
-    Load preset by name or file path.
-
-    Search order for preset names (without '/'):
-    1. User config directories (XDG_CONFIG_HOME, ~/.config, ~/.rassumfrassum)
-    2. Bundled presets directory
-
-    Args:
-        name_or_path: 'python' or './my_preset.py'
-    """
-    # Path detection: contains '/' means external file
-    if '/' in name_or_path:
-        module = _load_preset_from_file(name_or_path)
-    else:
-        # Try user config directories first
-        for config_dir in _get_config_dirs():
-            preset_path = config_dir / f'{name_or_path}.py'
-            if preset_path.exists():
-                module = _load_preset_from_file(str(preset_path))
-                break
-        else:
-            # Fall back to bundled preset
-            module = _load_preset_from_bundle(name_or_path)
-
-    servers_fn = getattr(module, 'servers', None)
-    lclass_fn = getattr(module, 'logic_class', None)
-
-    return (
-        servers_fn() if servers_fn else [],
-        lclass_fn() if lclass_fn else None,
-    )
+def _bundled_dir() -> str:
+    presets_spec = importlib.util.find_spec('rassumfrassum.presets')
+    if presets_spec is None or presets_spec.origin is None:
+        raise SpecError("cannot find the rassumfrassum.presets package")
+    return os.path.dirname(presets_spec.origin)
 
 
-def _load_preset_from_file(filepath: str) -> Any:
-    """Load from external Python file using importlib.util."""
-    abs_path = os.path.abspath(filepath)
+def _find_preset(name_or_path: str) -> str:
+    """The absolute file name of preset NAME_OR_PATH."""
+    if looks_like_path(name_or_path):
+        path = os.path.abspath(os.path.expanduser(name_or_path))
+        if not os.path.isfile(path):
+            raise SpecError(f"preset file '{name_or_path}' not found")
+        return path
+    # dict.fromkeys: XDG_CONFIG_HOME is often ~/.config itself
+    searched = list(dict.fromkeys([*_get_config_dirs(), Path(_bundled_dir())]))
+    for d in searched:
+        candidate = d / f'{name_or_path}.py'
+        if candidate.is_file():
+            return str(candidate.absolute())
+    where = ', '.join(str(d) for d in searched)
+    raise SpecError(f"preset '{name_or_path}' not found (searched {where})")
 
-    spec = importlib.util.spec_from_file_location("_preset_module", abs_path)
+
+def _import_file(path: str) -> ModuleType:
+    """Run the file PATH as a fresh module with a unique name."""
+    stem = re.sub(r'\W', '_', Path(path).stem)
+    modname = f'_rass_preset_{next(_module_counter)}_{stem}'
+    spec = importlib.util.spec_from_file_location(modname, path)
     if spec is None or spec.loader is None:
-        raise FileNotFoundError(f"Cannot load preset from {filepath}")
-
+        raise SpecError(f"cannot load preset from '{path}'")
     module = importlib.util.module_from_spec(spec)
-    sys.modules["_preset_module"] = module
+    sys.modules[modname] = module
     spec.loader.exec_module(module)
     return module
 
 
-def _load_preset_from_bundle(name: str) -> Any:
-    """Load bundled preset from rassumfrassum.presets subpackage."""
-    # Find the presets subpackage location
-    presets_spec = importlib.util.find_spec('rassumfrassum.presets')
-    if presets_spec is None or presets_spec.origin is None:
-        raise FileNotFoundError("Cannot find rassumfrassum.presets package")
+def _apply_path_prepend(entries: list[str]) -> None:
+    """Prepend ENTRIES to os.environ['PATH'] so the first ends up first.
 
-    presets_dir = os.path.dirname(presets_spec.origin)
-    preset_path = os.path.join(presets_dir, f'{name}.py')
-    return _load_preset_from_file(preset_path)
+    An entry already in PATH (exact match after expansion) is left alone."""
+    parts = [p for p in os.environ.get('PATH', '').split(os.pathsep) if p]
+    new = []
+    for entry in entries:
+        expanded = os.path.expanduser(entry)
+        if expanded not in parts and expanded not in new:
+            new.append(expanded)
+    if new:
+        os.environ['PATH'] = os.pathsep.join(new + parts)
+
+
+def load_preset(name_or_path: str) -> Preset:
+    """
+    Load preset by name or file path.
+
+    A NAME_OR_PATH that `looks_like_path` is a file.  Otherwise the name is
+    searched for in the user config directories (XDG_CONFIG_HOME, ~/.config,
+    ~/.rassumfrassum), then among the bundled presets.
+
+    Raise `SpecError` for a missing preset or an invalid preset value.
+    """
+    path = _find_preset(name_or_path)
+    module = _import_file(path)
+    where = os.path.basename(path)
+
+    path_prepend = getattr(module, 'path_prepend', [])
+    if not isinstance(path_prepend, (list, tuple)) or not all(
+        isinstance(e, str) for e in path_prepend
+    ):
+        raise SpecError(
+            f"preset {where}: 'path_prepend' must be a list of strings, "
+            f'got {path_prepend!r}'
+        )
+    path_prepend = list(path_prepend)
+    _apply_path_prepend(path_prepend)
+
+    servers_fn = getattr(module, 'servers', None)
+    servers = list(servers_fn()) if servers_fn else []
+
+    logic_class = None
+    if lclass_fn := getattr(module, 'logic_class', None):
+        logic_class = lclass_fn()
+        if not (
+            isinstance(logic_class, type) and issubclass(logic_class, LspLogic)
+        ):
+            raise SpecError(
+                f'preset {where}: logic_class() must return a subclass of '
+                f'LspLogic, got {logic_class!r}'
+            )
+
+    return Preset(
+        servers=servers,
+        logic_class=logic_class,
+        path=path,
+        path_prepend=path_prepend,
+    )

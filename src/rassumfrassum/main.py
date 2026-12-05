@@ -33,12 +33,6 @@ def _fatal(msg: str) -> None:
     print(f"rass: fatal: {msg}", file=sys.stderr, flush=True)
 
 
-def _preset_file(name_or_path: str) -> str:
-    """The preset's file name, for error origins."""
-    base = os.path.basename(name_or_path)
-    return base if base.endswith(".py") else f"{base}.py"
-
-
 def parse_server_commands(argv: list[str]) -> tuple[list[str], list[list[str]]]:
     """
     Split argv on '--' separators.
@@ -162,11 +156,16 @@ def main(argv=None) -> None:
     entries: list = []
     origins: list[str] = []
     if opts.preset:
-        preset_servers, preset_logic_class = load_preset(opts.preset)
-        entries = list(preset_servers)
+        try:
+            preset = load_preset(opts.preset)
+        except SpecError as e:
+            _fatal(f"config error: {e}")
+            sys.exit(2)
+        preset_logic_class = preset.logic_class
+        entries = list(preset.servers)
+        where = os.path.basename(preset.path)
         origins = [
-            f"preset {_preset_file(opts.preset)} servers()[{i}]"
-            for i in range(len(entries))
+            f"preset {where} servers()[{i}]" for i in range(len(entries))
         ]
     entries += server_commands
     origins += [f"CLI server {i}" for i in range(len(server_commands))]

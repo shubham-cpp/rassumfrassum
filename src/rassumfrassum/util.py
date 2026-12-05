@@ -4,7 +4,6 @@ from datetime import datetime
 # Type aliases for presets
 ServerCommand = list[str]
 ServerCommands = list[ServerCommand]
-PresetResult = tuple[ServerCommands, type | None]
 
 # Log levels (lower number = higher priority)
 LOG_SILENT = 0

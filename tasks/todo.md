@@ -778,9 +778,9 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   - `util.PresetResult` is removed; the `ServerCommand(s)` aliases stay.
   - `main.py` adapts to the new return type.
 **Acceptance criteria:**
-- [ ] `preset-load` passes, and fails on the old loader.
-- [ ] `grep -rn _preset_module src/` is empty.
-- [ ] Bundled presets load unchanged (suite green).
+- [x] `preset-load` passes, and fails on the old loader.
+- [x] `grep -rn _preset_module src/` is empty.
+- [x] Bundled presets load unchanged (suite green).
 **Verification:** `bash test/preset-load/run.sh`; std checks 1–3.
 **Dependencies:** SS-1 (`SpecError`). Do it after SS-2: both edit `main.py:148-149`. Can run in parallel with SS-3 to SS-5.
 **Files likely touched:** `src/rassumfrassum/preset.py`, `src/rassumfrassum/util.py`, `src/rassumfrassum/main.py`, `test/preset-load/{run.sh,check.py,p1.py,p2.py}`.
