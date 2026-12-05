@@ -7,6 +7,7 @@ preset-routing, doc-filters), whose validators run on the result."""
 
 import difflib
 import os
+import platform
 import re
 from typing import Any, TypeVar
 
@@ -181,7 +182,13 @@ def _syntax_error(path: str, text: str, e: Exception) -> SpecError:
 
 
 def _parse(path: str) -> dict[str, Any]:
-    import tomllib
+    try:  # lazily: Python 3.10 has no tomllib, and .py presets need none
+        import tomllib
+    except ImportError:
+        raise SpecError(
+            f'{path}: TOML presets need Python >= 3.11 '
+            f'(running {platform.python_version()}); use a .py preset'
+        ) from None
 
     try:
         with open(path, 'rb') as f:

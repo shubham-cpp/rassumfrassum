@@ -3634,8 +3634,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-toml-presets.md §6; US3; SC 8
 **Description:** Scenario `toml-py310` first. In-process part (every Python): with `sys.modules['tomllib'] = None`, resolving `./p.toml` raises the exact §6 message and a `.py` preset still loads. CLI part (`rass ./p.toml` exits 2 with the message): the `sys.modules` trick has no effect in a subprocess on 3.11+, so this part runs only when `$PYTHON` is 3.10 (the 3.10 lane, G11) and is skipped with a printed note otherwise. Import `tomllib` lazily inside `load_toml`, so no `.toml` is opened unless it is resolved.
 **Acceptance criteria:**
-- [ ] The in-process part passes on the default interpreter with the exact message `FILE: TOML presets need Python >= 3.11 (running 3.X.N); use a .py preset`.
-- [ ] In the 3.10 lane the CLI part runs and exits 2 with the same message.
+- [x] The in-process part passes on the default interpreter with the exact message `FILE: TOML presets need Python >= 3.11 (running 3.X.N); use a .py preset`.
+- [x] In the 3.10 lane the CLI part runs and exits 2 with the same message.
 **Verification:** `bash test/toml-py310/run.sh`; `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python bash test/toml-py310/run.sh`; std checks.
 **Dependencies:** TP-1.
 **Files likely touched:** `src/rassumfrassum/tomlpreset.py`, `test/toml-py310/{run.sh,check.py}`.
