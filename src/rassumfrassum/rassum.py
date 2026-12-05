@@ -840,7 +840,9 @@ async def run_multiplexer(
         target_servers = [t for t in result if logic.admits(t, method, params)]
         if target_servers:
             # Send to selected servers; process_request may return
-            # per-server params
+            # per-server params.  A target that died meanwhile is
+            # refused, and then handled as a death (SPEC-CI §2 #3)
+            refused: list[InferiorProcess] = []
             for t in target_servers:
                 server_params = logic.process_request(method, params, t)
                 msg = {
@@ -852,6 +854,8 @@ async def run_multiplexer(
                     msg['params'] = server_params
                 if enqueue(cast(InferiorProcess, t.cookie), msg):
                     log_message(f"[{t.name}] -->", msg, method)
+                elif t.dead:
+                    refused.append(cast(InferiorProcess, t.cookie))
 
             # Record who must answer
             target_procs = {
@@ -863,6 +867,8 @@ async def run_multiplexer(
             response_aggregations[req_id] = ag
             ag.deadline_task = asyncio.create_task(request_deadline(ag))
             debug(outstanding_text(ag))
+            for p in refused:
+                await drop_dead_target(ag, p)
         else:
             # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
             await _respond_to_client(
@@ -1024,9 +1030,38 @@ async def run_multiplexer(
         cleanups.add(task)
         task.add_done_callback(cleanups.discard)
 
+    async def drop_dead_target(ag: AggregationState, proc: InferiorProcess):
+        """PROC died before answering AG (SPEC-crash-isolation §2 #3):
+        wait for the others; else answer with what arrived; else
+        -32803."""
+        if proc not in ag.outstanding or ag.dispatched:
+            return
+        ag.outstanding.discard(proc)
+        if (info := inflight_requests.get(ag.id)) is not None:
+            info[2].discard(proc)
+        debug(outstanding_text(ag))
+        if ag.outstanding:
+            return
+        _forget_aggregation(ag)
+        if ag.aggregate:
+            ag.dispatched = True
+            await _respond_to_client(ag.id, _reconstruct(ag), ag.method)
+            return
+        ag.dispatched = "dead"
+        label = proc.server.label
+        what = f"[rass] {label} exited before answering '{ag.method}'"
+        await _respond_to_client(
+            ag.id,
+            {"error": {"code": REQUEST_FAILED, "message": what}},
+            ag.method,
+        )
+
     async def cleanup_dead_server(proc: InferiorProcess) -> None:
         """The cleanup checklist of SPEC-crash-isolation §2."""
         warn(f"[{proc.name}] died ({proc.server.death}); serving without it")
+        # Row 3: in-flight requests complete without it
+        for ag in list(response_aggregations.values()):
+            await drop_dead_target(ag, proc)
         # Row 2: the reaper; its stderr drain ends at EOF
         await _wait_exits([proc], EXIT_GRACE_S)
         await kill_groups([proc])

@@ -2849,8 +2849,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §2 #3 (+ OQ1, D-07)
 **Description:** On death, remove the server from every `inflight_requests` responder set and aggregation outstanding set; others outstanding → keep waiting; none outstanding and some answered → dispatch now through `process_responses`; none answered → `-32803` `[rass] <label> exited before answering '<method>'`. A refused enqueue between target selection and enqueue takes the same path.
 **Acceptance criteria:**
-- [ ] New scenario `crash-inflight-aggregation` (servers from `toys.py`): s1 answers codeAction after `scaled_ms 200`, s2 `--crash-on textDocument/codeAction`, codeAction timeout set long → reply holds only s1's actions, before the timeout (one scaled bound).
-- [ ] New scenario `crash-inflight-single` (servers from `toys.py`): s2 alone has `definitionProvider` and crashes on definition → `-32803` naming `s2`; next definition → `null`; hover works.
+- [x] New scenario `crash-inflight-aggregation` (servers from `toys.py`): s1 answers codeAction after `scaled_ms 200`, s2 `--crash-on textDocument/codeAction`, codeAction timeout set long → reply holds only s1's actions, before the timeout (one scaled bound).
+- [x] New scenario `crash-inflight-single` (servers from `toys.py`): s2 alone has `definitionProvider` and crashes on definition → `-32803` naming `s2`; next definition → `null`; hover works.
 **Verification:** `bash test/crash-inflight-aggregation/run.sh`; `bash test/crash-inflight-single/run.sh` (red phase for both: `timeout 30 bash test/<x>/run.sh`); full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-2
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/crash-inflight-aggregation/` (new), `test/crash-inflight-single/` (new).

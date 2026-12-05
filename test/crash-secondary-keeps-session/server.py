@@ -1,24 +1,52 @@
 #!/usr/bin/env python
-"""Toy server for crash-* scenarios: hover (toy default) and a code
-action naming the server; harness flags from toy_options."""
+"""Toy server for crash-* scenarios: hover (toy default), a code
+action naming the server (after --action-delay MS), and with
+--definition a definition.  --die-in-action MS: codeAction exits 5
+after MS instead of answering.  Harness flags from toy_options."""
 
 import argparse
+import asyncio
+import os
 
 from rassumfrassum.test2 import run_toy_server, toy_options
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', required=True)
+parser.add_argument('--action-delay', metavar='MS', type=int, default=0)
+parser.add_argument('--definition', action='store_true')
+parser.add_argument('--die-in-action', metavar='MS', type=int)
 toy_options(parser)
 args = parser.parse_args()
 
+
+async def code_action(_id, _params):
+    await asyncio.sleep(args.action_delay / 1000)
+    if args.die_in_action is not None:
+        await asyncio.sleep(args.die_in_action / 1000)
+        os._exit(5)
+    return [{'title': f'{args.name} fix'}]
+
+
+capabilities = {
+    'textDocumentSync': {'openClose': True, 'change': 1, 'save': True},
+    'codeActionProvider': True,
+}
+handlers = {'textDocument/codeAction': code_action}
+if args.definition:
+    capabilities['definitionProvider'] = True
+    handlers['textDocument/definition'] = lambda i, p: [
+        {
+            'uri': p['textDocument']['uri'],
+            'range': {
+                'start': {'line': 0, 'character': 0},
+                'end': {'line': 0, 'character': 1},
+            },
+        }
+    ]
+
 run_toy_server(
     name=args.name,
-    capabilities={
-        'textDocumentSync': {'openClose': True, 'change': 1, 'save': True},
-        'codeActionProvider': True,
-    },
-    request_handlers={
-        'textDocument/codeAction': lambda i, p: [{'title': f'{args.name} fix'}],
-    },
+    capabilities=capabilities,
+    request_handlers=handlers,
     opts=args,
 )

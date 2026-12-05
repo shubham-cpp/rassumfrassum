@@ -1,5 +1,5 @@
-"""Preset for crash-secondary-keeps-session: s1, and s2 with the extra
-toy flags in $S2_ARGS (split on spaces)."""
+"""Preset for crash-* scenarios: s1 and s2, with the extra flags in
+$S1_ARGS and $S2_ARGS (split on spaces)."""
 
 import os
 import sys
@@ -9,8 +9,16 @@ SERVER = os.path.join(HERE, 'server.py')
 
 
 def servers():
-    extra = os.environ.get('S2_ARGS', '').split()
     return [
-        {'name': 's1', 'cmd': [sys.executable, SERVER, '--name', 's1']},
-        {'name': 's2', 'cmd': [sys.executable, SERVER, '--name', 's2', *extra]},
+        {
+            'name': name,
+            'cmd': [
+                sys.executable,
+                SERVER,
+                '--name',
+                name,
+                *os.environ.get(f'{name.upper()}_ARGS', '').split(),
+            ],
+        }
+        for name in ('s1', 's2')
     ]
