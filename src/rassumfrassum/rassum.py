@@ -1120,6 +1120,18 @@ async def run_multiplexer(
         # Row 13: signal (§5), after the drain so the tail is complete
         await signal_death(proc, uptime)
         warn(report)
+        # Row 9: no progress spins forever
+        for token in logic.end_progress(proc.server):
+            await notify_client(
+                "$/progress",
+                {
+                    "token": token,
+                    "value": {
+                        "kind": "end",
+                        "message": f"[rass] {proc.server.label} exited",
+                    },
+                },
+            )
         # Row 8: only where the client registers dynamically
         if unregs := logic.drop_registrations(proc.server):
             try:

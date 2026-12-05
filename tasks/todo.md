@@ -2927,7 +2927,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §2 #9
 **Description:** For each open token in core-protocol's progress map for the server, send `$/progress {token, value: {kind: "end", message: "[rass] <label> exited"}}` and drop it; created-but-never-begun tokens are dropped silently.
 **Acceptance criteria:**
-- [ ] New scenario `crash-progress-ended`: s2 creates and begins a token, crashes on `didSave` → `end` with the same namespaced token the client saw in `begin`.
+- [x] New scenario `crash-progress-ended`: s2 creates and begins a token, crashes on `didSave` → `end` with the same namespaced token the client saw in `begin`.
 **Verification:** `bash test/crash-progress-ended/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-2
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/crash-progress-ended/` (new).

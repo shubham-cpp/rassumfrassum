@@ -4,7 +4,9 @@
 test/progressBegin  ->  window/workDoneProgress/create {token: 1}
                         and $/progress {token: 1, begin}
 test/progressEnd    ->  $/progress {token: 1, end}
-test/progressRaw    ->  $/progress {token: 1, report}, never created"""
+test/progressRaw    ->  $/progress {token: 1, report}, never created
+test/progressCreate ->  window/workDoneProgress/create {token: 2},
+                        never begun"""
 
 import argparse
 
@@ -48,5 +50,12 @@ run_toy_server(
         'test/progressBegin': begin,
         'test/progressEnd': lambda _p: send(progress('end')),
         'test/progressRaw': lambda _p: send(progress('report')),
+        'test/progressCreate': lambda _p: send(
+            {
+                'id': f'{args.name}-create2',
+                'method': 'window/workDoneProgress/create',
+                'params': {'token': 2},
+            }
+        ),
     },
 )

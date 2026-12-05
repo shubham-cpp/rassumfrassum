@@ -311,6 +311,8 @@ class LspLogic:
         self.index: dict[int, int] = {id(s): i for i, s in enumerate(servers)}
         # Server progress tokens: ns token -> (server, original token)
         self.progress: dict[str, tuple[Server, int | str]] = {}
+        # ...of which a begin reached the client
+        self.progress_begun: set[str] = set()
         # Diagnostics' original data, by fingerprint (SPEC-RA §8)
         self.diag_index = DiagIndex()
         # Resolve tokens (SPEC-RA §7)
@@ -425,6 +427,17 @@ class LspLogic:
     def progress_tokens_of(self, server: Server) -> list[str]:
         """SERVER's live progress tokens, namespaced (CONVENTIONS)."""
         return [t for t, (s, _) in self.progress.items() if s is server]
+
+    def end_progress(self, server: Server) -> list[str]:
+        """SERVER died: forget its tokens.  Those to end at the
+        client: the begun ones; the others were never shown."""
+        ended = []
+        for token in self.progress_tokens_of(server):
+            del self.progress[token]
+            if token in self.progress_begun:
+                self.progress_begun.discard(token)
+                ended.append(token)
+        return ended
 
     def server(self, label: str) -> Server | None:
         """The server labelled LABEL, if any."""
@@ -978,8 +991,12 @@ class LspLogic:
         ):
             params['token'] = token
             value = params.get('value')
-            if isinstance(value, dict) and value.get('kind') == 'end':
+            kind = value.get('kind') if isinstance(value, dict) else None
+            if kind == 'begin':
+                self.progress_begun.add(token)
+            elif kind == 'end':
                 del self.progress[token]
+                self.progress_begun.discard(token)
 
         # Forward other notifications immediately
         self._attribute(method, params, source)
