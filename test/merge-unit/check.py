@@ -371,6 +371,30 @@ ws = MERGES['workspace_symbols'](
 )
 assert ws == [sym, {**sym, 'kind': 6}, 'junk'], ws
 
+
+# inlayHint: deduped on (position, label text, kind), sorted by
+# position, rank order kept at one position; non-objects dropped
+def hint(c, label, kind=1):
+    return {
+        'position': {'line': 0, 'character': c},
+        'label': label,
+        'kind': kind,
+    }
+
+
+got = MERGES['inlay'](
+    [
+        SimpleNamespace(payload=[hint(5, 'a'), hint(1, 'z')], server=s1),
+        SimpleNamespace(
+            payload=[hint(5, [{'value': 'a'}]), hint(5, 'a', 2), 'junk', {}],
+            server=s2,
+        ),
+        SimpleNamespace(payload={'x': 1}, server=s3),
+    ],
+    MergeCtx('textDocument/inlayHint', METHODS['textDocument/inlayHint']),
+)
+assert got == [hint(1, 'z'), hint(5, 'a'), hint(5, 'a', 2), {}], got
+
 # A merge that raises degrades to first-by-rank, never to an exception
 saved = MERGES['concat']
 MERGES['concat'] = lambda items, ctx: 1 / 0

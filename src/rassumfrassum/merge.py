@@ -136,6 +136,45 @@ def merge_workspace_symbols(items: Sequence[Item], ctx: MergeCtx) -> Any:
     return out
 
 
+def _label_text(label: Any) -> Any:
+    """An inlay hint label's text: a string, or its parts' values."""
+    if isinstance(label, list):
+        return ''.join(
+            str(p.get('value', '')) if isinstance(p, dict) else str(p)
+            for p in label
+        )
+    return label
+
+
+def _position_key(hint: Any) -> tuple:
+    pos = hint.get('position') if isinstance(hint, dict) else None
+    if not isinstance(pos, dict):
+        return (float('inf'), float('inf'))
+    line, char = pos.get('line'), pos.get('character')
+    return (
+        line if isinstance(line, (int, float)) else float('inf'),
+        char if isinstance(char, (int, float)) else float('inf'),
+    )
+
+
+def merge_inlay(items: Sequence[Item], ctx: MergeCtx) -> Any:
+    """Hints concatenated by rank, deduped on (position, label text,
+    kind), sorted by position; at one position rank order stands."""
+    seen: set[str] = set()
+    out: list = []
+    for it in items:
+        for h in it.payload if isinstance(it.payload, list) else []:
+            if not isinstance(h, dict):
+                continue
+            key = _canon(
+                [h.get('position'), _label_text(h.get('label')), h.get('kind')]
+            )
+            if key not in seen:
+                seen.add(key)
+                out.append(h)
+    return sorted(out, key=_position_key)
+
+
 def add_source_attribution(diags: Any, server: Any) -> None:
     """Give each diagnostic in DIAGS without a 'source' SERVER's name."""
     for d in diags if isinstance(diags, list) else []:
@@ -227,6 +266,7 @@ MERGES: dict[str, Callable[[Sequence[Item], MergeCtx], Any]] = {
     'generic': merge_generic,
     'pull_diagnostics': merge_pull_diagnostics,
     'workspace_symbols': merge_workspace_symbols,
+    'inlay': merge_inlay,
 }
 
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-Completion items and code actions carry {"$rass": n} tokens; their
+Completion items, code actions and inlay hints carry {"$rass": n} tokens; their
 resolve reaches the item's origin with its original data, before and
 after didChange; garbage data gets exactly one reply (SPEC-RA §7).
 """
@@ -34,6 +34,12 @@ FAMILIES = {
         },
         'codeAction/resolve',
         'title',
+    ),
+    'inlayHint': (
+        'textDocument/inlayHint',
+        {'textDocument': {'uri': URI}, 'range': RANGE},
+        'inlayHint/resolve',
+        'label',
     ),
 }
 ORIG = {'int': 7, 'str': 'x', 'dict': None, 'none': 'ABSENT'}

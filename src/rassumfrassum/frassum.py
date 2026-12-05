@@ -203,8 +203,16 @@ def _is_stash_id(value: object) -> TypeGuard[int]:
 
 # Methods whose items carry resolve tokens, and the resolves routed by
 # them (diagnostics stay on the lean-id stash until RA-26)
-_WRAPPED = frozenset({'textDocument/completion', 'textDocument/codeAction'})
-_TOKEN_RESOLVES = frozenset({'completionItem/resolve', 'codeAction/resolve'})
+_WRAPPED = frozenset(
+    {
+        'textDocument/completion',
+        'textDocument/codeAction',
+        'textDocument/inlayHint',
+    }
+)
+_TOKEN_RESOLVES = frozenset(
+    {'completionItem/resolve', 'codeAction/resolve', 'inlayHint/resolve'}
+)
 
 
 def _token_routed(method: str, params: JSON | None) -> bool:

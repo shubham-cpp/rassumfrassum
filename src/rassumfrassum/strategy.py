@@ -151,6 +151,15 @@ METHODS: dict[str, MethodSpec] = {
         wrap='global',
     ),
     TD + 'hover': _row(S.MERGE, 'hover', cap='hoverProvider', merge='hover'),
+    TD + 'inlayHint': _row(
+        S.MERGE,
+        'inlay-hints',
+        cap='inlayHintProvider',
+        merge='inlay',
+        empty=[],
+        wrap='doc',
+        timeout_ms=2000,
+    ),
     TD + 'diagnostic': _row(
         S.MERGE,
         cap='diagnosticProvider',
@@ -161,7 +170,6 @@ METHODS: dict[str, MethodSpec] = {
     TD + 'signatureHelp': _row(S.ONE, 'signature-help'),
     TD + 'documentHighlight': _row(S.ONE, 'document-highlight'),
     TD + 'selectionRange': _row(S.ONE, 'selection-range'),
-    TD + 'inlayHint': _row(S.ONE, 'inlay-hints', empty=[]),
     TD + 'prepareRename': _row(
         S.PAIR, 'rename', pair=TD + 'rename', sub=('prepareProvider',)
     ),

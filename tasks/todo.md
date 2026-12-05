@@ -2605,8 +2605,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 inlayHint row (2000 ms, wrap doc), §7 (+ Behaviour change 1 list)
 **Description:** `inlay` merge: concatenate, dedup on (position, label text, kind), sort by position; wrap `data`; `inlayHint/resolve` ORIGIN; `inlayHintProvider.resolveProvider` any.
 **Acceptance criteria:**
-- [ ] New scenario `inlayhint-aggregation`: concatenated, deduped, sorted; `data` is a token; resolve reaches the origin with its original dict `data`; non-resolving origin → echo.
-- [ ] `resolve-routing-generalized` gains the inlayHint case.
+- [x] New scenario `inlayhint-aggregation`: concatenated, deduped, sorted; `data` is a token; resolve reaches the origin with its original dict `data`; non-resolving origin → echo.
+- [x] `resolve-routing-generalized` gains the inlayHint case.
 **Verification:** `bash test/inlayhint-aggregation/run.sh`; `bash test/merge-unit/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-20b
 **Files likely touched:** `src/rassumfrassum/merge.py`, `src/rassumfrassum/strategy.py`, `test/inlayhint-aggregation/` (new), `test/resolve-routing-generalized/client.py`.

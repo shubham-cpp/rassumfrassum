@@ -38,6 +38,13 @@ def code_action(msg_id, params):
     return [*out, {'title': f'{NAME} bare', 'command': f'{NAME}.bare'}]
 
 
+def inlay_hint(msg_id, params):
+    out = items('label')
+    for i, h in enumerate(out):
+        h['position'] = {'line': 0, 'character': i}
+    return out
+
+
 def execute(msg_id, params):
     return f'{NAME} ran {params["command"]}'
 
@@ -57,6 +64,7 @@ caps: dict = {'textDocumentSync': {'openClose': True, 'change': 2}}
 RESOLVE = {} if args.no_resolve else {'resolveProvider': True}
 caps['completionProvider'] = RESOLVE
 caps['codeActionProvider'] = RESOLVE
+caps['inlayHintProvider'] = RESOLVE
 run_toy_server(
     name=NAME,
     capabilities=caps,
@@ -66,5 +74,7 @@ run_toy_server(
         'textDocument/codeAction': code_action,
         'codeAction/resolve': resolve,
         'workspace/executeCommand': execute,
+        'textDocument/inlayHint': inlay_hint,
+        'inlayHint/resolve': resolve,
     },
 )

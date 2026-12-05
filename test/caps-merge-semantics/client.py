@@ -43,7 +43,8 @@ async def main():
     assert caps['signatureHelpProvider'] == {'triggerCharacters': ['(']}
     assert caps['renameProvider'] == {'prepareProvider': True}, caps
     assert caps['executeCommandProvider'] == {'commands': ['a', 'b', 'c']}
-    assert 'inlayHintProvider' not in caps, caps  # s1 has none
+    # s2's alone: inlayHint fans out (resolveProvider any)
+    assert caps['inlayHintProvider'] == {'resolveProvider': True}, caps
     assert caps['textDocumentSync'] == {
         'openClose': True,
         'willSave': True,
