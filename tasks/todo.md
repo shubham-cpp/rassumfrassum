@@ -2631,8 +2631,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §9 (+ D-23, Behaviour change 13)
 **Description:** Seed `commands_map` at initialize from rank-sorted `executeCommandProvider.commands`, first server keeps a collision and rass warns `command X: A wins over B`; commands emitted in dispatched results map to their emitter (last emitter wins, RA-22 records them); add the tombstone map `command → label` (empty until CI-12) and its `-32803` reply; unmapped → `null`.
 **Acceptance criteria:**
-- [ ] New scenario `executecommand-seeding`: both list `shared.cmd`, s2 answers initialize first → command reaches s1; advertised list deduped; a command from s2's resolved item reaches s2.
-- [ ] `merge-unit` asserts a tombstoned command yields `-32803` `[rass] command '<cmd>' belonged to <label>, which exited`.
+- [x] New scenario `executecommand-seeding`: both list `shared.cmd`, s2 answers initialize first → command reaches s1; advertised list deduped; a command from s2's resolved item reaches s2.
+- [x] `merge-unit` asserts a tombstoned command yields `-32803` `[rass] command '<cmd>' belonged to <label>, which exited`.
 **Verification:** `bash test/executecommand-seeding/run.sh`; `bash test/ruff-organize-imports/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-22, RA-8
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/executecommand-seeding/` (new), `test/merge-unit/check.py`.

@@ -4,6 +4,7 @@ import asyncio
 import copy
 from types import SimpleNamespace
 
+import rassumfrassum.frassum as _frassum
 from rassumfrassum.frassum import (
     DirectResponse,
     LspLogic,
@@ -642,5 +643,48 @@ st.new_generation(DIAG)  # diag keeps 2
 assert st.lookup(t2) is None
 # Tokens are never reused
 assert st.wrap({}, s1, DIAG)['$rass'] > t2['$rass']
+
+
+# RA-25: executeCommand map by rank, collision warning, tombstones
+x1 = srv('x1', executeCommandProvider={'commands': ['a', 'b']})
+x2 = srv('x2', executeCommandProvider={'commands': ['b', 'c']})
+xl = make_logic([x1, x2])
+warned = []
+_saved_warn = _frassum.warn
+_frassum.warn = warned.append
+try:
+    xl._initialize_result(list(reversed(init_items(xl))))
+finally:
+    _frassum.warn = _saved_warn
+assert {k: s.name for k, s in xl.commands_map.items()} == {
+    'a': 'x1',
+    'b': 'x1',
+    'c': 'x2',
+}, xl.commands_map
+assert warned == ['command b: x1 wins over x2'], warned
+assert xl.command_tombstones == {}
+
+
+def run_cmd(lg, cmd):
+    params = {'command': cmd}
+    return asyncio.run(
+        lg.on_client_request('workspace/executeCommand', params, [x1, x2])
+    )
+
+
+assert run_cmd(xl, 'b') == [x1]
+xl.command_tombstones['b'] = 'x1'
+del xl.commands_map['b']
+out = run_cmd(xl, 'b')
+assert isinstance(out, DirectResponse) and out.is_error, out
+assert out.payload == {
+    'code': -32803,
+    'message': "[rass] command 'b' belonged to x1, which exited",
+}, out.payload
+nope = run_cmd(xl, 'zzz')
+assert isinstance(nope, DirectResponse) and nope.payload is None, nope
+# a live emitter brings a buried command back
+xl._record_command({'command': {'title': 'B', 'command': 'b'}}, x2)
+assert run_cmd(xl, 'b') == [x2] and 'b' not in xl.command_tombstones
 
 print('merge-unit: ok')

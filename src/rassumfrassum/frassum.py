@@ -319,6 +319,9 @@ class LspLogic:
         # Resolve tokens (SPEC-RA §7)
         self.resolve_stash = ResolveStash()
         self.commands_map: dict[str, Server] = {}
+        # command -> label of its dead owner (SPEC-RA §9, D-23);
+        # crash-isolation fills it
+        self.command_tombstones: dict[str, str] = {}
         # Track file watchers: registration_id -> (server, list of expanded glob patterns)
         # (server, registration id) -> its watchers
         # ns registration id -> (server, original id, method, options)
@@ -444,6 +447,24 @@ class LspLogic:
                 copy.deepcopy(caps) if isinstance(caps, dict) else {}
             )
             self._munge_initialize(params)
+
+        # A dead owner's command fails, reaching nobody (SPEC-RA §9)
+        if spec.strategy is Strategy.CMD and isinstance(params, dict):
+            cmd = params.get('command')
+            dead = (
+                self.command_tombstones.get(cmd)
+                if isinstance(cmd, str)
+                else None
+            )
+            if dead is not None:
+                return DirectResponse(
+                    payload={
+                        'code': REQUEST_FAILED,
+                        'message': f"[rass] command '{cmd}' belonged to "
+                        f'{dead}, which exited',
+                    },
+                    is_error=True,
+                )
 
         # The pipeline (SPEC-RA §1)
         cands = self.candidates(method, spec, params)
@@ -1002,13 +1023,6 @@ class LspLogic:
                     sync.get('change') if isinstance(sync, dict) else sync
                 )
 
-            # index the commands of "executeCommandProvider"
-            if (p := caps.get("executeCommandProvider")) and (
-                cmds := p.get("commands")
-            ):
-                for c in cmds:
-                    self.commands_map[c] = server
-
             # In streaming mode, remove diagnosticProvider from the merged caps
             # (but keep it in server.caps for our internal use)
             if self.opts.stream_diagnostics and caps:
@@ -1144,6 +1158,7 @@ class LspLogic:
         name = cmd.get('command') if isinstance(cmd, dict) else cmd
         if isinstance(name, str):
             self.commands_map[name] = server
+            self.command_tombstones.pop(name, None)
 
     def _initialize_result(self, items: list[PayloadItem]) -> JSON:
         """The merged initialize result: serverInfo, and the
@@ -1159,7 +1174,11 @@ class LspLogic:
             p = s.caps.get('executeCommandProvider')
             cmds = p.get('commands') if isinstance(p, dict) else None
             for c in cmds if isinstance(cmds, list) else []:
-                self.commands_map.setdefault(c, s)
+                if not isinstance(c, str):
+                    continue
+                first = self.commands_map.setdefault(c, s)
+                if first is not s:
+                    warn(f'command {c}: {first.name} wins over {s.name}')
         self._fix_owners()
         res['capabilities'] = self.merge_capabilities(items)
         return res
