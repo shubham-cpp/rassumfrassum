@@ -2624,8 +2624,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Scope:** S
 
 ### Checkpoint RA-D (after RA-24)
-- [ ] `test/run-all.sh` green; ruff + basedpyright report zero findings.
-- [ ] USER GATE (non-blocking): Kate with `kate-python` on the `kate-impl` build: completion with docs, code actions and inlay hints (if pyrefly sends them) behave as before or better.
+- [x] `test/run-all.sh` green; ruff + basedpyright report zero findings.
+- [ ] USER GATE (non-blocking): Kate with `kate-python` on the `kate-impl` build: completion with docs, code actions and inlay hints (if pyrefly sends them) behave as before or better. — agent-probed 2026-12-05 (headless, Kate-shaped resolve of label/kind/detail/sortText/data): pyrefly's `getcwd` resolves with its documentation; ruff and pyrefly code actions both offered; pyrefly sent no inlay hints; user ack open.
 
 ## Task RA-25: executeCommand map by rank, with tombstones
 **Spec:** RA §9 (+ D-23, Behaviour change 13)
