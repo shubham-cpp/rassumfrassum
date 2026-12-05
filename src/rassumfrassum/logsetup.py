@@ -1,0 +1,77 @@
+"""Log-file sink (SPEC-logging §3).
+
+The sink is append-only and created 0o600.  warn+ records are flushed
+before the write returns, so they survive a SIGKILL; lower levels are
+buffered.  No fsync, no rotation, no truncation.
+
+This module does not import util: util fans out to it, and reports the
+errors it returns.
+"""
+
+import atexit
+import os
+from datetime import datetime
+from typing import TextIO
+
+_sink: TextIO | None = None
+_atexit_registered = False
+
+
+def open_log_file(path: str) -> OSError | None:
+    """Open PATH as the sink.  Return the error instead of raising."""
+    global _sink, _atexit_registered
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    except OSError as e:
+        return e
+    _sink = open(fd, 'a', encoding='utf-8', errors='replace')  # noqa: SIM115 (lives for the session)
+    if not _atexit_registered:
+        atexit.register(flush_logs)
+        _atexit_registered = True
+    return None
+
+
+def sink_open() -> bool:
+    return _sink is not None
+
+
+def write_line(prefix: str, msg: str, *, flush: bool) -> OSError | None:
+    """Append one dated line.  On error, disable the sink and return it."""
+    if _sink is None:
+        return None
+    stamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]
+    try:
+        _sink.write(f'{prefix}[{stamp}] {msg}\n')
+        if flush:
+            _sink.flush()
+    except (OSError, ValueError) as e:
+        _close_quietly()
+        return e if isinstance(e, OSError) else OSError(str(e))
+    return None
+
+
+def flush_logs() -> None:
+    """Flush buffered records.  Safe from a signal callback and atexit."""
+    if _sink is None:
+        return
+    try:
+        _sink.flush()
+    except (OSError, ValueError):
+        _close_quietly()
+
+
+def close_log_file() -> None:
+    """Flush and close the sink (tests)."""
+    flush_logs()
+    _close_quietly()
+
+
+def _close_quietly() -> None:
+    global _sink
+    sink, _sink = _sink, None
+    if sink is None:
+        return
+    try:
+        sink.close()
+    except (OSError, ValueError):
+        pass

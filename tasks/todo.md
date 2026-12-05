@@ -1006,9 +1006,9 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
   - warn+ lines and `fatal` are written and flushed before returning.
   - `flush_logs()` is registered with `atexit` when the sink opens.
 **Acceptance criteria:**
-- [ ] Both scenarios and the sink part of `log-helpers` pass, and fail without the flag.
-- [ ] stderr format is unchanged (suite green).
-- [ ] No `fsync`, no rotation, no truncation.
+- [x] Both scenarios and the sink part of `log-helpers` pass, and fail without the flag.
+- [x] stderr format is unchanged (suite green).
+- [x] No `fsync`, no rotation, no truncation.
 **Verification:** `bash test/log-file/run.sh`; `bash test/log-file-durable/run.sh`; `bash test/log-helpers/run.sh`; std checks 1–3.
 **Dependencies:** LG-1, SS-10 (the optional-server WARN), SS-11 (`driver.py`).
 **Files likely touched:** `src/rassumfrassum/logsetup.py`, `src/rassumfrassum/util.py`, `src/rassumfrassum/main.py`, `test/log-file/*`, `test/log-file-durable/*`.

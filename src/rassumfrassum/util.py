@@ -1,6 +1,8 @@
 import sys
 from datetime import datetime
 
+from . import logsetup
+
 # Type aliases for presets
 ServerCommand = list[str]
 ServerCommands = list[ServerCommand]
@@ -43,12 +45,44 @@ def _truncate(s: str) -> str:
 
 
 def _log(prefix: str, s: str, min_level: int) -> None:
-    """Internal: common logging implementation."""
-    if _current_log_level < min_level:
+    """Internal: common logging implementation.
+
+    Fans out to stderr (at the stderr level) and to the log-file sink
+    (at event, or the stderr level if more verbose).  warn+ records are
+    flushed to the file before returning."""
+    to_stderr = _current_log_level >= min_level
+    to_file = (
+        logsetup.sink_open() and max(_current_log_level, LOG_EVENT) >= min_level
+    )
+    if not (to_stderr or to_file):
         return
-    now = datetime.now()
-    timestamp = now.strftime("%H:%M:%S.%f")[:-3]
-    print(f"{prefix}[{timestamp}] {_truncate(s)}", file=sys.stderr)
+    text = _truncate(s)
+    if to_stderr:
+        now = datetime.now()
+        timestamp = now.strftime("%H:%M:%S.%f")[:-3]
+        print(f"{prefix}[{timestamp}] {text}", file=sys.stderr)
+    if to_file:
+        _to_sink(prefix, text, flush=min_level <= LOG_WARN)
+
+
+def _to_sink(prefix: str, text: str, *, flush: bool) -> None:
+    err = logsetup.write_line(prefix, text, flush=flush)
+    if err is not None:  # the sink is now closed, so this cannot recurse
+        error(f"log file disabled: {err}")
+
+
+def open_log_file(path: str) -> bool:
+    """Open the log-file sink; on failure, one error() line, no raise."""
+    err = logsetup.open_log_file(path)
+    if err is not None:
+        error(f"cannot open log file {path!r}: {err.strerror or err}")
+        return False
+    return True
+
+
+def flush_logs() -> None:
+    """Flush the log-file sink (signal callbacks, atexit)."""
+    logsetup.flush_logs()
 
 
 def info(s: str):
@@ -86,7 +120,9 @@ def fatal(msg: str) -> None:
 
     Not a level: it bypasses the level check and has no timestamp, so
     the line can be matched exactly."""
-    print(f"rass: fatal: {msg}", file=sys.stderr, flush=True)
+    line = f"rass: fatal: {msg}"
+    print(line, file=sys.stderr, flush=True)
+    _to_sink("F", line, flush=True)
 
 
 # Alias for backward compatibility

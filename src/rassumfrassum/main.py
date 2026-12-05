@@ -29,6 +29,7 @@ from .util import (
     LOG_WARN,
     fatal,
     log,
+    open_log_file,
     set_log_level,
     set_max_log_length,
 )
@@ -162,6 +163,13 @@ def build_parser() -> argparse.ArgumentParser:
         help='Set logging verbosity (default: event).',
     )
     parser.add_argument(
+        '--log-file',
+        metavar='PATH',
+        default=None,
+        help='Append the log to PATH, at event level or --log-level if more '
+        'verbose (env: RASS_LOG_FILE; the flag wins).',
+    )
+    parser.add_argument(
         '--max-log-length',
         type=int,
         default=4000,
@@ -195,6 +203,9 @@ def main(argv=None) -> None:
     }
     set_log_level(log_level_map[opts.log_level])
     set_max_log_length(opts.max_log_length)
+    log_file = opts.log_file or os.environ.get('RASS_LOG_FILE')
+    if log_file:
+        open_log_file(log_file)
 
     # Load preset if specified
     preset_logic_class = None
