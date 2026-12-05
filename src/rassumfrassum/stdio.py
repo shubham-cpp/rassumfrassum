@@ -5,22 +5,37 @@ On Windows, this is unfortunately more complicated
 
 import asyncio
 import io
+import os
 import platform
+import stat
 import sys
 from typing import cast
+
+
+def _is_pollable(stream) -> bool:
+    """True if STREAM can go to the event loop's selector: a pipe, a
+    socket or a terminal.  Regular files and /dev/null cannot (epoll
+    refuses them), so those are read and written on a thread."""
+    try:
+        fd = stream.fileno()
+        mode = os.fstat(fd).st_mode
+    except (OSError, ValueError, AttributeError):
+        return False
+    return stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode) or os.isatty(fd)
 
 
 async def create_stdin_reader() -> asyncio.StreamReader:
     """Create an asyncio StreamReader for stdin.
 
-    On Windows: Uses run_in_executor with blocking reads.
-    On Unix: Direct connection to sys.stdin.
+    On Windows, or when stdin is not a pipe, socket or terminal (a file,
+    /dev/null): blocking reads in run_in_executor.  Otherwise a direct
+    connection to sys.stdin.
     """
     loop = asyncio.get_event_loop()
     reader = asyncio.StreamReader()
 
-    if platform.system() == 'Windows':
-        # Windows: Use run_in_executor to avoid pipe issues
+    if platform.system() == 'Windows' or not _is_pollable(sys.stdin):
+        # Windows has no pipe support in the selector loop
         async def read_stdin_loop():
             def blocking_read1():
                 """Blocking read1 from stdin buffer - reads available data."""
@@ -51,8 +66,11 @@ async def create_stdin_reader() -> asyncio.StreamReader:
         return reader
 
 
-class _WindowsStdoutWriter:
-    """A StreamWriter-like wrapper for Windows stdout using run_in_executor."""
+class _ThreadedStdoutWriter:
+    """A StreamWriter-like wrapper for stdout using run_in_executor.
+
+    For Windows, and for a stdout that is not a pipe, socket or
+    terminal."""
 
     def __init__(self, loop):
         self._loop = loop
@@ -90,15 +108,15 @@ class _WindowsStdoutWriter:
 async def create_stdout_writer() -> asyncio.StreamWriter:
     """Create an asyncio StreamWriter for stdout.
 
-    On Windows: Uses run_in_executor with blocking writes.
-    On Unix: Direct connection to sys.stdout.
+    On Windows, or when stdout is not a pipe, socket or terminal:
+    blocking writes in run_in_executor.  Otherwise a direct connection
+    to sys.stdout.
     """
     loop = asyncio.get_event_loop()
 
-    if platform.system() == 'Windows':
-        # Windows: Use custom wrapper with run_in_executor
+    if platform.system() == 'Windows' or not _is_pollable(sys.stdout):
         # Duck-typed: it has the StreamWriter methods rass uses
-        return cast(asyncio.StreamWriter, _WindowsStdoutWriter(loop))
+        return cast(asyncio.StreamWriter, _ThreadedStdoutWriter(loop))
     else:
         # Unix: Direct connection works fine
         transport, protocol = await loop.connect_write_pipe(
