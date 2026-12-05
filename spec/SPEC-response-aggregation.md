@@ -51,7 +51,8 @@ src/rassumfrassum/
   frassum.py   on_client_request = the pipeline (+ admits() over class-made
                lists); LspLogic.intercepts / merge_hover; RouteTargetDead;
                process_responses = filter,
-               normalise, merge, wrap; process_request = param hygiene + §8;
+               normalise, merge, wrap; process_request (async, amended
+               2026-12-05 RA-0 b) = param hygiene + §8 + pull bookkeeping;
                _merge_initialize_payloads, _merge_locations, _stash_data and
                the int lean-id path removed; on_server_response stashes nothing
   rassum.py    single responder sends process_responses' result; ready()/grace
@@ -63,7 +64,7 @@ Three files because they are pure and testable without processes, and each has o
 
 ## Code Style
 
-CONVENTIONS, plus: registry entries are data, not `elif` chains; every `MERGES`/`CAP_MERGES` function is total (any JSON in, never raises).
+CONVENTIONS, plus: registry entries are data, not `elif` chains; every `MERGES`/`CAP_MERGES` function is total (any JSON in, never raises). `Server.dead: bool = False` is added at step 3 so `admits()` and `RouteTargetDead` type-check; crash-isolation owns setting it (amended 2026-12-05, RA-0 d).
 
 ```python
 def merge_first(items: list[PayloadItem], ctx: MergeCtx) -> JSON:
@@ -91,7 +92,7 @@ return targets or DirectResponse(payload=copy.deepcopy(spec.empty))  # step 3, n
 ```
 
 1. **Candidates** — `candidates(method, spec, params)`: servers in launch order with `admits(server, method, params)` and `supports(spec.cap[/sub])` (no cap → admission only). `admits()` here returns `True`. **Layering (R6, D-11):** crash-isolation's liveness clause and doc-filters' document clause both live in the base `LspLogic.admits` in `frassum.py`; `super()` chaining is the rule for preset subclasses only. With `params=None` (advertisement) the document clause returns `True`.
-2. **Targets** — `select_targets(method, spec, cands, params)`: if `self.routes.word(method, params)` is not `None`, apply that word (§2); else the default strategy of `spec` (§3). Then the per-method prefilter for fan-out targets: completion `triggerCharacter` (existing, `frassum.py:185-197`) and signatureHelp trigger routing (§3).
+2. **Targets** — `select_targets(method, spec, cands, params)`: if `self.routes.word(method, params)` is not `None`, apply that word (§2); else the default strategy of `spec` (§3). Then the per-method prefilter for fan-out targets: completion `triggerCharacter` (existing, `frassum.py:185-197`) and signatureHelp trigger routing (§3). Both filters are `MethodSpec.prefilter` data (a key into a prefilter registry), not method branches, so SC 2's grep holds (amended 2026-12-05, RA-0 a).
 3. **Dispatch** — none: reply `EMPTY[method]` (§4). One: forward; the reply goes through `process_responses` (§6). Several: aggregate, then `process_responses`.
 
 The only exception to "no targets → EMPTY" in the pipeline: **`RouteTargetDead(label)`** (R6, C-13). `select_targets` raises it when a LABEL route (one label, or a list whose live candidates come out empty) names a dead server; the pipeline above turns it into `-32803` `[rass] <label> exited`. Owner: this spec (the exception and the reply); crash-isolation supplies liveness. Before crash-isolation lands no server is ever dead, so it never fires. **`primary` never yields `-32803`:** it is `cands[:1]` over live candidates, and primary death exits rass (D5). A label that is merely not a candidate (no capability, filtered by document) is `[]` → `EMPTY`. The dead command owner is a separate rule (§9).
@@ -160,6 +161,7 @@ class MethodSpec:
     owner_key: str | None = None
     wrap: Literal['doc', 'global'] | None = None
     timeout_ms: int = 3000
+    prefilter: str | None = None  # key into the prefilter registry (amended 2026-12-05, RA-0 a)
 ```
 
 Unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[0]` when admitted — today's behaviour. It has no `merge`, so a class-made fan-out of an extension method uses `generic` (§1). Routes may name such a method by its raw name (preset-routing).
@@ -194,7 +196,7 @@ Unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[0]` wh
 | `completionItem/resolve`, `codeAction/resolve`, `inlayHint/resolve`, `workspaceSymbol/resolve` | — | ORIGIN | §7 | — |
 | `workspace/executeCommand` | — | CMD | §9 | union |
 | initialize, shutdown | — | ALL | §5 caps merge; shutdown reply is core-protocol's | — |
-| diagnostic (pull) | — (not routable) | MERGE `pull_diagnostics`, cap `diagnosticProvider` (D-19) | Concatenate `items` by rank with source attribution, `kind: "full"`, `resultId` elided (today's `frassum.py:652-662`). Its bookkeeping (register `inflight_pulls`, `_pushdiags_complete` check, `frassum.py:212-230`) runs in `process_request` for this method, not in a branch of `on_client_request`. No open document or no candidate → `EMPTY`. | existing |
+| diagnostic (pull) | — (not routable) | MERGE `pull_diagnostics`, cap `diagnosticProvider` (D-19) | Concatenate `items` by rank with source attribution, `kind: "full"`, `resultId` elided (today's `frassum.py:652-662`). Its bookkeeping (register `inflight_pulls`, `_pushdiags_complete` check, `frassum.py:212-230`) runs in `process_request` for this method, not in a branch of `on_client_request`; `process_request` is `async` so this bookkeeping can await `_publish_pushdiags` (amended 2026-12-05, RA-0 b). No open document or no candidate → `EMPTY`. | existing |
 
 Rows not marked otherwise (ONE, FIRST, PAIR) carry `merge='first'` (R7). `generic` merge (fallback for class-made fan-outs of methods without a merge, §1; replaces U8): all lists → concatenate, dedup by canonical JSON; all dicts → `dmerge` by rank; mixed or scalar → first non-empty by rank. `process_responses` wraps every named merge in `try/except`: on failure `warn(...)` and use the first non-empty payload by rank.
 
@@ -242,7 +244,7 @@ For every dispatched request (one or several responders), in this order:
 
 `on_server_response` does no stashing or recording, so tardy, dropped and cancelled replies leave no state (02 §1.3). `rassum.py:676-681` sends `process_responses`' result instead of the raw message.
 
-**6.1 Completion `itemDefaults` (A-Q7, decided).** The materialisation branch is **[emacs]** (Kate does not declare `itemDefaults`, so a Kate single responder gets none; with several responders it still runs).
+**6.1 Completion `itemDefaults` (A-Q7, decided).** The **[emacs]** tag covers only the single-responder pass-through (Kate does not declare `itemDefaults`, so a Kate single responder gets none). Materialisation with several responders, or for a client without `itemDefaults` support, is untagged (SC 14) (amended 2026-12-05, RA-0 e).
 - **Single responder: pass through.** Servers only send `itemDefaults` when the client declared `completionList.itemDefaults`, and Eglot/lsp-mode do; materialising would multiply payload size. Wrapping: each item with its own `data` gets a token; `itemDefaults.data`, if present, gets one token, and items without `data` stay unwrapped so the client applies the default token.
 - **Several responders, or a client that did not declare `itemDefaults` support: materialise** per source list before merging: `commitCharacters`, `insertTextFormat`, `insertTextMode`, `data`; `editRange` → `textEdit` (`InsertReplaceEdit` if insert/replace) with `newText = textEditText ?? label`. 3.18 `applyKind` is numeric and per field (`CompletionList.applyKind: {commitCharacters?, data?}`, `ApplyKind.Replace = 1`, `Merge = 2`): Replace (or absent) → the item's value wins; Merge → union for `commitCharacters`, shallow `{**default, **item}` for `data`. Then drop `itemDefaults` and `applyKind` (A-n3).
 

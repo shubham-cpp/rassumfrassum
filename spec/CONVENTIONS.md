@@ -147,6 +147,7 @@ Specs cite this table; they do not restate signatures. A spec that needs a chang
 | `LspLogic.intercepts` | `frozenset[str]`, default `frozenset()`: family names a subclass handles in `on_client_request`; routes may not name them | response-aggregation (defines, step 3); preset-routing (validates) |
 | `LspLogic.merge_hover` | `bool = True`; False → hover/signatureHelp use `primary`. A `hover` route (preset-routing) supersedes it | response-aggregation |
 | `LspLogic.ready(method, items, outstanding) -> bool \| float` | called from `rassum.py` after every arrival for an aggregated request: `True` dispatch now, a float shortens the remaining wait to that many seconds, `False` keep waiting (RA §10; amended 2026-12-05, S6) | response-aggregation |
+| `LspLogic.process_request(method, params, server) -> params` | `async`; called from `rassum.py` per target before the write; may await a cheap client write (pull-diagnostic bookkeeping) (amended 2026-12-05, RA-0 b) | response-aggregation |
 | `LspLogic.diagnostic_filter(server, uri, diags)` | `-> list[Diagnostic]` | doc-filters |
 
 ### Exceptions
@@ -171,7 +172,7 @@ Specs cite this table; they do not restate signatures. A spec that needs a chang
 | `HUNG_QUEUE_BYTES` | 16 MiB | core-protocol |
 | `REQUEST_TIMEOUT_S` | 30.0, option `--request-timeout-ms`; deadline armed at dispatch for every forwarded request and for `request_server` | core-protocol |
 | `EOF_GRACE_S` | 0.5; after a server's process exits, how long its reader may run to EOF before death is declared | crash-isolation |
-| `HOVER_POLICY` | hover/signatureHelp/documentHighlight/selectionRange: 3000 ms while the top-ranked target is outstanding; after its first non-empty answer, others get `HOVER_GRACE_MS` | response-aggregation |
+| `HOVER_POLICY` | hover/signatureHelp/documentHighlight/selectionRange: 3000 ms, counted from the first arrival, while the top-ranked target is outstanding (amended 2026-12-05, RA-0 c); after its first non-empty answer, others get `HOVER_GRACE_MS` | response-aggregation |
 | `HOVER_GRACE_MS` | 150 | response-aggregation |
 
 ### Stdout rule

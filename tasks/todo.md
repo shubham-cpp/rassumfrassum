@@ -2328,7 +2328,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 - (d) RA Code Style (`:64-66`): `Server.dead: bool = False` is added at step 3 so `admits()` and `RouteTargetDead` type-check; crash-isolation owns setting it.
 - (e) RA §6.1: the [emacs] tag covers only the single-responder pass-through; materialisation with several responders or without client `itemDefaults` support is untagged (SC 14).
 **Acceptance criteria:**
-- [ ] Each change (a)–(e) is in `spec/` with an "amended" note and date; `git diff spec/` shows nothing else.
+- [x] Each change (a)–(e) is in `spec/` with an "amended" note and date; `git diff spec/` shows nothing else.
 - [ ] The user signs off at checkpoint RA-A (USER GATE). Code that depends on (a)–(c) or (e) (RA-13, RA-15, RA-21, RA-28a, RA-28b) waits for it. RA-2's `Server.dead` default is internal and reversible, so it may land before.
 **Verification:** `git diff --stat spec/`; full scenario loop not affected; manual: none.
 **Dependencies:** none in this module (earlier modules done).
