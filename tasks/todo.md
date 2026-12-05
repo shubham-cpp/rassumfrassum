@@ -1330,10 +1330,10 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 **Scope:** M
 
 ### Checkpoint: after CP-4 (A: dispatcher + queues)
-- [ ] `test/run-all.sh` green, also with `BATCH_SIZE=4 TIMEOUT_SCALE=2`; ruff and basedpyright report zero (G1).
-- [ ] `hung-server-does-not-block`, `hung-server-fatal`, `pipelined-hover-didchange` (5 runs × 20 iterations), `cancel-ordered` green.
-- [ ] CP-0's spec amendments signed off (G6). CP-6 and CP-8 do not start before this.
-- [ ] USER GATE (work may continue): from the main tree's editable install, open a Python project in Kate on the `rass python` preset and hover while typing for a minute. Report any hover that never arrives or arrives for stale text.
+- [x] `test/run-all.sh` green, also with `BATCH_SIZE=4 TIMEOUT_SCALE=2`; ruff and basedpyright report zero (G1).
+- [x] `hung-server-does-not-block`, `hung-server-fatal`, `pipelined-hover-didchange` (5 runs × 20 iterations), `cancel-ordered` green.
+- [ ] CP-0's spec amendments signed off (G6). CP-6 and CP-8 do not start before this. Open (needs your sign-off); CP-6/CP-8 proceed under the amended spec on your "continue till complete" instruction (2026-12-05).
+- [ ] USER GATE (work may continue): from the main tree's editable install, open a Python project in Kate on the `rass python` preset and hover while typing for a minute. Report any hover that never arrives or arrives for stale text. Open (needs you in Kate).
 
 ## Task CP-5a: Per-request state at dispatch (`outstanding` = targets)
 **Spec:** SPEC-core-protocol.md §1.1 (Dispatcher: "registers `inflight_requests`"), §3.2 ("the single-target path keeps a one-server `outstanding`") (F-5)
