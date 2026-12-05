@@ -1,0 +1,211 @@
+"""The routing model as data (SPEC-response-aggregation §2, §3, §4).
+
+Every request method has one `MethodSpec`: its default strategy, the
+capability that makes a server a candidate, its merge and its EMPTY
+reply.  Methods without a row get `MethodSpec(Strategy.ONE)`.
+"""
+
+import copy
+import enum
+from dataclasses import dataclass
+from typing import Any, Literal, Protocol
+
+from .json import JSON
+
+
+class Strategy(enum.Enum):
+    ONE = 'one'  # cands[:1]; sticky owner if owner_key set
+    PAIR = 'pair'  # choose_server(spec.pair, params) if it supports spec.sub
+    MERGE = 'merge'  # all cands; spec.merge
+    FIRST = 'first'  # all cands; first non-empty by rank
+    PER_POS = 'per-pos'  # all cands; per-index first non-null
+    ORIGIN = 'origin'  # resolve: the item's origin
+    CMD = 'cmd'  # executeCommand via commands_map
+    ALL = 'all'  # initialize, shutdown; not routable
+
+
+@dataclass(frozen=True)
+class MethodSpec:
+    strategy: Strategy
+    family: str | None = None  # route key; None = not routable
+    single: bool = False  # single-target family (§2)
+    cap: str | None = None  # checked with Server.supports
+    sub: tuple[str, ...] = ()
+    merge: str | None = None  # key into merge.MERGES
+    empty: Any = None  # EMPTY[method] (§4): JSON value or null
+    pair: str | None = None
+    owner_key: str | None = None
+    wrap: Literal['doc', 'global'] | None = None
+    timeout_ms: int = 3000
+    prefilter: str | None = None  # key into the prefilter registry
+
+
+# Route words (§2): a word or a tuple of labels
+Word = Literal['primary', 'first', 'all', 'none'] | tuple[str, ...]
+
+
+class Routes(Protocol):
+    def word(self, method: str, params: JSON | None) -> Word | None: ...
+    def keeps(self, method: str, server: Any, item: JSON) -> bool: ...
+    def keeps_kind(self, server: Any, kind: str) -> bool: ...
+
+
+class _NoRoutes:
+    """The default: no route words, every element and kind kept."""
+
+    def word(self, method: str, params: JSON | None) -> Word | None:
+        return None
+
+    def keeps(self, method: str, server: Any, item: JSON) -> bool:
+        return True
+
+    def keeps_kind(self, server: Any, kind: str) -> bool:
+        return True
+
+
+NO_ROUTES: Routes = _NoRoutes()
+
+SINGLE_FAMILIES = frozenset(
+    {
+        'rename',
+        'format',
+        'format-on-type',
+        'semantic-tokens',
+        'will-save',
+        'call-hierarchy',
+        'type-hierarchy',
+    }
+)
+
+S = Strategy
+TD = 'textDocument/'
+
+
+def _row(
+    strategy: Strategy, family: str | None = None, **kw: Any
+) -> MethodSpec:
+    if strategy in (S.ONE, S.FIRST, S.PAIR):
+        kw.setdefault('merge', 'first')
+    return MethodSpec(strategy, family, single=family in SINGLE_FAMILIES, **kw)
+
+
+_COMPLETION_EMPTY = {'isIncomplete': False, 'items': []}
+_PULL_EMPTY = {'kind': 'full', 'items': []}
+
+METHODS: dict[str, MethodSpec] = {
+    'initialize': _row(S.ALL),
+    'shutdown': _row(S.ALL),
+    'workspace/executeCommand': _row(S.CMD),
+    # Fan-out families
+    TD + 'codeAction': _row(
+        S.MERGE,
+        'code-action',
+        cap='codeActionProvider',
+        merge='concat',
+        empty=[],
+        wrap='doc',
+    ),
+    TD + 'completion': _row(
+        S.MERGE,
+        'completion',
+        cap='completionProvider',
+        merge='completion',
+        empty=_COMPLETION_EMPTY,
+        wrap='doc',
+        prefilter='completion-trigger',
+    ),
+    TD + 'definition': _row(
+        S.MERGE, 'definition', cap='definitionProvider', merge='locations'
+    ),
+    TD + 'declaration': _row(
+        S.MERGE, 'declaration', cap='declarationProvider', merge='locations'
+    ),
+    TD + 'typeDefinition': _row(
+        S.MERGE,
+        'typeDefinition',
+        cap='typeDefinitionProvider',
+        merge='locations',
+    ),
+    TD + 'implementation': _row(
+        S.MERGE,
+        'implementation',
+        cap='implementationProvider',
+        merge='locations',
+    ),
+    TD + 'references': _row(
+        S.MERGE,
+        'references',
+        cap='referencesProvider',
+        merge='references',
+        empty=[],
+    ),
+    TD + 'diagnostic': _row(
+        S.MERGE,
+        cap='diagnosticProvider',
+        merge='pull_diagnostics',
+        empty=_PULL_EMPTY,
+    ),
+    # Today: the primary (transitional rows; flipped family by family)
+    TD + 'hover': _row(S.ONE, 'hover'),
+    TD + 'signatureHelp': _row(S.ONE, 'signature-help'),
+    TD + 'documentHighlight': _row(S.ONE, 'document-highlight'),
+    TD + 'selectionRange': _row(S.ONE, 'selection-range'),
+    TD + 'inlayHint': _row(S.ONE, 'inlay-hints', empty=[]),
+    'workspace/symbol': _row(S.ONE, 'workspace-symbols', empty=[]),
+    TD + 'prepareRename': _row(S.ONE, 'rename'),
+    TD + 'rangesFormatting': _row(S.ONE, 'format'),
+    TD + 'onTypeFormatting': _row(S.ONE, 'format-on-type'),
+    TD + 'semanticTokens/full': _row(S.ONE, 'semantic-tokens'),
+    TD + 'semanticTokens/full/delta': _row(S.ONE, 'semantic-tokens'),
+    TD + 'semanticTokens/range': _row(S.ONE, 'semantic-tokens'),
+    TD + 'willSaveWaitUntil': _row(S.ONE, 'will-save'),
+    TD + 'codeLens': _row(S.ONE, 'code-lens'),
+    TD + 'documentLink': _row(S.ONE, 'document-links'),
+    TD + 'foldingRange': _row(S.ONE, 'folding'),
+    TD + 'linkedEditingRange': _row(S.ONE, 'linked-editing'),
+    TD + 'inlineCompletion': _row(S.ONE, 'inline-completion'),
+    TD + 'prepareCallHierarchy': _row(S.ONE, 'call-hierarchy'),
+    TD + 'prepareTypeHierarchy': _row(S.ONE, 'type-hierarchy'),
+    TD + 'documentColor': _row(S.ONE),
+    TD + 'colorPresentation': _row(S.ONE),
+    'codeLens/resolve': _row(S.ONE),
+    'documentLink/resolve': _row(S.ONE),
+    'callHierarchy/incomingCalls': _row(S.ONE),
+    'callHierarchy/outgoingCalls': _row(S.ONE),
+    'typeHierarchy/supertypes': _row(S.ONE),
+    'typeHierarchy/subtypes': _row(S.ONE),
+    # ONE on a capability
+    TD + 'documentSymbol': _row(
+        S.ONE, 'document-symbols', cap='documentSymbolProvider'
+    ),
+    TD + 'rename': _row(S.ONE, 'rename', cap='renameProvider'),
+    TD + 'formatting': _row(S.ONE, 'format', cap='documentFormattingProvider'),
+    TD + 'rangeFormatting': _row(
+        S.ONE, 'format', cap='documentRangeFormattingProvider'
+    ),
+    # Resolves: the item's origin (§7)
+    'completionItem/resolve': _row(S.ORIGIN),
+    'codeAction/resolve': _row(S.ORIGIN),
+    'inlayHint/resolve': _row(S.ORIGIN),
+    'workspaceSymbol/resolve': _row(S.ORIGIN),
+}
+
+_UNKNOWN = MethodSpec(Strategy.ONE)
+
+
+def method_spec(method: str) -> MethodSpec:
+    """METHOD's row, or ONE with no capability for unknown methods."""
+    return METHODS.get(method, _UNKNOWN)
+
+
+def empty_for(method: str) -> Any:
+    """A fresh copy of EMPTY[METHOD], never the shared object (C-23)."""
+    return copy.deepcopy(method_spec(method).empty)
+
+
+# Capability key -> the method whose routing decides its advertisement
+CAP_METHODS: dict[str, str] = {
+    spec.cap.split('.')[0]: m
+    for m, spec in METHODS.items()
+    if spec.cap is not None
+}

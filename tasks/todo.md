@@ -2339,8 +2339,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** SPEC-response-aggregation.md §3 (Strategy, MethodSpec), §4 (EMPTY), Code Style (+ R7, R13, C-23, D8)
 **Description:** Create `strategy.py` with `Strategy`, the frozen `MethodSpec`, the `METHODS` table, `CAP_METHODS`, `Word`, the `Routes` protocol and `NO_ROUTES`. Rows start with **today's** strategies (codeAction/locations/completion/diagnostic MERGE, rename/formatting/rangeFormatting/documentSymbol ONE on their cap, initialize/shutdown ALL, executeCommand CMD, resolves ORIGIN, the rest ONE without cap); `empty` values and `family`/`single` are already final. Create `test/merge-unit/run.sh` + `check.py` (plain asserts, no processes). Not wired into routing yet.
 **Acceptance criteria:**
-- [ ] `merge-unit` asserts every `METHODS[m].empty` equals the CONVENTIONS `EMPTY` row and that the unknown-method default is `MethodSpec(ONE)` with no cap.
-- [ ] `merge-unit` asserts every ONE/FIRST/PAIR row has `merge='first'` and that two handed-out `EMPTY` values are distinct objects (`copy.deepcopy`).
+- [x] `merge-unit` asserts every `METHODS[m].empty` equals the CONVENTIONS `EMPTY` row and that the unknown-method default is `MethodSpec(ONE)` with no cap.
+- [x] `merge-unit` asserts every ONE/FIRST/PAIR row has `merge='first'` and that two handed-out `EMPTY` values are distinct objects (`copy.deepcopy`).
 **Verification:** `bash test/merge-unit/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-0 (written; sign-off at RA-A)
 **Files likely touched:** `src/rassumfrassum/strategy.py` (new), `test/merge-unit/run.sh` (new), `test/merge-unit/check.py` (new).
