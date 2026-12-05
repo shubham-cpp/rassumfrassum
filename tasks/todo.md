@@ -2422,8 +2422,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §5 (`merge_capabilities`), §1 intercepts (+ 07 P4, D8 "code wins", R10, 02 §1.2)
 **Description:** Replace `_merge_initialize_payloads` with `merge_capabilities(payloads_by_rank, logic)`: sort `initialize` results by rank, compute `targets_K = select_targets(CAP_METHODS[K], spec, candidates(..., params=None), None)` per cap (every supporting server if the family is in `intercepts`), apply the RA-7 rule, omit empty. Keep `textDocumentSync` (#55) logic, streaming `diagnosticProvider` pop and `$streamingDiagnosticsProvider`, and byte-identical `serverInfo` merging.
 **Acceptance criteria:**
-- [ ] New scenario `caps-merge-semantics` (first cases): `false`+`true` → `true`; `false` only → absent; `resolveProvider` any; no `workDoneProgress`; trigger chars unioned in order; `codeActionKinds` omitted when one is `true`; repeated with s1 delayed → identical result.
-- [ ] `serverinfo-merge`, `initialize-minimal-capabilities`, `slow-initialize`, `textdocumentsync-*` green.
+- [x] New scenario `caps-merge-semantics` (first cases): `false`+`true` → `true`; `false` only → absent; `resolveProvider` any; no `workDoneProgress`; trigger chars unioned in order; `codeActionKinds` omitted when one is `true`; repeated with s1 delayed → identical result.
+- [x] `serverinfo-merge`, `initialize-minimal-capabilities`, `slow-initialize`, `textdocumentsync-*` green.
 **Verification:** `bash test/caps-merge-semantics/run.sh`; `bash test/serverinfo-merge/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`.
 - USER GATE (non-blocking): copy `~/.config/rassumfrassum/kate-python.py`, `kate-ts.py` and their helpers into a `mk_tmp` dir; run `spec/research/lspprobe.py` against each copy before and after this commit (the "before" from the promoted main tree, the "after" from `kate-impl`); diff the advertised caps; nothing Kate uses disappears. Never edit `~/.config`.
 **Dependencies:** RA-2, RA-7

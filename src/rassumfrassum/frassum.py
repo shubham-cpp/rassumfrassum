@@ -14,7 +14,14 @@ from urllib.parse import unquote, urlparse
 
 from .json import JSON
 from .logsetup import attribute_message
-from .merge import MERGES, MergeCtx, is_empty, merge_first, merge_generic
+from .merge import (
+    CAP_MERGES,
+    MERGES,
+    MergeCtx,
+    is_empty,
+    merge_first,
+    merge_generic,
+)
 from .protocol import (
     REQUEST_FAILED,
     SERVER_CANCELLED,
@@ -24,6 +31,7 @@ from .protocol import (
 )
 from .serverspec import ServerSpec, default_label, supported
 from .strategy import (
+    CAP_METHODS,
     METHODS,
     NO_ROUTES,
     MethodSpec,
@@ -219,6 +227,20 @@ def _completion_trigger(targets: list[Server], params: JSON) -> list[Server]:
 PREFILTERS: dict[str, Callable[[list[Server], JSON], list[Server]]] = {
     'completion-trigger': _completion_trigger,
 }
+
+
+def _merge_by_rank(vals: list[Any]) -> Any:
+    """A capability without a rule: the highest-ranked value, objects
+    deep-merged under it, an object preferred over a scalar."""
+    res: Any = None
+    for v in vals:
+        if not supported(v):
+            continue
+        if res is None or (is_scalar(res) and not is_scalar(v)):
+            res = v
+        elif isinstance(res, dict) and isinstance(v, dict):
+            res = dmerge(res, v)
+    return res
 
 
 class LspLogic:
@@ -1043,31 +1065,116 @@ class LspLogic:
         return (res, False)
 
     def _initialize_result(self, items: list[PayloadItem]) -> JSON:
-        """Transitional (RA-8 replaces it): the merged initialize result."""
+        """The merged initialize result: serverInfo, and the
+        capabilities rass routes (SPEC-RA §5).  ITEMS are by rank."""
         res: JSON = {}
         for item in items:
             if isinstance(item.payload, dict):
-                res = self._merge_initialize_payloads(
-                    res, item.payload, item.server
-                )
-        caps = res.setdefault('capabilities', {})
+                self._merge_server_info(res, item.payload, item.server)
+        # executeCommand goes to the highest-ranked owner, whatever
+        # order the replies came in
+        self.commands_map = {}
+        for s in self.ordered:
+            p = s.caps.get('executeCommandProvider')
+            cmds = p.get('commands') if isinstance(p, dict) else None
+            for c in cmds if isinstance(cmds, list) else []:
+                self.commands_map.setdefault(c, s)
+        res['capabilities'] = self.merge_capabilities(items)
+        return res
 
+    def merge_capabilities(self, items: list[PayloadItem]) -> JSON:
+        """Advertise exactly what is routed (SPEC-RA §5): each key's
+        rule over the servers its method would go to."""
+        by_server: list[tuple[Server, JSON]] = []
+        for item in items:
+            p = item.payload if isinstance(item.payload, dict) else {}
+            c = p.get('capabilities')
+            by_server.append((item.server, c if isinstance(c, dict) else {}))
+        servers = [s for s, _ in by_server]
+        keys = list(dict.fromkeys(k for _, c in by_server for k in c))
+        out: JSON = {}
+        for key in keys:
+            vals = [(s, c[key]) for s, c in by_server if key in c]
+            if key == 'textDocumentSync':
+                v = self._merge_sync([v for _, v in vals])
+            elif rule := CAP_MERGES.get(key):
+                if method := CAP_METHODS.get(key):
+                    targets = self._cap_targets(method, key, servers)
+                    caps = {id(s): c for s, c in by_server}
+                    vals = [(s, caps[id(s)].get(key)) for s in targets]
+                v = rule(vals, self.routes)
+            else:
+                v = _merge_by_rank([v for _, v in vals])
+            if key == 'diagnosticProvider' and isinstance(v, dict):
+                v = {**v, 'workspaceDiagnostics': False}
+            if v is not None:
+                out[key] = v
+        out['positionEncoding'] = 'utf-16'
         # In streaming mode, advertise our custom streaming capability
         if self.opts.stream_diagnostics:
-            caps['$streamingDiagnosticsProvider'] = True
+            out['$streamingDiagnosticsProvider'] = True
+        return out
 
-        # Decide the text sync kind advertised to the client (#55).
-        # Prefer incremental when any server needs it; didChange is
-        # translated per server in _forward_did_change.
-        kinds = {s.sync_kind for s in self.ordered} - {None, 0}
-        if kinds and (sync := caps.get('textDocumentSync')):
-            chosen = 2 if 2 in kinds else 1
-            caps['textDocumentSync'] = (
-                {**sync, 'change': chosen}
-                if isinstance(sync, dict)
-                else {'change': chosen, 'openClose': True}
+    def _cap_targets(
+        self, method: str, key: str, servers: list[Server]
+    ) -> list[Server]:
+        """The servers METHOD is routed to when nothing is known of
+        the request; every server with KEY if a subclass intercepts
+        the family ("code wins", D8)."""
+        spec = self.method_spec(method)
+        if spec.family is not None and spec.family in self.intercepts:
+            return [s for s in servers if s.supports(key)]
+        cands = [s for s in self.candidates(method, spec, None) if s in servers]
+        return self.select_targets(method, spec, cands, None)
+
+    def _merge_sync(self, vals: list[Any]) -> Any:
+        """textDocumentSync: openClose, willSave, willSaveWaitUntil any;
+        save any, includeText any; change by #55."""
+        opts = [
+            v if isinstance(v, dict) else {'openClose': True, 'change': v}
+            for v in vals
+            if isinstance(v, (dict, int)) and not isinstance(v, bool)
+        ]
+        if not opts:
+            return None
+        out: JSON = {}
+        for k in ('openClose', 'willSave', 'willSaveWaitUntil'):
+            if any(o.get(k) for o in opts):
+                out[k] = True
+        saves = [o['save'] for o in opts if supported(o.get('save'))]
+        if saves:
+            inc = any(
+                isinstance(v, dict) and v.get('includeText') for v in saves
             )
-        return res
+            out['save'] = {'includeText': True} if inc else True
+        # Prefer incremental when any server needs it; didChange is
+        # translated per server in _forward_did_change (#55)
+        kinds = {s.sync_kind for s in self.ordered} - {None, 0}
+        out['change'] = (2 if 2 in kinds else 1) if kinds else 0
+        return out
+
+    def _merge_server_info(
+        self, aggregate: JSON, payload: JSON, source: Server
+    ) -> None:
+        """Merge PAYLOAD's serverInfo into AGGREGATE's, the primary's
+        name first."""
+        s_info = payload.get('serverInfo', {})
+        if not s_info:
+            return
+        primary_payload = source == self.primary
+
+        def merge_field(field: str, s: str) -> str:
+            merged_info = aggregate.get('serverInfo', {})
+            cur = merged_info.get(field, '')
+            new = s_info.get(field, '')
+            if not (cur and new):
+                return new or cur
+            return f"{new}{s}{cur}" if primary_payload else f"{cur}{s}{new}"
+
+        aggregate['serverInfo'] = {
+            'name': merge_field('name', '+'),
+            'version': merge_field('version', ','),
+        }
 
     def _merge_locations_items(
         self, items: list[PayloadItem], ctx: MergeCtx
@@ -1130,61 +1237,6 @@ class LspLogic:
             }
 
         return params
-
-    def _merge_initialize_payloads(
-        self, aggregate: JSON, payload: JSON, source: Server
-    ) -> JSON:
-        """Merge initialize response payloads (result objects)."""
-
-        # Determine if this response is from primary
-        primary_payload = source == self.primary
-
-        # Merge capabilities by iterating through all keys
-        res = aggregate.get('capabilities', {})
-        new = payload.get('capabilities', {})
-
-        for cap, newval in new.items():
-            if res.get(cap) is None or (
-                is_scalar(res.get(cap)) and not is_scalar(newval)
-            ):
-                res[cap] = newval
-            elif (
-                isinstance(res.get(cap), dict)
-                and isinstance(newval, dict)
-                and cap not in ["semanticTokensProvider"]
-            ):
-                # FIXME: This generic merging needs work. For example,
-                # if one server has hoverProvider: true and another
-                # has hoverProvider: {"workDoneProgress": true}, the
-                # result should be {"workDoneProgress": false} to
-                # retain the truish value while not announcing a
-                # capability that one server doesn't support. However,
-                # the correct merging strategy likely varies per
-                # capability.
-                res[cap] = dmerge(res.get(cap), newval)
-
-        aggregate['capabilities'] = res
-
-        # Merge serverInfo
-        s_info = payload.get('serverInfo', {})
-        if s_info:
-
-            def merge_field(field: str, s: str) -> str:
-                merged_info = aggregate.get('serverInfo', {})
-                cur = merged_info.get(field, '')
-                new = s_info.get(field, '')
-
-                if not (cur and new):
-                    return new or cur
-
-                return f"{new}{s}{cur}" if primary_payload else f"{cur}{s}{new}"
-
-            aggregate['serverInfo'] = {
-                'name': merge_field('name', '+'),
-                'version': merge_field('version', ','),
-            }
-        # Return the mutated aggregate
-        return aggregate
 
     def _merge_locations(
         self, aggregate: list[JSON], payload: JSON | list[JSON], source: Server

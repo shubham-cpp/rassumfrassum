@@ -485,4 +485,27 @@ assert cm('experimental', {'a': 1}, {'a': 2, 'b': 3}) == {'a': 1, 'b': 3}
 assert cm('positionEncoding', 'utf-8') == 'utf-16'
 for rule in set(CAP_MERGES.values()):
     rule([], NO_ROUTES)  # total on no targets
+
+
+# merge_capabilities: a family in intercepts advertises every
+# supporting server's value ("code wins", D8)
+class SigEverywhere(LspLogic):
+    intercepts = frozenset({'signature-help'})
+
+
+def init_items(lg):
+    return [
+        PayloadItem({'capabilities': s.caps}, s, False)
+        for s in lg.servers.values()
+    ]
+
+
+i1 = srv('i1', signatureHelpProvider={'triggerCharacters': ['(']})
+i2 = srv('i2', signatureHelpProvider={'triggerCharacters': [',']})
+plain = make_logic([i1, i2])
+got = plain.merge_capabilities(init_items(plain))['signatureHelpProvider']
+assert got == {'triggerCharacters': ['(']}, got
+wide = make_logic([i1, i2], SigEverywhere)
+got = wide.merge_capabilities(init_items(wide))['signatureHelpProvider']
+assert got == {'triggerCharacters': ['(', ',']}, got
 print('merge-unit: ok')

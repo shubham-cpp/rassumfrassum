@@ -157,6 +157,10 @@ class Vue3Logic(LspLogic):
     '@vue/typescript-plugin' loaded into its tsserver.
     """
 
+    # on_client_request sends these to every capable server, so their
+    # advertisement is every server's (SPEC-RA §1, D8)
+    intercepts = frozenset({'hover', 'signature-help'})
+
     def __init__(self, servers: list[Server], *args):
         super().__init__(servers, *args)
         # Order fixed by servers() below
