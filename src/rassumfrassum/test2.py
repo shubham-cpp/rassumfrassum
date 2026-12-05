@@ -7,6 +7,8 @@ import asyncio
 import inspect
 import json
 import os
+import signal
+import subprocess
 import sys
 from typing import Any, Callable, cast
 
@@ -310,8 +312,8 @@ async def _run_toy_server_async(
     notification_handlers: 'dict[str, Callable[[JSON | None], None]]',
     raw_request_handlers: 'dict[str, Callable[[int, JSON | None, Callable[[JSON], None]], None]]',
     opts: '_ToyOpts',
-) -> None:
-    """Internal async implementation of toy LSP server."""
+) -> int:
+    """Internal async implementation of toy LSP server.  Returns the exit status."""
 
     # Setup async stdin/stdout using cross-platform functions
     reader = await create_stdin_reader()
@@ -321,6 +323,9 @@ async def _run_toy_server_async(
 
     tasks = []
     should_stop = False
+    rc = 0
+    shutdown_seen = False
+    initialized = False  # True once the initialize reply is out
 
     async def reply(method: str, response: JSON) -> None:
         opts.record_msg('out', response, method)
@@ -343,6 +348,9 @@ async def _run_toy_server_async(
         try:
             message = await read_message(reader)
             if message is None:
+                if opts.ignore_exit:
+                    log(name, "EOF on stdin, but staying alive (--ignore-exit)")
+                    await asyncio.Event().wait()
                 break
 
             method = message.get('method')
@@ -355,7 +363,11 @@ async def _run_toy_server_async(
 
             # Handle requests (messages with id)
             if msg_id is not None and method:
-                if method in raw_request_handlers:
+                if method == 'shutdown':
+                    shutdown_seen = True
+                if opts.silent and initialized and method != 'shutdown':
+                    log(name, f"Not answering {method} (id={msg_id}): --silent")
+                elif method in raw_request_handlers:
                     # Raw handler - it will send messages itself
                     handler = raw_request_handlers[method]
                     def send_msg(msg: JSON, method=method, msg_id=msg_id):
@@ -384,20 +396,30 @@ async def _run_toy_server_async(
                             if opts.initialize_delay:
                                 await asyncio.sleep(opts.initialize_delay / 1000)
                         await reply(method, response)
+                        if method == 'initialize':
+                            initialized = True
                         if method == 'initialize' and opts.stall_stdin:
                             log(name, "stalling: no more reading from stdin")
                             await asyncio.Event().wait()
 
-                    # Special handling for shutdown
+                    # Special handling for shutdown.  By default the
+                    # server stops reading here; --lsp-exit (and the
+                    # flags that imply it) waits for 'exit' instead.
                     if method == 'shutdown':
                         log(name, "shutting down")
-                        should_stop = True
+                        should_stop = not opts.waits_for_exit
                 else:
                     log(name, f"Unhandled request {method} (id={msg_id})")
 
             # Handle notifications (messages without id)
             elif method and msg_id is None:
-                if method in notification_handlers:
+                if method == 'exit' and opts.ignore_exit:
+                    log(name, "Ignoring exit (--ignore-exit)")
+                elif method == 'exit' and opts.waits_for_exit:
+                    rc = 0 if shutdown_seen else 1
+                    log(name, f"exit after {'' if shutdown_seen else 'no '}shutdown: rc={rc}")
+                    should_stop = True
+                elif method in notification_handlers:
                     notification_handlers[method](params)
                 else:
                     log(name, f"got notification {method}")
@@ -429,6 +451,7 @@ async def _run_toy_server_async(
         await asyncio.gather(*tasks)
 
     log(name, "stopped")
+    return rc
 
 
 def toy_options(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
@@ -451,6 +474,17 @@ def toy_options(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     g.add_argument('--report-env', metavar='VAR', action='append', default=[],
                    help='at initialize, record {"env": {VAR: value-or-null}} '
                    '(repeatable; needs --record)')
+    g.add_argument('--lsp-exit', action='store_true',
+                   help='keep reading after shutdown; on exit, exit 0 if '
+                   'shutdown came first, else 1')
+    g.add_argument('--ignore-exit', action='store_true',
+                   help='ignore exit, EOF on stdin and SIGTERM')
+    g.add_argument('--silent', action='store_true',
+                   help='after initialize, answer no request but shutdown '
+                   '(implies --lsp-exit)')
+    g.add_argument('--spawn-grandchild', action='store_true',
+                   help='at start, spawn a 600 s sleeper and append its '
+                   'pid to --pid-file')
     return parser
 
 
@@ -466,6 +500,11 @@ class _ToyOpts:
         self.stall_stdin: bool = bool(get('stall_stdin', False))
         self.initialize_delay: int = get('initialize_delay', 0) or 0
         self.report_env_vars: list[str] = list(get('report_env', []) or [])
+        self.lsp_exit: bool = bool(get('lsp_exit', False))
+        self.ignore_exit: bool = bool(get('ignore_exit', False))
+        self.silent: bool = bool(get('silent', False))
+        self.spawn_grandchild: bool = bool(get('spawn_grandchild', False))
+        self.waits_for_exit = self.lsp_exit or self.silent or self.ignore_exit
 
     def _append(self, obj: JSON) -> None:
         if self.record:
@@ -500,9 +539,19 @@ class _ToyOpts:
         os._exit(rc)
 
     def start(self) -> None:
+        pids = [os.getpid()]
+        if self.spawn_grandchild:
+            # Holds none of our stdio, so it never keeps a pipe open
+            child = subprocess.Popen(
+                [sys.executable, '-c', 'import time; time.sleep(600)'],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL)
+            pids.append(child.pid)
         if self.pid_file:
             with open(self.pid_file, 'w', encoding='utf-8') as f:
-                f.write(f"{os.getpid()}\n")
+                f.writelines(f"{pid}\n" for pid in pids)
+        if self.ignore_exit and sys.platform != 'win32':
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
 
 def read_record(path: str) -> list[JSON]:
@@ -600,8 +649,9 @@ def run_toy_server(
         raw_request_handlers = {}
 
     # Run the async implementation
-    asyncio.run(_run_toy_server_async(name, version, capabilities, request_handlers, notification_handlers, raw_request_handlers, toy_opts))
-    toy_opts.record_exit(0)
+    rc = asyncio.run(_run_toy_server_async(name, version, capabilities, request_handlers, notification_handlers, raw_request_handlers, toy_opts))
+    toy_opts.record_exit(rc)
+    sys.exit(rc)
 
 def scaled_timeout(timeout: int | float) -> int | float:
     """Scale timeout by TIMEOUT_SCALE environment variable (default 1.0)."""
