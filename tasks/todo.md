@@ -816,8 +816,8 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   - Implement the new signature. `stop` and `on_launch` are accepted; `stop` is not acted on yet.
   - The stdio readers (`rassum.py:193` `create_stdout_writer()` and the stdin reader) move into `main`, which passes them in.
 **Acceptance criteria:**
-- [ ] The clean part passes, and fails on the old signature.
-- [ ] `lifecycle-shutdown-exit` rc values are unchanged; suite green.
+- [x] The clean part passes, and fails on the old signature.
+- [x] `lifecycle-shutdown-exit` rc values are unchanged; suite green.
 **Verification:** `bash test/multiplexer-in-process/run.sh`; std checks 1–3.
 **Dependencies:** SS-7, UF-17.
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/main.py`, `test/multiplexer-in-process/{run.sh,check.py}`.

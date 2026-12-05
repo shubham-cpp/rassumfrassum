@@ -14,6 +14,7 @@ from .frassum import LspLogic
 from .preset import load_preset
 from .rassum import run_multiplexer
 from .serverspec import SpecError, normalize_servers
+from .stdio import create_stdin_reader, create_stdout_writer
 from .util import (
     LOG_DEBUG,
     LOG_EVENT,
@@ -95,17 +96,19 @@ def parse_server_commands(argv: list[str]) -> tuple[list[str], list[list[str]]]:
     return rass_args, server_commands
 
 
-def main(argv=None) -> None:
-    """
-    Parse arguments and start the multiplexer.
-    """
-    if argv is None:
-        argv = sys.argv[1:]
+async def _serve_stdio(specs, logic_class, opts) -> int:
+    """Run the multiplexer on the process's stdin and stdout."""
+    return await run_multiplexer(
+        specs,
+        logic_class,
+        opts=opts,
+        client_reader=await create_stdin_reader(),
+        client_writer=await create_stdout_writer(),
+    )
 
-    # Parse multiple '--' separators for multiple servers
-    rass_args, server_commands = parse_server_commands(argv)
 
-    # Parse rass options with argparse
+def build_parser() -> argparse.ArgumentParser:
+    """The parser for rass options (everything before the first '--')."""
     parser = argparse.ArgumentParser(
         prog='rass',
         usage="%(prog)s [-h] [%(prog)s options] [preset] [-- server1 [args...] [-- server2 ...]]",
@@ -167,6 +170,20 @@ def main(argv=None) -> None:
         metavar='N',
         help='Maximum log message length in bytes; 0 for unlimited (default: 4000).',
     )
+    return parser
+
+
+def main(argv=None) -> None:
+    """
+    Parse arguments and start the multiplexer.
+    """
+    if argv is None:
+        argv = sys.argv[1:]
+
+    # Parse multiple '--' separators for multiple servers
+    rass_args, server_commands = parse_server_commands(argv)
+
+    parser = build_parser()
     opts = parser.parse_args(rass_args)
 
     # Set log level based on argument
@@ -226,7 +243,7 @@ def main(argv=None) -> None:
         sys.exit(2)
 
     try:
-        rc = asyncio.run(run_multiplexer(specs, logic_class, opts=opts))
+        rc = asyncio.run(_serve_stdio(specs, logic_class, opts))
     except KeyboardInterrupt:
         log("\nShutting down...")
     except Exception as e:  # noqa: BLE001 (last resort: report, exit 1)

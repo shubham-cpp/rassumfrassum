@@ -8,6 +8,7 @@ import codecs
 import json
 import sys
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import cast
 
@@ -22,7 +23,6 @@ from .json import (
     write_message as write_lsp_message,
 )
 from .serverspec import ServerSpec
-from .stdio import create_stdin_reader, create_stdout_writer
 from .util import debug, error, event, log, warn
 
 # JSONRPC request IDs can be strings or integers
@@ -181,17 +181,25 @@ async def run_multiplexer(
     logic_class: type[LspLogic],
     *,
     opts: argparse.Namespace,
+    client_reader: asyncio.StreamReader,
+    client_writer: asyncio.StreamWriter,
+    on_launch: 'Callable[[InferiorProcess], None] | None' = None,
+    stop: asyncio.Event | None = None,
 ) -> int:
     """
-    Main multiplexer.
-    Blocks on asyncio.gather() until a bunch of loopy async tasks complete.
+    Main multiplexer: serve the client on CLIENT_READER/CLIENT_WRITER.
 
+    Return the exit code.  ON_LAUNCH, if given, is called with each
+    InferiorProcess right after it launches.  STOP (set by main's signal
+    handlers) is accepted but not acted on yet.
     """
     # Launch all servers
     procs: list[InferiorProcess] = []
     for spec in specs:
         p = await launch_server(spec)
         procs.append(p)
+        if on_launch is not None:
+            on_launch(p)
 
     log(f"Logic class: {logic_class}")
 
@@ -232,10 +240,6 @@ async def run_multiplexer(
         log(f"Secondary servers: {', '.join(secondaries)}")
     if opts.delay_ms > 0:
         log(f"Delaying server responses by {opts.delay_ms}ms")
-
-    # Get client streams
-    client_reader = await create_stdin_reader()
-    client_writer = await create_stdout_writer()
 
     async def _send_to_client(message: JSON, method: str, direction="<--"):
         """Send a message to the client, with optional delay."""
