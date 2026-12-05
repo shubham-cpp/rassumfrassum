@@ -102,6 +102,10 @@ HUNG_QUEUE_BYTES = 16 * 1024 * 1024
 DEATH_GRACE_S = 0.2
 
 
+# The 'shutdown' reply of a server whose stdout closed first
+_SERVER_EXITED: dict = {"message": "the server exited"}
+
+
 async def death_of(
     label: str,
     process: asyncio.subprocess.Process,
@@ -473,6 +477,8 @@ async def run_multiplexer(
     # Each server's 'shutdown' reply future and when it was enqueued;
     # its 'exit' is held until then (§2.3)
     shutdown_sent: dict[InferiorProcess, tuple[asyncio.Future, float]] = {}
+    # Servers whose stdout hit EOF: no reply will ever come from them
+    stdout_closed: set[InferiorProcess] = set()
     # Set when rass ends the session itself (a hung server): the client
     # reader is cancelled and leaves through its normal cleanup
     quitting = False
@@ -850,6 +856,9 @@ async def run_multiplexer(
         next_rass_request_id += 1
         future: asyncio.Future[tuple[bool, JSON]] = asyncio.Future()
         message = {"jsonrpc": "2.0", "id": rass_req_id, "method": "shutdown"}
+        if proc in stdout_closed:
+            future.set_result((True, _SERVER_EXITED))
+            return future
         if not enqueue(proc, message):
             future.set_result((True, {"message": "stdin is closed"}))
             return future
@@ -859,7 +868,7 @@ async def run_multiplexer(
         shutdown_sent[proc] = (future, t0)
 
         def note_reply(f: asyncio.Future) -> None:
-            if not f.cancelled():
+            if not f.cancelled() and f.result()[1] is not _SERVER_EXITED:
                 proc.server.shutdown_ms = (time.monotonic() - t0) * 1000
 
         future.add_done_callback(note_reply)
@@ -1399,6 +1408,13 @@ async def run_multiplexer(
                     warn(f"[{proc.name}] dropping a message: {e}")
                     continue
                 if msg is None:
+                    # No reply will come: don't wait out the timeout
+                    stdout_closed.add(proc)
+                    for rid, info in list(rass_request_mapping.items()):
+                        if info[0] is proc and info[1] == "shutdown":
+                            del rass_request_mapping[rid]
+                            if not info[3].done():
+                                info[3].set_result((True, _SERVER_EXITED))
                     # Server died - check if this was expected
                     if not shutting_down:
                         crashed = await death_of(proc.name, proc.process)

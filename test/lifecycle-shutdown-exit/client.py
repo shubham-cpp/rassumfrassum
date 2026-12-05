@@ -15,6 +15,9 @@ MODE is how the client ends the session:
   eof-while-held  as kate with s2 as in never-replies, then the client
                closes its output while s2's 'exit' is held: the hold
                ends at once, s2 still gets 'exit', and rc 0
+  dies-on-shutdown  as eglot, but s2 exits on 'shutdown' without a
+               reply: rass answers the client at once, not after
+               SHUTDOWN_REPLY_TIMEOUT_S
 DIR holds the servers' --record and --pid-file files.  After rass
 closes our stdin, check that each server saw a 'shutdown' request
 before 'exit' and exited with the status LSP asks for, and that no
@@ -49,10 +52,14 @@ async def main():
     if mode in ('kate', 'stubborn', 'slow-reply'):
         await client.send_raw({'jsonrpc': '2.0', 'method': 'shutdown'})
         await client.send_raw({'jsonrpc': '2.0', 'method': 'exit'})
-    elif mode in ('eglot', 'never-replies'):
+    elif mode in ('eglot', 'never-replies', 'dies-on-shutdown'):
+        t0 = time.monotonic()
         req_id = await client.request('shutdown')
         resp = await client.read_response(req_id)
         assert 'result' in resp and resp['result'] is None, resp
+        if mode == 'dies-on-shutdown':
+            took = time.monotonic() - t0
+            assert took < 1.5, f'shutdown reply took {took:.2f}s'
         await client.notify('exit', None)
     elif mode == 'no-shutdown':
         await client.notify('exit', None)
@@ -87,7 +94,9 @@ async def main():
         methods = [
             (r.get('method'), 'id' in r) for r in rec if r.get('dir') == 'in'
         ]
-        if mode != 'no-shutdown':
+        if mode == 'dies-on-shutdown' and path.endswith('s2.rec'):
+            pass
+        elif mode != 'no-shutdown':
             assert ('shutdown', True) in methods, (path, methods)
             assert ('exit', False) in methods, (path, methods)
             assert methods.index(('shutdown', True)) < methods.index(
@@ -104,6 +113,9 @@ async def main():
             ), (path, order)
         if mode == 'stubborn' and path.endswith('s2.rec'):
             continue  # killed, so it recorded no exit
+        if mode == 'dies-on-shutdown' and path.endswith('s2.rec'):
+            assert rec[-1] == {'exit': 3}, (path, rec[-1])
+            continue  # gone before its 'exit'
         want = 1 if mode == 'no-shutdown' else 0
         assert rec[-1] == {'exit': want}, (path, rec[-1])
     log('client', f'{mode}: records ok')
