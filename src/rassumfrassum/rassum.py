@@ -22,7 +22,7 @@ from .json import (
 from .json import (
     write_message as write_lsp_message,
 )
-from .util import event, log, warn, debug
+from .util import event, log, warn, debug, error
 from .stdio import create_stdin_reader, create_stdout_writer
 
 # JSONRPC request IDs can be strings or integers
@@ -577,7 +577,7 @@ async def run_multiplexer(
                         warn(f"Unknown request for response with id={id}!")
 
         except Exception as e:
-            log(f"Error handling client messages: {e}")
+            error(f"Error handling client messages: {e}")
         finally:
             # Close all server stdin
             for p in procs:
@@ -593,7 +593,7 @@ async def run_multiplexer(
                 if msg is None:
                     # Server died - check if this was expected
                     if not shutting_down:
-                        log(f"Error: Server {proc.name} died unexpectedly")
+                        error(f"Server {proc.name} died unexpectedly")
                         raise RuntimeError(f"Server {proc.name} crashed")
                     break
 
@@ -705,7 +705,7 @@ async def run_multiplexer(
             # Server crashed - re-raise to propagate to main
             raise
         except Exception as e:
-            log(f"Error handling messages from {proc.name}: {e}")
+            error(f"Error handling messages from {proc.name}: {e}")
             print(traceback.format_exc(), file=sys.stderr)
         finally:
             pass
@@ -722,7 +722,7 @@ async def run_multiplexer(
     try:
         await asyncio.gather(*tasks)
     except RuntimeError as e:
-        log(f"Fatal error: {e}")
+        error(f"Fatal error: {e}")
         sys.exit(1)
 
     # Wait for all servers to exit

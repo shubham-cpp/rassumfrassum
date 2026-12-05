@@ -1,0 +1,3 @@
+#!/bin/sh
+# Named s1 so that rass calls the primary server "s1"
+exec "${PYTHON:-python3}" "$(dirname "$0")/server.py" --name s1 --crash-after-init "$@"

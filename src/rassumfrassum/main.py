@@ -11,6 +11,7 @@ from . import __version__
 from .preset import load_preset
 from .rassum import run_multiplexer
 from .util import (
+    error,
     log,
     set_log_level,
     set_max_log_length,
@@ -155,7 +156,7 @@ def main(argv=None) -> None:
             )
 
     if not server_commands:
-        log(
+        error(
             "Usage: rass [OPTIONS] -- <primary-server> [args] [-- <secondary-server> [args]]..."
         )
         sys.exit(1)
@@ -168,7 +169,7 @@ def main(argv=None) -> None:
     except KeyboardInterrupt:
         log("\nShutting down...")
     except Exception as e:
-        log(f"Fatal error: {e}")
+        error(f"Fatal error: {e}")
         sys.exit(1)
 
 

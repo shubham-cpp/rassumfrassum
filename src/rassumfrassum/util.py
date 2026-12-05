@@ -62,6 +62,10 @@ def warn(s: str):
     """Log warning message."""
     _log("W", "WARN: " + s, LOG_WARN)
 
+def error(s: str):
+    """Log error message."""
+    _log("E", "ERROR: " + s, LOG_WARN)
+
 def event(s: str):
     """Log JSONRPC protocol event."""
     _log("e", s, LOG_EVENT)
