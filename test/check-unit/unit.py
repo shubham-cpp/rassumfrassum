@@ -19,6 +19,7 @@ from rassumfrassum.check import (
     load_settings,
     parse_shebang,
     parse_show_environment,
+    same_install,
 )
 
 ELF = b'\x7fELF\x02\x01\x01\x00' + bytes(64)
@@ -237,3 +238,33 @@ assert [json.dumps(m, separators=(',', ':')) for m in KATE_SHUTDOWN] == [
     '{"jsonrpc":"2.0","method":"exit"}',
 ], KATE_SHUTDOWN
 print('kate shutdown: ok')
+
+# same_install: the #! interpreter, or the script, in the python's dir
+with tempfile.TemporaryDirectory() as _d:
+    _venv = os.path.join(_d, 'venv', 'bin')
+    _other = os.path.join(_d, 'other', 'bin')
+    os.makedirs(_venv)
+    os.makedirs(_other)
+    _py = os.path.join(_venv, 'python')
+    open(_py, 'w').close()
+
+    def _script(where: str, body: str) -> str:
+        path = os.path.join(where, 'rass')
+        with open(path, 'w') as f:
+            f.write(body)
+        return path
+
+    assert same_install(_script(_other, f'#!{_py}\n'), _py)
+    assert not same_install(_script(_other, '#!/usr/bin/python3\n'), _py)
+    assert not same_install(_script(_other, 'no shebang\n'), _py)
+    assert same_install(_script(_venv, 'no shebang\n'), _py)
+    _link = os.path.join(_d, 'link')
+    os.symlink(_other, _link)
+    # Dirs compare resolved, on both sides
+    assert same_install(
+        _script(_venv, f'#!{_link}/python\n'), os.path.join(_other, 'python')
+    )
+    assert same_install(
+        _script(_other, 'no shebang\n'), os.path.join(_link, 'python')
+    )
+print('same_install: 6 cases ok')

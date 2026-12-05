@@ -2164,9 +2164,9 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Colour only on a TTY with `NO_COLOR` unset.
 - Everything goes through `emit()`.
 **Acceptance criteria:**
-- [ ] `check-ok` gains a human-report run: exit 0, stdout contains `SERVERS`, `FINDINGS` and `RESULT`, with no ANSI escapes (not a TTY).
-- [ ] Colour is checked under a pseudo-TTY: `script -qec "rass check $TESTDIR/toys.py" /dev/null` output contains `\e[`, and the same with `NO_COLOR=1` contains none. Skipped (noted, not failed) if `script` is unavailable.
-- [ ] `check-logmessage`'s human-output assertion (type-3 absent) still passes.
+- [x] `check-ok` gains a human-report run: exit 0, stdout contains `SERVERS`, `FINDINGS` and `RESULT`, with no ANSI escapes (not a TTY).
+- [x] Colour is checked under a pseudo-TTY: `script -qec "rass check $TESTDIR/toys.py" /dev/null` output contains `\e[`, and the same with `NO_COLOR=1` contains none. Skipped (noted, not failed) if `script` is unavailable.
+- [x] `check-logmessage`'s human-output assertion (type-3 absent) still passes.
 **Verification:** std with `bash test/check-ok/run.sh` and `bash test/check-logmessage/run.sh`.
 **Dependencies:** CK-9, CK-10, CK-13, CK-15
 **Files likely touched:** `src/rassumfrassum/check.py`, `test/check-ok/{run.sh,assert.py}`.

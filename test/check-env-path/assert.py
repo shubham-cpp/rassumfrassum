@@ -16,6 +16,11 @@ added = [os.path.realpath(d) for d in env['path_added_by_preset']]
 assert added == [bindir], env
 (s1,) = report['servers']
 assert s1['status'] == 'ok', s1
+# rass is looked up on the effective PATH, which has none (CK-16)
+if not any(os.path.exists(d + '/rass') for d in ('/usr/bin', '/bin')):
+    assert report['rass']['which_rass'] is None, report['rass']['which_rass']
+    codes = [f['code'] for f in report['findings']]
+    assert codes == ['RASS_EXECUTABLE_MISMATCH'], codes
 assert os.path.realpath(s1['resolved']) == os.path.join(
     bindir, 'env-path-ls'
 ), s1
@@ -23,7 +28,7 @@ assert os.path.realpath(s1['resolved']) == os.path.join(
 with open(sys.argv[2], encoding='utf-8') as f:
     report = json.load(f)
 assert report['exit_code'] == 1, report['exit_code']
-(finding,) = report['findings']
+(finding,) = [f for f in report['findings'] if f['level'] != 'info']
 assert finding['code'] == 'PRESET_IMPORT_ERROR', finding
 assert finding['level'] == 'error', finding
 msg = finding['message']

@@ -128,6 +128,7 @@ class Report:
     routes: list[dict[str, Any]] | None = None
     internal_error: str | None = None
     exit_code: int | None = None
+    which_rass: str | None = None
 
     def add(
         self,
@@ -154,7 +155,7 @@ class Report:
                 'version': __version__,
                 'python': sys.version.split()[0],
                 'executable': sys.executable,
-                'which_rass': None,
+                'which_rass': self.which_rass,
             },
             'preset': self.preset,
             'client': {
@@ -310,7 +311,12 @@ def emit_report(out: BinaryIO, report: Report) -> None:
     if report.opts.json:
         text = json.dumps(report.to_json(), indent=2) + '\n'
     else:
-        text = human_report(report)
+        try:
+            tty = os.isatty(out.fileno())
+        except (OSError, ValueError):
+            tty = False
+        colour = tty and not os.environ.get('NO_COLOR')
+        text = human_report(report, colour=colour)
     out.write(text.encode('utf-8', errors='replace'))
     out.flush()
 
@@ -345,16 +351,54 @@ def _server_lines(s: dict[str, Any]) -> list[str]:
     return lines
 
 
-def human_report(report: Report) -> str:
-    lines = [f'rass check {__version__}']
-    if report.opts.client == 'kate':
-        lines.append('client: kate 26.08.3 (max 5 pending server requests)')
+_SGR = {'bold': '1', 'red': '31', 'green': '32', 'yellow': '33', 'dim': '2'}
+_LEVEL_SGR = {'error': 'red', 'warn': 'yellow', 'info': 'dim'}
+
+
+def _header_lines(report: Report) -> list[str]:
+    o, env = report.opts, report.env
+    lines = [
+        f'rass check {__version__}',
+        f'  python: {sys.executable} ({sys.version.split()[0]})',
+        f"  rass on PATH: {report.which_rass or 'none'}",
+    ]
+    if report.preset['path']:
+        lines.append(f"  preset: {report.preset['path']}")
+    lines.append(f"  logic class: {report.preset['logic_class']}")
+    lines.append(f'  root: {o.root}')
+    client = 'generic'
+    if o.client == 'kate':
+        client = 'kate 26.08.3 (max 5 pending server requests)'
+    lines.append(f'  client: {client}')
+    if env:
+        source = env['source']
+        if env.get('path_override'):
+            source += ', PATH from --path'
+        lines.append(f'  env: {source}')
+        if added := env.get('path_added_by_preset'):
+            lines.append(f"  PATH added by preset: {os.pathsep.join(added)}")
+    return lines
+
+
+def human_report(report: Report, colour: bool = False) -> str:
+    def paint(text: str, *names: str) -> str:
+        if not colour:
+            return text
+        codes = ';'.join(_SGR[n] for n in names)
+        return f'\x1b[{codes}m{text}\x1b[0m'
+
+    lines = _header_lines(report)
     if report.servers:
-        lines.append('SERVERS')
+        lines.append(paint('SERVERS', 'bold'))
         for s in report.servers:
-            lines.extend(_server_lines(s))
+            first, *rest = _server_lines(s)
+            label, _, tail = first.partition(': ')
+            status, sep, more = tail.partition(' ')
+            status = paint(status, 'green' if status == 'ok' else 'red')
+            lines.append(f'{label}: {status}{sep}{more}')
+            lines.extend(rest)
     if asked := [s for s in report.servers if s['config_sections']]:
-        lines.append('CONFIGURATION')
+        lines.append(paint('CONFIGURATION', 'bold'))
         lines.append(f'  settings: {report.opts.settings_from or "none"}')
         for s in asked:
             lines.append(f"  {s['label']} asked:")
@@ -369,20 +413,23 @@ def human_report(report: Report) -> str:
                     f"    {c['section'] or '(whole)'!s}: {c['answer_kind']}{keys}"
                 )
     if report.files:
-        lines.append('FILES')
+        lines.append(paint('FILES', 'bold'))
         for f in report.files:
             lines.extend(_file_lines(f))
-    lines.append('FINDINGS')
+    lines.append(paint('FINDINGS', 'bold'))
     for f in report.findings:
         who = f' [{f.server}]' if f.server else ''
         first, *more = f.message.splitlines() or ['']
-        lines.append(f'  {f.level.upper()} {f.code}{who}: {first}')
+        level = paint(f.level.upper(), _LEVEL_SGR[f.level])
+        lines.append(f'  {level} {f.code}{who}: {first}')
         lines += [f'    {line}' for line in more]
         if f.hint:
             lines.append(f'    hint: {f.hint}')
     if not report.findings:
         lines.append('  none')
-    lines.append(f'RESULT: exit {report.code()}')
+    code = report.code()
+    result = f'RESULT: exit {code}'
+    lines.append(paint(result, 'bold', 'green' if code == 0 else 'red'))
     return '\n'.join(lines) + '\n'
 
 
@@ -416,8 +463,57 @@ def main(argv: list[str]) -> int:
     signum = asyncio.run(run(report, commands))
     if signum:
         return 128 + signum  # no report after a signal (§6)
+    check_rass_on_path(report)
     emit_report(out, report)
     return report.code()
+
+
+def _interpreter_of(script: str) -> str | None:
+    """The #! interpreter of SCRIPT, or None."""
+    try:
+        with open(script, 'rb') as f:
+            head = f.read(256)
+    except OSError:
+        return None
+    if not head.startswith(b'#!'):
+        return None
+    line = head[2:].split(b'\n', 1)[0].strip().decode('utf-8', 'replace')
+    return line.split()[0] if line else None
+
+
+def same_install(rass_path: str, executable: str) -> bool:
+    """Does the rass script at RASS_PATH run in EXECUTABLE's env?  The
+    script's #! interpreter, or the script itself, sits in the same bin
+    dir as EXECUTABLE (dirs compared resolved, the interpreter not: a
+    venv's python is a symlink to the base one)."""
+    want = os.path.realpath(os.path.dirname(executable))
+    candidates = [os.path.dirname(os.path.realpath(rass_path))]
+    if interp := _interpreter_of(rass_path):
+        candidates.append(os.path.dirname(interp))
+    return any(os.path.realpath(c) == want for c in candidates)
+
+
+def check_rass_on_path(report: Report) -> None:
+    """Record `which rass` on the effective PATH; RASS_EXECUTABLE_MISMATCH
+    (info) when it is missing or another install (§7)."""
+    found = shutil.which('rass')
+    report.which_rass = found
+    if found is None:
+        report.add(
+            'info',
+            'RASS_EXECUTABLE_MISMATCH',
+            None,
+            'no rass on the effective PATH: an editor started with this '
+            'env cannot launch rass by name',
+        )
+    elif not same_install(found, sys.executable):
+        report.add(
+            'info',
+            'RASS_EXECUTABLE_MISMATCH',
+            None,
+            f'the rass on PATH ({found}) is not this install '
+            f'({sys.executable}); an editor runs that one',
+        )
 
 
 def _new_record(index: int, spec: ServerSpec) -> dict[str, Any]:
@@ -1704,6 +1800,9 @@ class Session:
             if rec['status'] == 'ok' and not self.gave_up and self.died(p):
                 # A death rass took for part of the shutdown
                 await self.crashed(p.name, p.process.returncode)
+            elif rec['status'] == 'not-started' and self.died_early(p):
+                # Died before answering initialize: not merely cut short
+                await self.crashed(p.name, p.process.returncode)
             if p.server.shutdown_ms is not None:
                 rec['shutdown_ms'] = round(p.server.shutdown_ms)
             rec['stderr_tail'] = p.ring.tail(STDERR_TAIL_JSON)
@@ -1717,6 +1816,14 @@ class Session:
         if rc is None or rc == 0:
             return False
         return rc > 0 or p.server.shutdown_ms is None
+
+    @staticmethod
+    def died_early(p: InferiorProcess) -> bool:
+        """Did P, which never answered initialize, exit on its own?
+        Only an error exit counts: a signal is rass's teardown after
+        another server's crash."""
+        rc = p.process.returncode
+        return rc is not None and rc > 0
 
     async def crashed(self, label: str, returncode: int | None) -> None:
         rec = self.rec.by_label[label]
