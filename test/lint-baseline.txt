@@ -1,0 +1,6 @@
+# Lint/type counts at e503f74, checked by test/lint-ratchet.sh.
+# Step 0 only: UF-22 cleans the baseline and removes both files.
+base=e503f74
+ruff=91
+unformatted=55
+pyright=14
