@@ -82,6 +82,14 @@ class LspTestEndpoint:
         """Send OBJ framed but otherwise verbatim (no 'jsonrpc' or 'id' added)."""
         await write_message(self.writer, obj)
 
+    async def send_frame(self, body: bytes) -> None:
+        """Send BODY, framed with its Content-Length but otherwise
+        verbatim: it need not be JSON (parse errors)."""
+        self.writer.write(
+            f'Content-Length: {len(body)}\r\n\r\n'.encode() + body
+        )
+        await self.writer.drain()
+
     async def wait_eof(self, timeout_sec: float) -> None:
         """
         Wait for rass to close our stdin.  Raises AssertionError if a

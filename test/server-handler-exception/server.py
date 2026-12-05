@@ -4,9 +4,11 @@
 - on the client notification 'test/sendBoom', it sends the
   notification 'boom';
 - on 'test/sendJunk', it sends the non-object message [1];
+- on 'test/sendBadJson', it sends a frame whose body is '{bad';
 - it answers 'textDocument/definition' with one location."""
 
 import argparse
+import sys
 
 from rassumfrassum.json import write_message_sync
 from rassumfrassum.test2 import run_toy_server, toy_options
@@ -35,6 +37,11 @@ def send_junk(_params):
     write_message_sync([1])
 
 
+def send_bad_json(_params):
+    sys.stdout.buffer.write(b'Content-Length: 4\r\n\r\n{bad')
+    sys.stdout.buffer.flush()
+
+
 run_toy_server(
     name=args.name,
     opts=args,
@@ -43,5 +50,6 @@ run_toy_server(
     notification_handlers={
         'test/sendBoom': send_boom,
         'test/sendJunk': send_junk,
+        'test/sendBadJson': send_bad_json,
     },
 )

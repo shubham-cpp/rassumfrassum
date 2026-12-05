@@ -19,4 +19,6 @@ grep -q "ERROR: \[s1\] .*boom in on_server_response" "$dir/stderr" \
     || fail "no error naming s1 for the definition reply"
 grep -q "WARN: \[s1\] dropping a non-object message" "$dir/stderr" \
     || fail "no warning for s1's non-object message"
+grep -q "WARN: \[s1\] dropping a message: parse error" "$dir/stderr" \
+    || fail "no warning for s1's bad JSON"
 echo "server-handler-exception: ok"

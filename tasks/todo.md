@@ -1751,8 +1751,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Add `LspTestEndpoint.send_frame(bytes)` to `test2.py`, with a row in the UF harness flags table (G10). It is the only harness addition in this module.
 - `read_message_sync` is unchanged.
 **Acceptance criteria:**
-- [ ] `test/client-parse-error` gains the `{bad` body case: `-32700` with `id: null`. The CP-19 cases, hover and rc 0 still pass.
-- [ ] `client-framing-fatal` is still green: framing errors stay fatal.
+- [x] `test/client-parse-error` gains the `{bad` body case: `-32700` with `id: null`. The CP-19 cases, hover and rc 0 still pass.
+- [x] `client-framing-fatal` is still green: framing errors stay fatal.
 **Verification:** std with `bash test/client-parse-error/run.sh` and `bash test/client-framing-fatal/run.sh`.
 **Dependencies:** CP-19
 **Files likely touched:** `src/rassumfrassum/json.py`, `src/rassumfrassum/rassum.py`, `src/rassumfrassum/test2.py`, `test/client-parse-error/client.py`.

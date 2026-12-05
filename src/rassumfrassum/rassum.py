@@ -20,6 +20,7 @@ from .frassum import DirectResponse, LspLogic, PayloadItem, Server
 from .json import (
     JSON,
     FramingError,
+    ParseError,
     encode_message,
 )
 from .json import (
@@ -33,6 +34,7 @@ from .protocol import (
     INTERNAL_ERROR,
     INVALID_REQUEST,
     METHOD_NOT_FOUND,
+    PARSE_ERROR,
     REQUEST_CANCELLED,
     REQUEST_FAILED,
     cancel_stragglers,
@@ -1044,7 +1046,14 @@ async def run_multiplexer(
         """Read client frames.  Responses are routed here; everything
         else goes to the dispatcher, in order.  None marks the end."""
         try:
-            while (msg := await read_lsp_message(client_reader)) is not None:
+            while True:
+                try:
+                    msg = await read_lsp_message(client_reader)
+                except ParseError as e:
+                    await answer_error(PARSE_ERROR, str(e))
+                    continue
+                if msg is None:
+                    break
                 kind = client_message_kind(msg)
                 if kind == "invalid":
                     await answer_invalid(msg)
@@ -1066,15 +1075,18 @@ async def run_multiplexer(
 
     async def answer_invalid(msg: object) -> None:
         """Answer an invalid client message -32600 (§8.2)."""
-        warn(f"Invalid client message: {str(msg)[:200]}")
+        await answer_error(
+            INVALID_REQUEST, f"invalid message: {str(msg)[:200]}"
+        )
+
+    async def answer_error(code: int, what: str) -> None:
+        """Answer a client message that has no usable id (§8.1, §8.2)."""
+        warn(f"Client sent a bad message: {what}")
         await _send_to_client(
             {
                 "jsonrpc": "2.0",
                 "id": None,
-                "error": {
-                    "code": INVALID_REQUEST,
-                    "message": "[rass] invalid message",
-                },
+                "error": {"code": code, "message": f"[rass] {what}"},
             },
             "invalid",
         )
@@ -1382,6 +1394,10 @@ async def run_multiplexer(
                     # Can't resynchronize: handle it as the server's death
                     error(f"[{proc.name}] framing error: {e}")
                     msg = None
+                except ParseError as e:
+                    # The frame was whole: drop it and read on
+                    warn(f"[{proc.name}] dropping a message: {e}")
+                    continue
                 if msg is None:
                     # Server died - check if this was expected
                     if not shutting_down:

@@ -36,6 +36,11 @@ async def main():
     await hover_answered(client)
     log('client', 'junk case ok')
 
+    # A body that isn't JSON is dropped; s1 still answers
+    await client.notify('test/sendBadJson', {})
+    await hover_answered(client)
+    log('client', 'bad JSON case ok')
+
     # Response case (E-24): the hook raises on s1's definition reply
     t0 = time.monotonic()
     req = await client.request('textDocument/definition', POS)

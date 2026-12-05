@@ -16,10 +16,15 @@ class FramingError(ValueError):
     Content-Length, or undecodable headers (SPEC-core-protocol §8.3)."""
 
 
+class ParseError(ValueError):
+    """A whole frame was read, but its body is not UTF-8 JSON."""
+
+
 async def read_message(reader: asyncio.StreamReader) -> JSON | None:
     """
     Read a single JSONRPC message from an async stream.
-    Returns None on EOF; raises FramingError on a bad frame.
+    Returns None on EOF; raises FramingError on a bad frame, and
+    ParseError on a body that isn't JSON.
     """
     headers: dict[str, str] = {}
 
@@ -54,8 +59,12 @@ async def read_message(reader: asyncio.StreamReader) -> JSON | None:
         content = await reader.readexactly(length)
     except asyncio.IncompleteReadError:
         return None  # EOF mid-body: the writer died
-    # The body is any JSON value; the caller checks its shape
-    return cast(JSON, json.loads(content.decode('utf-8')))
+    # The body is any JSON value; the caller checks its shape.  The
+    # frame was consumed whole, so the stream stays in sync.
+    try:
+        return cast(JSON, json.loads(content.decode('utf-8')))
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise ParseError(f'parse error: {e}') from None
 
 
 def encode_message(message: JSON) -> bytes:
