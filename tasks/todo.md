@@ -1787,7 +1787,7 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
   - Testing Strategy: add the row `on-launch-called` (CK-2).
 - Sign-off at the checkpoint after CK-5, before CK-10 lands.
 **Acceptance criteria:**
-- [ ] `git diff -- spec/` touches only `spec/SPEC-check-command.md`, and only the lines listed above.
+- [x] `git diff -- spec/` touches only `spec/SPEC-check-command.md`, and only the lines listed above.
 **Verification:** Read the diff against this list; `test/run-all.sh` still green.
 **Dependencies:** CP-final
 **Files likely touched:** `spec/SPEC-check-command.md`.
