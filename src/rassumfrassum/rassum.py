@@ -31,6 +31,10 @@ ReqId = str | int
 # How long the client's 'shutdown' waits for the servers' replies
 SHUTDOWN_REPLY_TIMEOUT_S = 2.0
 
+# After the client's 'exit' (or EOF), how long each reaping step
+# waits: servers get this long to exit, then SIGTERM, then SIGKILL
+EXIT_GRACE_S = 1.0
+
 
 def write_nowait(writer: asyncio.StreamWriter, message: JSON) -> None:
     """Frame MESSAGE and buffer it on WRITER without awaiting drain(),
@@ -518,6 +522,27 @@ async def run_multiplexer(
         if req_id is not None:
             await _respond_to_client(req_id, {"result": None}, "shutdown")
 
+    async def reap_servers() -> None:
+        """Wait for servers to exit; terminate, then kill, stragglers."""
+        for step in ("", "terminate", "kill"):
+            live = [p for p in procs if p.process.returncode is None]
+            if not live:
+                return
+            for p in live if step else ():
+                warn(f"Server {p.name} did not exit; sending {step}")
+                try:
+                    if step == "terminate":
+                        p.process.terminate()
+                    else:
+                        p.process.kill()
+                except ProcessLookupError:
+                    pass
+            waits = asyncio.gather(*(p.process.wait() for p in live))
+            try:
+                await asyncio.wait_for(waits, EXIT_GRACE_S)
+            except asyncio.TimeoutError:  # noqa: UP041
+                pass
+
     async def handle_client_messages():
         """Read from client and route to appropriate servers."""
         nonlocal shutting_down, exit_rc
@@ -653,6 +678,7 @@ async def run_multiplexer(
                     p.stdin.close()
                 except Exception:  # noqa: BLE001, S110
                     pass
+            await reap_servers()
 
     async def handle_server_messages(proc: InferiorProcess):
         """Read from a server and route back to client."""
@@ -795,7 +821,7 @@ async def run_multiplexer(
         error(f"Fatal error: {e}")
         sys.exit(1)
 
-    # Wait for all servers to exit
+    # Servers are reaped by now; collect their statuses
     for p in procs:
         _ = await p.process.wait()
 

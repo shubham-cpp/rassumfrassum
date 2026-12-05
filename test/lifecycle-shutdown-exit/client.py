@@ -6,9 +6,12 @@ MODE is how the client ends the session:
   kate         id-less 'shutdown' and 'exit' sent back to back
   eglot        'shutdown' request, whose reply must be null, then 'exit'
   no-shutdown  'exit' only
-DIR holds the servers' --record files.  After rass closes our stdin,
-check that each server saw a 'shutdown' request before 'exit' and
-exited with the status LSP asks for.
+  stubborn     as kate, but s2 ignores 'exit' (run.sh gives it
+               --ignore-exit), so rass must kill it
+DIR holds the servers' --record and --pid-file files.  After rass
+closes our stdin, check that each server saw a 'shutdown' request
+before 'exit' and exited with the status LSP asks for, and that no
+server process is left.
 """
 
 import asyncio
@@ -18,9 +21,15 @@ import sys
 from rassumfrassum.test2 import (
     LspTestEndpoint,
     log,
+    pid_alive,
     read_record,
     scaled_timeout,
 )
+
+
+def read_pids(path: str) -> list[int]:
+    with open(path, encoding='utf-8') as f:
+        return [int(line) for line in f if line.strip()]
 
 
 async def main():
@@ -28,7 +37,7 @@ async def main():
     client = await LspTestEndpoint.create()
     await client.initialize()
 
-    if mode == 'kate':
+    if mode in ('kate', 'stubborn'):
         await client.send_raw({'jsonrpc': '2.0', 'method': 'shutdown'})
         await client.send_raw({'jsonrpc': '2.0', 'method': 'exit'})
     elif mode == 'eglot':
@@ -41,8 +50,13 @@ async def main():
     else:
         raise SystemExit(f'unknown mode {mode}')
 
+    # rass reaps in at most 2 * EXIT_GRACE_S (1 s); allow 3 times that
     await client.wait_eof(scaled_timeout(10))
     log('client', 'rass closed the connection')
+
+    for path in sorted(glob.glob(f'{rec_dir}/*.pid')):
+        alive = [pid for pid in read_pids(path) if pid_alive(pid)]
+        assert not alive, (path, alive)
 
     records = sorted(glob.glob(f'{rec_dir}/*.rec'))
     assert len(records) == 2, records
@@ -57,6 +71,8 @@ async def main():
             assert methods.index(('shutdown', True)) < methods.index(
                 ('exit', False)
             ), (path, methods)
+        if mode == 'stubborn' and path.endswith('s2.rec'):
+            continue  # killed, so it recorded no exit
         want = 1 if mode == 'no-shutdown' else 0
         assert rec[-1] == {'exit': want}, (path, rec[-1])
     log('client', f'{mode}: records ok')

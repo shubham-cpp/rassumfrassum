@@ -9,12 +9,14 @@ if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
 fi
 
 run_mode() {
-    local mode=$1 want_rc=$2 dir err
+    local mode=$1 want_rc=$2 dir err extra
     dir=$(mk_tmp)
     err="$dir/stderr"
     local srv=()
     for s in s1 s2; do
-        srv+=(-- "$PYTHON" ./server.py --name "$s" --lsp-exit
+        extra=()
+        [ "$mode" = stubborn ] && [ "$s" = s2 ] && extra=(--ignore-exit)
+        srv+=(-- "$PYTHON" ./server.py --name "$s" --lsp-exit "${extra[@]}"
               --record "$dir/$s.rec" --pid-file "$dir/$s.pid")
     done
     if ! "$PYTHON" ../yoyo.py --expect-rass-rc "$want_rc" \
@@ -38,4 +40,5 @@ rc=0
 run_mode kate 0 || rc=1
 run_mode eglot 0 || rc=1
 run_mode no-shutdown 1 || rc=1
+run_mode stubborn 0 || rc=1
 exit $rc
