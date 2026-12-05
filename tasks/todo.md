@@ -2464,10 +2464,10 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Scope:** S
 
 ### Checkpoint RA-B (after RA-11)
-- [ ] `test/run-all.sh` green; ruff + basedpyright report zero findings.
-- [ ] 3.10 lane green (G11): `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh`.
-- [ ] USER GATE (non-blocking): copy `~/.config/rassumfrassum/kate-vue.py` and its helpers into a `mk_tmp` dir; run `spec/research/lspprobe.py` against the copy; the semantic-token legend and the colouring requests reach one server.
-- [ ] SC 8 spot check: for each flipped method, cap advertised iff `select_targets(method, …, None)` non-empty.
+- [x] `test/run-all.sh` green; ruff + basedpyright report zero findings.
+- [x] 3.10 lane green (G11): `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh`.
+- [ ] USER GATE (non-blocking): copy `~/.config/rassumfrassum/kate-vue.py` and its helpers into a `mk_tmp` dir; run `spec/research/lspprobe.py` against the copy; the semantic-token legend and the colouring requests reach one server. — agent-probed 2026-12-05: legend is vue-language-server's, `semanticTokens/full` reached it alone; user ack open.
+- [x] SC 8 spot check: for each flipped method, cap advertised iff `select_targets(method, …, None)` non-empty.
 
 ## Task RA-12: ready() hook, per-method timeouts, no aggregation leak
 **Spec:** RA §10 (pop on every path, `ready()`, timeouts, `stats()`); CONVENTIONS `ready()` row (already fixed by S6) (+ D-24, A-m14, R1)
