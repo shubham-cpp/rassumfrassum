@@ -439,6 +439,18 @@ class LspLogic:
                 ended.append(token)
         return ended
 
+    async def drop_server_diagnostics(self, server: Server) -> None:
+        """SERVER died: take it out of every document's aggregation;
+        republish where it had something, or where it alone was
+        awaited (SPEC-crash-isolation §2 #10)."""
+        for uri, state in list(self.documents.items()):
+            pushed = state.inflight_pushes.pop(id(server), None)
+            state.inflight_pulls.pop(id(server), None)
+            if pushed or (
+                not state.push_dispatched and self._pushdiags_complete(state)
+            ):
+                await self._publish_pushdiags(uri, state)
+
     def server(self, label: str) -> Server | None:
         """The server labelled LABEL, if any."""
         return self.by_label.get(label)
@@ -1431,9 +1443,10 @@ class LspLogic:
         if not state.inflight_pushes:
             return False
         # Aggregation is complete when union of push diagnostics and inflight pulls covers all servers
+        live = {k for k, s in self.servers.items() if not s.dead}
         return (
             state.inflight_pushes.keys() | state.inflight_pulls.keys()
-        ) == self.servers.keys()
+        ) >= live
 
     async def _publish_pushdiags(self, uri: str, state: LspDocument) -> None:
         """Send aggregated diagnostics to the client."""

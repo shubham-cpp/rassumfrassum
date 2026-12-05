@@ -2941,7 +2941,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §2 #10
 **Description:** For each document pop the server from `inflight_pushes`/`inflight_pulls`; if it contributed non-empty diagnostics, `_publish_pushdiags` (remaining union, or `[]`). `_pushdiags_complete` compares against live servers only.
 **Acceptance criteria:**
-- [ ] New scenario `crash-diagnostics-cleared`: both publish for open doc A, only s2 non-empty for open doc B, s2 `--crash-on textDocument/didSave` → A republished with s1's items only, B with `[]`.
+- [x] New scenario `crash-diagnostics-cleared`: both publish for open doc A, only s2 non-empty for open doc B, s2 `--crash-on textDocument/didSave` → A republished with s1's items only, B with `[]`.
 **Verification:** `bash test/crash-diagnostics-cleared/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-2
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/crash-diagnostics-cleared/` (new).

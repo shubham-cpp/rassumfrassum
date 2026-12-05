@@ -1132,6 +1132,8 @@ async def run_multiplexer(
                     },
                 },
             )
+        # Row 10: its diagnostics leave the aggregated documents
+        await logic.drop_server_diagnostics(proc.server)
         # Row 8: only where the client registers dynamically
         if unregs := logic.drop_registrations(proc.server):
             try:
