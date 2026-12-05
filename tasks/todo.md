@@ -92,6 +92,7 @@ Steps marked **USER GATE:** need Kate, the real servers, `lspprobe` against the 
 | `--crash-on METHOD` (writes `{"exit":3}`, then `os._exit(3)`) | toy | UF-4 | SS-8b |
 | `--stall-stdin` | toy | UF-4 | SS-11 |
 | `--exit-after METHOD` (replies, writes `{"exit":0}`, then `os._exit(0)`) | toy | CI-4 | CI-4 |
+| `--close-stdin-on METHOD` (replaces fd 0 with `/dev/null`, then waits forever) | toy | CI-5 | CI-5 |
 | `--initialize-delay MS` | toy | UF-4 | CK-5, CK-10, CI-21 |
 | `--report-env VAR` (repeatable; writes `{"env": {VAR: value-or-null}}` to the record at `initialize`) | toy | UF-4 | TP-8 |
 | `read_record(path)`, `pid_alive(pid)` | test2 | UF-4 | UF-16, UF-17 |
@@ -2829,7 +2830,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §1 write-error row
 **Description:** core-protocol's writer task reports `BrokenPipeError`/`ConnectionResetError`/`OSError` to `on_server_death` with `write failed: <strerror>` instead of propagating. Add toy-server `--close-stdin-on METHOD` and its harness flags table row (G10).
 **Acceptance criteria:**
-- [ ] New scenario `crash-write-error` (servers from `toys.py`): s2 `--close-stdin-on textDocument/didSave` → Warning with `write failed` naming `s2`; hover still works; no `BrokenPipeError` in the log.
+- [x] New scenario `crash-write-error` (servers from `toys.py`): s2 `--close-stdin-on textDocument/didSave` → Warning with `write failed` naming `s2`; hover still works; no `BrokenPipeError` in the log.
 **Verification:** `bash test/crash-write-error/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-3
 **Files likely touched:** `src/rassumfrassum/rassum.py` (writer task), `src/rassumfrassum/test2.py`, harness flags table (UF module notes), `test/crash-write-error/` (new).

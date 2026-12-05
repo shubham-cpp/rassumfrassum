@@ -398,6 +398,13 @@ async def _run_toy_server_async(
             opts.record_msg('in', message)
             if method is not None and method == opts.crash_on:
                 opts.crash(3)
+            if method is not None and method == opts.close_stdin_on:
+                # Our end of the pipe goes: the writer gets EPIPE
+                log(name, f"closing stdin on {method}")
+                null = os.open(os.devnull, os.O_RDONLY)
+                os.dup2(null, 0)
+                os.close(null)
+                await asyncio.Event().wait()
 
             # Handle requests (messages with id)
             if msg_id is not None and method:
@@ -545,6 +552,11 @@ def toy_options(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         help='exit 0 right after replying to METHOD',
     )
     g.add_argument(
+        '--close-stdin-on',
+        metavar='METHOD',
+        help='when METHOD arrives, close stdin and wait forever',
+    )
+    g.add_argument(
         '--stall-stdin',
         action='store_true',
         help='after answering initialize, stop reading stdin',
@@ -600,6 +612,7 @@ class _ToyOpts:
         self.pid_file: str | None = get('pid_file')
         self.crash_on: str | None = get('crash_on')
         self.exit_after: str | None = get('exit_after')
+        self.close_stdin_on: str | None = get('close_stdin_on')
         self.stall_stdin: bool = bool(get('stall_stdin', False))
         self.initialize_delay: int = get('initialize_delay', 0) or 0
         self.report_env_vars: list[str] = list(get('report_env', []) or [])

@@ -151,6 +151,10 @@ class InferiorProcess:
         # Set past HUNG_QUEUE_BYTES; nothing more is queued then
         self.hung = False
         self.on_hung: Callable[[InferiorProcess], None] | None = None
+        # Called when writing to the server's stdin fails
+        self.on_write_error: (
+            Callable[[InferiorProcess, OSError], None] | None
+        ) = None
         # The server's own process group (see _own_group), or None
         self.pgid: int | None = None
 
@@ -217,7 +221,12 @@ async def server_writer(proc: InferiorProcess) -> None:
                 await stdin.drain()
             finally:
                 proc.queued_bytes -= len(data)
-    except (BrokenPipeError, ConnectionResetError, RuntimeError) as e:
+    except OSError as e:
+        # BrokenPipeError, ConnectionResetError, WinError 232, ...
+        debug(f"[{proc.name}] stdin closed: {e!r}")
+        if proc.on_write_error:
+            proc.on_write_error(proc, e)
+    except RuntimeError as e:
         debug(f"[{proc.name}] stdin closed: {e!r}")
     finally:
         proc.writer_done = True
@@ -1024,8 +1033,15 @@ async def run_multiplexer(
             quitting = True
             client_task.cancel()
 
+    def _on_write_error(proc: InferiorProcess, e: OSError) -> None:
+        """Writing to PROC failed: a secondary's death (SPEC-CI §1).  A
+        primary's death is still seen by its reader or exit watcher."""
+        if proc is not procs[0]:
+            on_server_death(proc, f"write failed: {e.strerror or e}")
+
     for p in procs:
         p.on_hung = _on_hung
+        p.on_write_error = _on_write_error
 
     # Cleanup tasks of dead secondaries (SPEC-crash-isolation §2)
     cleanups: set[asyncio.Task] = set()
