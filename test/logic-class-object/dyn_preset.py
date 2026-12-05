@@ -1,7 +1,7 @@
 """Preset for logic-class-object test.
 
-Its logic class is made inside logic_class(), so it has no importable
-dotted name.
+Its logic class is made inside logic_class() and never stored in the
+module's globals, so it has no importable dotted name.
 """
 
 import os
@@ -18,7 +18,9 @@ def servers():
 def logic_class():
     async def on_client_request(self, method, params, servers):
         if method == 'textDocument/hover':
-            return DirectResponse(payload={'contents': 'dyn'})
+            # The module this class was made in: the preset's own module
+            mod = type(self).__module__
+            return DirectResponse(payload={'contents': 'dyn', 'module': mod})
         return await LspLogic.on_client_request(self, method, params, servers)
 
     return type('Dyn', (LspLogic,), {'on_client_request': on_client_request})

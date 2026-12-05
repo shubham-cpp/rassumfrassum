@@ -5,10 +5,12 @@ rassumfrassum - A simple LSP multiplexer that forwards JSONRPC messages.
 
 import argparse
 import asyncio
+import importlib
 import os
 import sys
 
-from . import __version__
+from . import __version__, frassum
+from .frassum import LspLogic
 from .preset import load_preset
 from .rassum import run_multiplexer
 from .serverspec import SpecError, normalize_servers
@@ -31,6 +33,34 @@ def _fatal(msg: str) -> None:
 
     Stand-in for logging's fatal(), with the same output."""
     print(f"rass: fatal: {msg}", file=sys.stderr, flush=True)
+
+
+def resolve_logic_class(name: str) -> type[LspLogic]:
+    """The logic class a --logic-class NAME means.
+
+    A bare name is looked up in `frassum`; a dotted `pkg.mod.Class` is
+    imported.  Anything that is not an LspLogic subclass is a SpecError."""
+    if '.' in name:
+        module_name, attr = name.rsplit('.', 1)
+        try:
+            module = importlib.import_module(module_name)
+        except ImportError as e:
+            raise SpecError(
+                f"--logic-class {name}: cannot import {module_name}: {e}"
+            ) from None
+    else:
+        module, attr = frassum, name
+    cls = getattr(module, attr, None)
+    if not (isinstance(cls, type) and issubclass(cls, LspLogic)):
+        raise SpecError(
+            f"--logic-class {name}: not a subclass of LspLogic"
+            + (
+                ""
+                if cls is not None
+                else f" (no {attr!r} in {module.__name__})"
+            )
+        )
+    return cls
 
 
 def parse_server_commands(argv: list[str]) -> tuple[list[str], list[list[str]]]:
@@ -170,9 +200,15 @@ def main(argv=None) -> None:
     entries += server_commands
     origins += [f"CLI server {i}" for i in range(len(server_commands))]
 
-    # An explicit --logic-class wins over the preset's class
-    if opts.logic_class is None:
-        opts.logic_class = preset_logic_class or 'LspLogic'
+    # Choice order: --logic-class, then the preset's class, then LspLogic
+    try:
+        if opts.logic_class is not None:
+            logic_class = resolve_logic_class(opts.logic_class)
+        else:
+            logic_class = preset_logic_class or LspLogic
+    except SpecError as e:
+        _fatal(f"config error: {e}")
+        sys.exit(2)
 
     if not entries:
         error(
@@ -190,7 +226,7 @@ def main(argv=None) -> None:
         sys.exit(2)
 
     try:
-        rc = asyncio.run(run_multiplexer(specs, opts))
+        rc = asyncio.run(run_multiplexer(specs, logic_class, opts=opts))
     except KeyboardInterrupt:
         log("\nShutting down...")
     except Exception as e:  # noqa: BLE001 (last resort: report, exit 1)

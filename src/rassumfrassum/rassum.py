@@ -5,14 +5,13 @@ rassumfrassum - A simple LSP multiplexer that forwards JSONRPC messages.
 import argparse
 import asyncio
 import codecs
-import importlib
 import json
 import sys
 import traceback
 from dataclasses import dataclass, field
 from typing import cast
 
-from .frassum import DirectResponse, PayloadItem, Server
+from .frassum import DirectResponse, LspLogic, PayloadItem, Server
 from .json import (
     JSON,
 )
@@ -178,7 +177,10 @@ async def launch_server(spec: ServerSpec) -> InferiorProcess:
 
 
 async def run_multiplexer(
-    specs: list[ServerSpec], opts: argparse.Namespace
+    specs: list[ServerSpec],
+    logic_class: type[LspLogic],
+    *,
+    opts: argparse.Namespace,
 ) -> int:
     """
     Main multiplexer.
@@ -191,21 +193,6 @@ async def run_multiplexer(
         p = await launch_server(spec)
         procs.append(p)
 
-    # Create message router using specified logic class
-    class_name = opts.logic_class
-    if isinstance(class_name, type):
-        # A class object, e.g. from a preset
-        logic_class = class_name
-    elif '.' in class_name:
-        # Fully qualified name: module.path.ClassName
-        module_name, class_name = class_name.rsplit('.', 1)
-        module = importlib.import_module(module_name)
-        logic_class = getattr(module, class_name)
-    else:
-        # Simple name: look up in frassum module
-        from . import frassum
-
-        logic_class = getattr(frassum, class_name)
     log(f"Logic class: {logic_class}")
 
     # Track ongoing aggregations: key -> AggregationState
@@ -473,6 +460,8 @@ async def run_multiplexer(
         req_id: ReqId, method: str, params: JSON | None
     ):
         """Handle a single client request (spawned task to avoid blocking)."""
+        # The logic sees {} for absent params; {} is forwarded as no params
+        params = params if params is not None else {}
         # Determine which servers to route to or get direct response
         result = await logic.on_client_request(
             method, params, [proc.server for proc in procs]
@@ -507,7 +496,9 @@ async def run_multiplexer(
                 }
                 if server_params:
                     msg['params'] = server_params
-                await write_lsp_message(t.cookie.stdin, msg)
+                await write_lsp_message(
+                    cast(InferiorProcess, t.cookie).stdin, msg
+                )
                 log_message(f"[{t.name}] -->", msg, method)
 
             # Update tracking to include server procs, but only if we
@@ -517,7 +508,7 @@ async def run_multiplexer(
                 inflight_requests[req_id] = (
                     method_stored,
                     params_stored,
-                    {s.cookie for s in target_servers},
+                    {cast(InferiorProcess, s.cookie) for s in target_servers},
                 )
         else:
             await _respond_to_client(

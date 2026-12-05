@@ -800,9 +800,9 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   - Pass the class object to `run_multiplexer`.
   - Delete `rassum.py:141-152` and U12's interim code.
 **Acceptance criteria:**
-- [ ] Both scenarios pass. Before this task, `--logic-class=Nope` exited 1 with `Fatal error: module 'rassumfrassum.frassum' has no attribute 'Nope'` from the `main.py:170-172` catch-all, after the servers had already been spawned (`rassum.py:137-152`); no traceback (E-48).
-- [ ] `grep -n importlib src/rassumfrassum/rassum.py` is empty.
-- [ ] `rass-originated-request` green.
+- [x] Both scenarios pass. Before this task, `--logic-class=Nope` exited 1 with `Fatal error: module 'rassumfrassum.frassum' has no attribute 'Nope'` from the `main.py:170-172` catch-all, after the servers had already been spawned (`rassum.py:137-152`); no traceback (E-48).
+- [x] `grep -n importlib src/rassumfrassum/rassum.py` is empty.
+- [x] `rass-originated-request` green.
 **Verification:** `bash test/logic-class-object/run.sh`; `bash test/logic-class-equals-flag/run.sh`; std checks 1–3.
 **Dependencies:** SS-6, UF-15.
 **Files likely touched:** `src/rassumfrassum/main.py`, `src/rassumfrassum/rassum.py`, `test/logic-class-object/{client.py,dyn_preset.py}`, `test/logic-class-equals-flag/{run.sh,client.py,server.py,preset.py}`.

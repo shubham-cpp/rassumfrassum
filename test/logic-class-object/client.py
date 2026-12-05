@@ -20,6 +20,10 @@ async def main():
     )
     resp = await client.read_response(req_id)
     assert resp.get('result', {}).get('contents') == expected, resp
+    if expected == 'dyn':
+        # The preset runs under a unique module name, not '_preset_module'
+        module = resp['result'].get('module', '')
+        assert module.startswith('_rass_preset_'), resp
     log('client', f'hover answered {expected!r}')
     await client.byebye()
 
