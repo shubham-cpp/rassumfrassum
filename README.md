@@ -22,7 +22,15 @@ Install the `rass` tool and some language servers, say, Python's
 pip install rassumfrassum ty ruff
 ```
 
-Now teach your LSP client to call `rass`:
+Now teach your LSP client to call `rass`.  The quick starts below
+cover the common case; [doc/editors.md](doc/editors.md) has full
+configurations for [Kate](doc/editors.md#kate),
+[Eglot](doc/editors.md#eglot), [lsp-mode](doc/editors.md#lsp-mode),
+[Neovim](doc/editors.md#neovim) and [Helix](doc/editors.md#helix).
+
+* In [Kate](doc/editors.md#kate), add a `servers` entry whose
+  `command` is `["rass", "python"]` to the LSP Client's settings and
+  approve the command line when Kate asks.
 
 * In Emacs's [Eglot][eglot], find a Python file in a project and `C-u
 M-x eglot RET rass python RET`.
@@ -39,6 +47,23 @@ vim.lsp.config('rass-python', {
 })
 vim.lsp.enable('rass-python')
 ```
+
+### Editors
+
+What each editor does with rass, as of the version in the last column
+(`source-reading` means checked against the editor's source, not run).
+
+| Editor | Natively multi-server? | Wiring | `initializationOptions` | Settings | rass's stderr goes to | When rass exits | `--log-level` | Tested |
+|---|---|---|---|---|---|---|---|---|
+| Kate 26.08 | no (27.x: one running server per document) | `servers.<lang>.command` in `lspclient/settings.json` | `initializationOptions` | `settings` | Output pane, "LSP Client" tab | restarts it; gives up after two failures within 60 s | `warn` | source-reading |
+| Eglot | no | `eglot-server-programs`, or `C-u M-x eglot` | `:initializationOptions` | `eglot-workspace-configuration` | `*EGLOT events*` (`[stderr]` prefix) | restarts it (`eglot-autoreconnect`) | `info` | source-reading |
+| lsp-mode | yes (main client plus add-ons) | `lsp-register-client` | `:initialization-options` | `lsp-register-custom-settings` | `*NAME::stderr*` (unbounded) | asks before restarting | `info` | unverified |
+| Neovim 0.11+ | yes | `vim.lsp.config` `cmd` | `init_options` | `settings` | `lsp.log`, every chunk as `[ERROR]` | no restart (`:lsp restart`) | `warn` | unverified |
+| Helix | yes (`language-servers`) | `[language-server.NAME]` `command`, `args` | `config` | `config` | `helix.log`, only with `hx -v` | no restart | `warn` | untested |
+
+Where the editor is natively multi-server, rass still helps with one
+preset shared across editors, presets with logic (`vue`, `tslint`)
+and servers the editor has no client for.
 
 ## Command line
 

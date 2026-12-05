@@ -3796,7 +3796,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** S0 (matrix columns for stderr and restart get updated in ED-10 and ED-14)
 **Description:** Add the setup/quick-start link and the editor matrix (Kate, Eglot, lsp-mode, Neovim, Helix × native multi-server, wiring, init-options key, settings key, stderr destination, restart policy, log level, tested version) with today's facts and `tested=` labels. Create a `doc/editors.md` skeleton with anchors for every later section.
 **Acceptance criteria:**
-- [ ] The matrix has all D1 #2 columns for all five editors. `doc-snippets` anchor checks pass.
+- [x] The matrix has all D1 #2 columns for all five editors. `doc-snippets` anchor checks pass.
 **Verification:** `bash test/doc-snippets/run.sh`; std checks (lint form of the current step); manual: render README on a Markdown viewer.
 **Dependencies:** ED-1b.
 **Files likely touched:** `README.md`, `doc/editors.md` (new).
