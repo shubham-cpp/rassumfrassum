@@ -32,7 +32,8 @@ assert not [f for f in r['findings'] if f['code'] == 'INIT_ERROR'], r
 r, s = load('err2')
 assert s['s1']['status'] == 'ok', s['s1']
 assert s['s2']['status'] == 'init-error', s['s2']
-assert 'CHECK-IT-INIT-BOOM' in finding(r, 'INIT_ERROR', 's2')['message']
+msg = finding(r, 'INIT_ERROR', 's2')['message']
+assert msg == 'initialize failed: CHECK-IT-INIT-BOOM', msg
 assert not [f for f in r['findings'] if f['code'] == 'INIT_TIMEOUT'], r
 
 r, s = load('slow1')

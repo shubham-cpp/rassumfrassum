@@ -261,6 +261,16 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[list[str]]]:
     opts = build_parser().parse_args(own)
     opts.files = [*opts.file, *opts.files]
     opts.root = os.path.abspath(opts.root or os.getcwd())
+    if opts.position is not None:
+        line, _, col = opts.position.partition(':')
+        if not (line.isdigit() and col.isdigit() and int(line) and int(col)):
+            print(
+                f'rass check: error: --position {opts.position}: want L:C, '
+                '1-based',
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        opts.position = (int(line), int(col))
     if opts.settings is not None and not os.path.isfile(opts.settings):
         print(
             f'rass check: error: --settings {opts.settings}: no such file',
@@ -325,6 +335,10 @@ def human_report(report: Report) -> str:
         lines.append('SERVERS')
         for s in report.servers:
             lines.extend(_server_lines(s))
+    if report.files:
+        lines.append('FILES')
+        for f in report.files:
+            lines.extend(_file_lines(f))
     lines.append('FINDINGS')
     for f in report.findings:
         who = f' [{f.server}]' if f.server else ''
@@ -337,6 +351,22 @@ def human_report(report: Report) -> str:
         lines.append('  none')
     lines.append(f'RESULT: exit {report.code()}')
     return '\n'.join(lines) + '\n'
+
+
+def _file_lines(f: dict[str, Any]) -> list[str]:
+    head = f'  {f["path"]} ({f["language_id"]})'
+    if f['position'] is None:
+        return [f'{head}: no hover sample']
+    line, col = f['position']
+    out = [f'{head}, hover at {line}:{col}']
+    for h in f['hover']:
+        what = h['kind']
+        if h['chars'] is not None:
+            what += f' ({h["chars"]} chars)'
+        if h['ms'] is not None:
+            what += f', {h["ms"]} ms'
+        out.append(f'    {h["server"]}: {what}')
+    return out
 
 
 def main(argv: list[str]) -> int:
@@ -548,6 +578,25 @@ def parse_show_environment(text: str) -> dict[str, str]:
             value = _unescape_ansi_c(value[2:-1])
         env[key] = value
     return env
+
+
+def _read_head(path: str, n: int) -> bytes:
+    with open(path, 'rb') as f:
+        return f.read(n)
+
+
+def _hover_chars(payload: Any) -> int:
+    """The length of a hover's text: MarkupContent, MarkedString or a
+    list of MarkedStrings."""
+    contents = payload.get('contents') if isinstance(payload, dict) else None
+    items = contents if isinstance(contents, list) else [contents]
+    total = 0
+    for item in items:
+        if isinstance(item, str):
+            total += len(item)
+        elif isinstance(item, dict) and isinstance(item.get('value'), str):
+            total += len(item['value'])
+    return total
 
 
 def _path_dirs() -> list[str]:
@@ -783,6 +832,16 @@ def _ms(t0: float) -> int:
     return round((time.monotonic() - t0) * 1000)
 
 
+@dataclass
+class HoverSample:
+    """The hover in flight: when it was sent, the servers the logic
+    targeted, and each one's (ms, payload, is_error)."""
+
+    sent: float
+    targets: list[str] | None = None
+    replies: dict[str, tuple[int, Any, bool]] = field(default_factory=dict)
+
+
 class Recorder:
     """What the recording logic saw, per server label (§5.1)."""
 
@@ -791,10 +850,18 @@ class Recorder:
         self.by_label = {s['label']: s for s in report.servers}
         self.init_sent: float | None = None
         self.init_seen: set[str] = set()
+        self.hover: HoverSample | None = None
 
     def response(
         self, label: str, method: str | None, payload: Any, is_error: bool
     ) -> None:
+        if method == 'textDocument/hover' and self.hover is not None:
+            self.hover.replies[label] = (
+                _ms(self.hover.sent),
+                payload,
+                is_error,
+            )
+            return
         rec = self.by_label.get(label)
         if rec is None or method != 'initialize' or rec['status'] == 'timeout':
             return  # (a reply after check's timer stays a timeout)
@@ -808,7 +875,7 @@ class Recorder:
                 'error',
                 'INIT_ERROR',
                 label,
-                f'initialize failed: {msg or payload!r}',
+                f'initialize failed: {msg or repr(payload)}',
             )
             return
         rec['status'] = 'ok'
@@ -825,6 +892,13 @@ class Recorder:
 
 def make_recording_logic(base: type[LspLogic], rec: Recorder) -> type[LspLogic]:
     class RecordingLogic(base):  # observe only; SPEC-check-command §5
+        async def on_client_request(self, method, params, servers):
+            out = await super().on_client_request(method, params, servers)
+            if method == 'textDocument/hover' and rec.hover is not None:
+                targets = out if isinstance(out, list) else []
+                rec.hover.targets = [s.label for s in targets]
+            return out
+
         async def on_server_response(
             self, method, request_params, payload, is_error, server
         ):
@@ -1099,6 +1173,8 @@ class Session:
             return
         self.send({'method': 'initialized', 'params': {}})
         self.initialized = True
+        for path in self.opts.files:
+            await self.sample_file(path)
         await self.shutdown()
 
     def init_timer_fired(self) -> float:
@@ -1125,6 +1201,126 @@ class Session:
                     label,
                     f'no initialize reply in {self.opts.timeout_ms} ms',
                 )
+
+    async def sleep(self, seconds: float) -> None:
+        """Sleep; raise SessionEnded if rass ends or a signal comes."""
+        never = asyncio.get_running_loop().create_future()
+        try:
+            await self.wait_for(never, seconds)
+        finally:
+            never.cancel()
+
+    async def sample_file(self, path: str) -> None:
+        """didOpen PATH, settle, one hover, didClose (§2 step 6, §5.4)."""
+        entry: dict[str, Any] = {
+            'path': path,
+            'language_id': language_id(path),
+            'position': None,
+            'hover': [],
+        }
+        self.report.files.append(entry)
+        data = b''
+        try:
+            data = _read_head(path, FILE_MAX_BYTES + 1)
+        except OSError as e:
+            reason: str | None = f'cannot read: {e.strerror or e}'
+        else:
+            reason = file_skip_reason(data)
+        if reason is not None:
+            self.report.add('warn', 'FILE_SKIPPED', None, f'{path}: {reason}')
+            return
+        text = data.decode('utf-8')
+        doc = {'uri': Path(os.path.abspath(path)).as_uri()}
+        self.send(
+            {
+                'method': 'textDocument/didOpen',
+                'params': {
+                    'textDocument': {
+                        **doc,
+                        'languageId': entry['language_id'],
+                        'version': 1,
+                        'text': text,
+                    }
+                },
+            }
+        )
+        settle = self.opts.settle_ms / 1000
+        await self.sleep(settle)
+        pos = self.opts.position or hover_position(text)
+        if pos is not None:
+            entry['position'] = list(pos)
+            entry['hover'] = await self.hover(path, doc, text, pos, settle)
+        self.send(
+            {'method': 'textDocument/didClose', 'params': {'textDocument': doc}}
+        )
+
+    async def hover(
+        self,
+        path: str,
+        doc: dict[str, str],
+        text: str,
+        pos: tuple[int, int],
+        settle: float,
+    ) -> list[dict[str, Any]]:
+        """One hover at POS; per live server, what came of it."""
+        line, col = pos
+        lines = text.splitlines()
+        before = lines[line - 1][: col - 1] if line <= len(lines) else ''
+        position = {
+            'line': line - 1,
+            'character': len(before.encode('utf-16-le')) // 2,
+        }
+        sample = self.rec.hover = HoverSample(time.monotonic())
+        try:
+            await self.request(
+                'textDocument/hover',
+                {'textDocument': doc, 'position': position},
+                settle,
+            )
+        finally:
+            self.rec.hover = None
+        out = []
+        for rec in self.report.servers:
+            label = rec['label']
+            if rec['status'] != 'ok':
+                continue
+            h: dict[str, Any] = {
+                'server': label,
+                'ms': None,
+                'kind': 'not-routed',
+                'chars': None,
+            }
+            if label in (sample.targets or []):
+                h['kind'] = 'timeout'
+            if reply := sample.replies.get(label):
+                h['ms'], payload, is_error = reply
+                if is_error:
+                    h['kind'] = 'error'
+                    msg = (
+                        payload.get('message')
+                        if isinstance(payload, dict)
+                        else None
+                    )
+                    self.report.add(
+                        'error',
+                        'REQUEST_ERROR',
+                        label,
+                        f'hover in {path}: {msg or repr(payload)}',
+                    )
+                elif payload is None:
+                    h['kind'] = 'null'
+                else:
+                    h['kind'] = 'result'
+                    h['chars'] = _hover_chars(payload)
+            elif h['kind'] == 'timeout':
+                self.report.add(
+                    'warn',
+                    'REQUEST_TIMEOUT',
+                    label,
+                    f'no hover reply in {self.opts.settle_ms} ms for {path}',
+                )
+            out.append(h)
+        return out
 
     def launched(self, label: str) -> InferiorProcess | None:
         return next((p for p in self.procs if p.name == label), None)

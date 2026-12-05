@@ -2051,11 +2051,11 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - **Findings.** An error is `REQUEST_ERROR`, and no reply within `--settle-ms` is `REQUEST_TIMEOUT`.
 - Never send `didChange`, `didSave`, `codeAction`, `executeCommand`, formatting or resolve.
 **Acceptance criteria:**
-- [ ] New `test/check-hover-sample` case 1 passes. It opens `sample.py`; s1 returns an error for hover, and s2 has no `hoverProvider` (`--caps '{}'`, since toys advertise hover by default, G9). The asserts are:
+- [x] New `test/check-hover-sample` case 1 passes. It opens `sample.py`; s1 returns an error for hover, and s2 has no `hoverProvider` (`--caps '{}'`, since toys advertise hover by default, G9). The asserts are:
   - s1 `error` with `REQUEST_ERROR`;
   - s2 `not-routed`, with no `REQUEST_TIMEOUT`;
   - `position` is printed.
-- [ ] Extra runs in the same scenario (E-36):
+- [x] Extra runs in the same scenario (E-36):
   - `--position` given: s1's `--record` shows the hover at exactly that position;
   - s1 never answers hover (`--silent`) with `--settle-ms $(scaled_ms 500)`: s1 `timeout` with `REQUEST_TIMEOUT`;
   - a non-UTF-8 FILE: `FILE_SKIPPED`, and s1's record has no `didOpen` for it;
