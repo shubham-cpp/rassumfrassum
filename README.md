@@ -41,7 +41,7 @@ M-x eglot RET rass python RET`.
 <!-- snippet: nvim-python lang=lua tested=unverified -->
 ```lua
 vim.lsp.config('rass-python', {
-   cmd = {'rass','python'},
+   cmd = {'rass','--log-level','warn','python'},
    filetypes = { 'python' },
    root_markers = { '.git', },
 })

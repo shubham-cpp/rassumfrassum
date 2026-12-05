@@ -3820,8 +3820,8 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** S0 (Eglot label wording revised in ED-9; Neovim/Helix `RASS_LOG_FILE` added in ED-10; Eglot workspace-configuration in ED-8)
 **Description:** Eglot: `eglot-server-programs` for python, js/ts/tsx (`("rass" "tslint")`) and vue, `C-u M-x eglot`, `:initializationOptions (:rass …)`, the F10 explanation, `--stream-diagnostics` only with Eglot master's handler, and log level `info`, labelled `source-reading` unless `emacs` exists. lsp-mode (unverified): `lsp-register-client`, `lsp-disabled-clients`, "when is rass still useful", log advice. Neovim 0.11+: a `vim.lsp.config` snippet with `--log-level warn`, the `_transport.lua:34-36` cite, and "don't also enable ruff". Helix (untested). Draft the eglot.el `("rass ts")` bug report as a file for the user, `tasks/drafts/eglot-rass-ts-bug.md` (OQ5; not in any PR description, not filed; the user decides).
 **Acceptance criteria:**
-- [ ] Every D2 item for the four editors is present, except those deferred to ED-8, ED-9 and ED-10. All blocks are tagged and parse (or report a skip).
-- [ ] The bug draft exists as a file and its path is reported to the user; nothing is posted.
+- [x] Every D2 item for the four editors is present, except those deferred to ED-8, ED-9 and ED-10. All blocks are tagged and parse (or report a skip).
+- [x] The bug draft exists as a file and its path is reported to the user; nothing is posted.
 **Verification:** `bash test/doc-snippets/run.sh`; std checks (lint form of the current step).
 **Dependencies:** ED-3.
 **Files likely touched:** `doc/editors.md`, `README.md` (Neovim quick start), `tasks/drafts/eglot-rass-ts-bug.md` (new, local docs).

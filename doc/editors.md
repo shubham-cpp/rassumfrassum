@@ -169,11 +169,144 @@ prepend them in the preset, or start Kate from a shell.
 
 ## Eglot
 
+`source-reading`: checked against `eglot.el` on Emacs master, not run
+(Emacs is not installed here).
+
+Eglot runs one server per major mode and project, which is the case
+rass was written for.  On Emacs master, Python already lists
+`("rass" "python")` as its first alternative, so with `rass` on `PATH`
+`M-x eglot` picks it.
+<!-- src: emacs master lisp/progmodes/eglot.el:255-262 -->
+Bind presets explicitly for other modes, or to pass options:
+
+<!-- snippet: eglot-programs lang=elisp tested=source-reading -->
+```elisp
+(with-eval-after-load 'eglot
+  (add-to-list 'eglot-server-programs
+               '((python-mode python-ts-mode) . ("rass" "python")))
+  (add-to-list 'eglot-server-programs
+               '((js-mode js-ts-mode typescript-ts-mode tsx-ts-mode)
+                 . ("rass" "tslint")))
+  (add-to-list 'eglot-server-programs
+               '(vue-mode . ("rass" "vue"))))
+```
+
+For a one-off, `C-u M-x eglot` and type `rass python`.
+
+**Per-server options.**  Put them under `:rass` in
+`:initializationOptions`.  Each key under `:rass` is a regex matched
+against a server's executable name (see the README's "Configuring
+individual servers"):
+
+<!-- snippet: eglot-init-options lang=elisp tested=source-reading -->
+```elisp
+(add-to-list 'eglot-server-programs
+             '((python-mode python-ts-mode)
+               . ("rass" "--log-level" "info" "python"
+                  :initializationOptions
+                  (:rass (:ruff (:settings (:lineLength 100)))))))
+```
+<!-- src: emacs master lisp/progmodes/eglot.el:388 -->
+
+**TypeScript: bind `("rass" "tslint")`.**  Emacs master's default
+TypeScript entry offers `("rass ts")`.  Eglot treats that one string
+as the program name, so it looks for an executable called `rass ts`,
+which never exists.  The binding above avoids it.
+<!-- src: emacs master lisp/progmodes/eglot.el:209-210,273 -->
+
+**Streaming diagnostics.**  `--stream-diagnostics` is for Eglot
+master, which handles `$/streamDiagnostics`.  Older Eglot ignores it.
+<!-- src: emacs master lisp/progmodes/eglot.el:3342-3345 -->
+
+**Logging.**  `*EGLOT events*` already holds the JSON-RPC trace and a
+copy of rass's stderr, so use `--log-level info`.  The server's
+stderr also goes to a `*NAME stderr*` buffer.
+<!-- src: emacs master lisp/progmodes/eglot.el:1815 -->
+
+**Restarts.**  `eglot-autoreconnect` (3 seconds by default) restarts
+rass when it exits after running at least that long.
+<!-- src: emacs master lisp/progmodes/eglot.el:446 -->
+
 ## lsp-mode
+
+`unverified`: written from lsp-mode's source and docs, not run.
+
+lsp-mode is natively multi-server: one main client plus any number of
+add-ons, with results merged.  rass is still useful for a preset you
+also use from other editors, for presets with logic (`vue`,
+`tslint`), and for servers lsp-mode has no client for.
+
+<!-- snippet: lsp-mode lang=elisp tested=unverified -->
+```elisp
+(with-eval-after-load 'lsp-mode
+  (lsp-register-client
+   (make-lsp-client
+    :new-connection (lsp-stdio-connection
+                     (lambda () (list "rass" "--log-level" "info" "python")))
+    :activation-fn (lsp-activate-on "python")
+    :major-modes '(python-mode python-ts-mode)
+    :server-id 'rass-python
+    :priority 10
+    :add-on? nil
+    :initialization-options
+    (lambda () '(:rass (:ruff (:settings (:lineLength 100)))))))
+  ;; Don't also start rass's servers directly.
+  (dolist (c '(ruff pylsp pyright ty-ls))
+    (add-to-list 'lsp-disabled-clients c)))
+```
+
+lsp-mode's own `ruff` client is an add-on, so it starts next to rass
+and duplicates every Ruff diagnostic unless disabled as above.  Check
+`*lsp-log*` for the clients lsp-mode chose.
+
+**Logging.**  `*rass-python::stderr*` grows without bound: use
+`--log-level info`.  `lsp-log-io` and rass's `event` trace show the
+same messages; turn on one, not both.
 
 ## Neovim
 
+`unverified` until the headless smoke test runs it; Neovim 0.11+.
+
+<!-- snippet: nvim-full lang=lua tested=unverified -->
+```lua
+vim.lsp.config('rass-python', {
+  cmd = { 'rass', '--log-level', 'warn', 'python' },
+  filetypes = { 'python' },
+  root_markers = { 'pyproject.toml', 'setup.py', '.git' },
+  init_options = { rass = { ruff = { settings = { lineLength = 100 } } } },
+  settings = { ruff = { lint = { select = { 'E', 'F' } } } },
+})
+vim.lsp.enable('rass-python')
+```
+
+Neovim writes **every** chunk of a server's stderr to `lsp.log` as
+`[ERROR]`, so rass's default `event` level fills it with megabytes of
+false alarms.  Use `--log-level warn`.
+<!-- src: neovim v0.12.7 runtime/lua/vim/lsp/_transport.lua:34-36 -->
+
+Neovim is natively multi-server; rass's value is the same as for
+lsp-mode.  Don't also `vim.lsp.enable('ruff')`: Ruff would run twice.
+
 ## Helix
+
+`untested`: from Helix's configuration docs.
+
+<!-- snippet: helix lang=toml tested=untested -->
+```toml
+# ~/.config/helix/languages.toml
+[language-server.rass-python]
+command = "rass"
+args = ["--log-level", "warn", "python"]
+config = { rass = { ruff = { settings = { lineLength = 100 } } } }
+
+[[language]]
+name = "python"
+language-servers = ["rass-python"]
+```
+
+Helix is natively multi-server, with per-feature filters, so rass
+matters mainly for presets with logic.  rass's stderr reaches
+`helix.log` only with `hx -v`.
 
 ## Logging
 
