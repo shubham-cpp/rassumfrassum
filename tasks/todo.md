@@ -1500,8 +1500,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - `main` ignores the return value and `sys.exit(128 + signum)`.
 - A second signal is ignored. No `fatal()` line is printed, and there is no `os._exit`.
 **Acceptance criteria:**
-- [ ] New `test/sigterm-reaps-groups` passes. s1 runs with `--spawn-grandchild --pid-file --record` and s2 with `--ignore-exit --pid-file`. `run.sh` reads rass's pid from s1's record (CP-11) and sends SIGTERM: run with `yoyo.py --expect-rass-rc 143`, and all three pids are dead within one scaled bound. Run 2 uses SIGINT with `--expect-rass-rc 130`. `exit 77` on Windows.
-- [ ] `log-file-signal-flush` is still rc 143 with the flushed line. `grep -n "add_signal_handler" src/rassumfrassum/rassum.py` is empty.
+- [x] New `test/sigterm-reaps-groups` passes. s1 runs with `--spawn-grandchild --pid-file --record` and s2 with `--ignore-exit --pid-file`. `run.sh` reads rass's pid from s1's record (CP-11) and sends SIGTERM: run with `yoyo.py --expect-rass-rc 143`, and all three pids are dead within one scaled bound. Run 2 uses SIGINT with `--expect-rass-rc 130`. `exit 77` on Windows.
+- [x] `log-file-signal-flush` is still rc 143 with the flushed line. `grep -n "add_signal_handler" src/rassumfrassum/rassum.py` is empty.
 **Verification:** std with `bash test/sigterm-reaps-groups/run.sh` and `bash test/log-file-signal-flush/run.sh`. USER GATE (work may continue): in a terminal, `rass python` on a real project, Ctrl-C, then `pgrep -fa "basedpyright|ruff server"` is empty.
 **Dependencies:** CP-10, CP-11
 **Files likely touched:** `src/rassumfrassum/main.py`, `src/rassumfrassum/rassum.py`, `test/sigterm-reaps-groups/*`.

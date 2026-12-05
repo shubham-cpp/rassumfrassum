@@ -26,6 +26,7 @@ from .json import (
 from .json import (
     write_message as write_lsp_message,
 )
+from .logsetup import flush_logs
 from .protocol import (
     INVALID_REQUEST,
     METHOD_NOT_FOUND,
@@ -81,6 +82,9 @@ EXIT_GRACE_S = 1.0
 # Then each server's process group gets SIGTERM, and this long before
 # SIGKILL
 TERM_GRACE_S = 0.5
+
+# On SIGTERM/SIGINT both graces collapse to this (§2.5)
+SIGNAL_GRACE_S = 0.05
 
 
 # A server whose input queue grows past this has stopped reading
@@ -415,8 +419,9 @@ async def run_multiplexer(
     Main multiplexer: serve the client on CLIENT_READER/CLIENT_WRITER.
 
     Return the exit code.  ON_LAUNCH, if given, is called with each
-    InferiorProcess right after it launches.  STOP (set by main's signal
-    handlers) is accepted but not acted on yet.
+    InferiorProcess right after it launches.  When STOP (set by main's
+    signal handlers) is set, run the collapsed signal schedule (§2.5)
+    and return; the caller picks the exit code then.
     """
     stderr_mode = stderr_mode_of(opts)
     procs = await launch_servers(specs, on_launch, stderr_mode)
@@ -459,6 +464,8 @@ async def run_multiplexer(
     quitting = False
     # Set by reap_servers before it cancels the leftover readers
     reaped = False
+    # Servers whose 'exit' is enqueued
+    exit_enqueued: set[InferiorProcess] = set()
     client_task: asyncio.Future | None = None
     # Exit status: 1 if the client sends 'exit' without 'shutdown'
     exit_rc = 0
@@ -853,9 +860,30 @@ async def run_multiplexer(
             left = SHUTDOWN_REPLY_TIMEOUT_S - (time.monotonic() - t0)
             if left > 0 and not future.done():
                 await asyncio.wait([future], timeout=left)
+        enqueue_exit(proc)
+
+    def enqueue_exit(proc: InferiorProcess) -> None:
+        if proc in exit_enqueued:
+            return
+        exit_enqueued.add(proc)
         msg = {"jsonrpc": "2.0", "method": "exit"}
         if enqueue(proc, msg):
             log_message(f"[{proc.name}] -->", msg, "exit")
+
+    async def signal_schedule() -> None:
+        """The collapsed schedule (§2.5): 'exit' to every server (held
+        ones included), then SIGTERM and SIGKILL to the groups, each
+        after SIGNAL_GRACE_S."""
+        nonlocal shutting_down
+        shutting_down = True
+        for p in procs:
+            enqueue_exit(p)
+            close_stdin(p)
+        for sig in (signal.SIGTERM, getattr(signal, 'SIGKILL', None)):
+            await asyncio.sleep(SIGNAL_GRACE_S)
+            for p in procs:
+                if sig is not None and _group_alive(p):
+                    _signal(p, sig)
 
     async def finish_shutdown(req_id: ReqId | None, futures: list) -> None:
         """Wait for the servers' 'shutdown' replies, then answer the
@@ -884,6 +912,8 @@ async def run_multiplexer(
         Then end the leftover readers, so the session's gather returns
         even if a pipe is held open by a process outside the group."""
         nonlocal reaped
+        if stop is not None and stop.is_set():
+            return  # the signal schedule reaps
         await _wait_exits(procs, EXIT_GRACE_S)
         await kill_groups(procs)
         reaped = True
@@ -1266,8 +1296,23 @@ async def run_multiplexer(
             until_reaped(drain_stderr(p.stderr, p.name, p.stderr_mode, p.ring))
         )
         running.append(p.stderr_task)
+    session = asyncio.gather(*running)
+    stopped = asyncio.ensure_future(stop.wait()) if stop else None
     try:
-        await asyncio.gather(*running)
+        if stopped is not None:
+            await asyncio.wait(
+                [session, stopped], return_when=asyncio.FIRST_COMPLETED
+            )
+        if stopped is not None and stopped.done() and not session.done():
+            # A signal, even mid-reap: the collapsed schedule wins
+            log("Signal received, stopping the servers")
+            await signal_schedule()
+            reaped = True
+            for t in running:
+                t.cancel()
+            await asyncio.gather(session, return_exceptions=True)
+        else:
+            await session
     except ServerCrashed:
         # Stop the rest; the client handler's cleanup closes every
         # server's stdin and reaps them.
@@ -1276,6 +1321,8 @@ async def run_multiplexer(
         await asyncio.gather(*running, return_exceptions=True)
         raise
     finally:
+        if stopped is not None:
+            stopped.cancel()
         # A writer stuck on a server that never read is done with too
         for t in writers:
             t.cancel()
@@ -1285,5 +1332,6 @@ async def run_multiplexer(
     # wait() also waits for the pipes, which a process that left the
     # group may hold
     await _wait_exits(procs, TERM_GRACE_S)
+    flush_logs()
 
     return exit_rc

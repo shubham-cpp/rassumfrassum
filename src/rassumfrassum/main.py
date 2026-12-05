@@ -97,27 +97,35 @@ def parse_server_commands(argv: list[str]) -> tuple[list[str], list[list[str]]]:
     return rass_args, server_commands
 
 
-def _exit_on_sigterm() -> None:
-    """Loop callback for SIGTERM: leave through normal interpreter exit,
-    so atexit runs flush_logs (SPEC-logging §2; core-protocol replaces
-    this).  Children get stdin EOF, and PDEATHSIG on Linux."""
-    log("SIGTERM received, exiting")
-    raise SystemExit(128 + signal.SIGTERM)
-
-
 async def _serve_stdio(specs, logic_class, opts, proto=None) -> int:
-    """Run the multiplexer on the process's stdin and stdout."""
+    """Run the multiplexer on the process's stdin and stdout.
+
+    On POSIX, SIGTERM and SIGINT set the multiplexer's stop event
+    (SPEC-core-protocol §2.5); the first one decides the exit code,
+    128 + signum, and a second one is ignored."""
+    stop = asyncio.Event()
+    signums: list[int] = []
+
+    def on_signal(signum: int) -> None:
+        if stop.is_set():
+            return
+        log(f"{signal.Signals(signum).name} received, exiting")
+        signums.append(signum)
+        stop.set()
+
     if os.name == 'posix':
-        asyncio.get_running_loop().add_signal_handler(
-            signal.SIGTERM, _exit_on_sigterm
-        )
-    return await run_multiplexer(
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.add_signal_handler(sig, on_signal, sig)
+    rc = await run_multiplexer(
         specs,
         logic_class,
         opts=opts,
         client_reader=await create_stdin_reader(),
         client_writer=await create_stdout_writer(proto),
+        stop=stop,
     )
+    return 128 + signums[0] if signums else rc
 
 
 def build_parser() -> argparse.ArgumentParser:
