@@ -3844,7 +3844,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** S0
 **Description:** Write a table of today's logging flags (`--log-level`, `--quiet-server`, `--max-log-length`) with a recommended level per editor (`info` until U11). Add a Kate lifecycle note describing **today's** behaviour (id-less `shutdown` and `exit` back to back, SIGTERM at 200 ms; no rass-side `exit` forwarding yet). Add a README "Protocol policy" section with UTF-16 positions and the opt-in, Eglot-master-only `$streamingDiagnostics`.
 **Acceptance criteria:**
-- [ ] The three sections exist and claim nothing about unmerged modules (reviewer checks against `git log`).
+- [x] The three sections exist and claim nothing about unmerged modules (reviewer checks against `git log`).
 **Verification:** `bash test/doc-snippets/run.sh`; std checks (lint form of the current step).
 **Dependencies:** ED-3.
 **Files likely touched:** `README.md`, `doc/editors.md`.

@@ -310,7 +310,69 @@ matters mainly for presets with logic.  rass's stderr reaches
 
 ## Logging
 
+rass logs to its stderr, one line per record, each starting with a
+level letter and a time (`W[12:00:01.234] WARN: ...`).
+
+| Flag | What it does | Default |
+|---|---|---|
+| `--log-level LEVEL` | `silent`, `warn`, `info`, `event`, `debug` or `trace`, each adding to the one before.  `warn`: warnings and errors.  `info`: also startup and the servers' stderr.  `event`: also one line per JSON-RPC message.  `debug`: routing decisions.  `trace`: whole messages.  `silent` still prints a fatal error as one line. | `event` |
+| `--log-file PATH` | Also append the log to PATH, at `event` or the `--log-level` if that is more verbose.  Warnings and errors are flushed at once, so a session the editor kills still leaves its last error.  Env: `RASS_LOG_FILE`; the flag wins. | off |
+| `--server-stderr log\|discard\|inherit` | The servers' stderr: logged at `info` as `[label] line`, dropped, or passed through raw to the editor. | `log` |
+| `--quiet-server` | Same as `--server-stderr=discard`. | |
+| `--max-log-length N` | Truncate each record to N bytes; `0` for no limit. | `4000` |
+<!-- src: rass --help; src/rassumfrassum/util.py _log, error() at LOG_WARN -->
+
+Level per editor, for everyday use:
+
+| Editor | `--log-level` | Why |
+|---|---|---|
+| Kate | `warn` | The "LSP Client" output tab shows every line; errors and warnings already appear at `warn`. |
+| Eglot | `info` | `*EGLOT events*` already holds the JSON-RPC trace, so `event` would repeat it. |
+| lsp-mode | `info` | `*NAME::stderr*` is unbounded. |
+| Neovim | `warn` | Every stderr chunk goes to `lsp.log` as `[ERROR]`. |
+| Helix | `warn` | stderr reaches `helix.log` only with `hx -v`. |
+
+To capture a session for a bug report, keep the command line as it
+is and set `RASS_LOG_FILE=/path/to/rass.log` in the editor's
+environment: the file gets the `event` trace while the editor still
+sees only `warn`.  For Kate, which approves exact command lines, this
+avoids a new approval (see [Kate 26.x](#kate-26x-flat-format)).
+
 ## Lifecycle and crashes
+
+### Kate
+
+Kate stops a server by sending `shutdown` and `exit` back to back,
+both without an id and without waiting for a reply, then signals the
+process on a schedule that depends on why it stops:
+
+| Why | SIGTERM | SIGKILL |
+|---|---|---|
+| Restart LSP Server, Restart All LSP Servers, or Kate restarting a server that died | at 400 ms | at 800 ms |
+| Kate quits | at 500 ms | at 600 ms |
+| Kate destroys the server object any other way | at 200 ms | at 400 ms |
+<!-- src: kate v26.08.3 addons/lspclient/lspclientserver.cpp:1722-1736 (shutdown, exit), :1509-1530 (no handler, no id), :1921-1931 + lspclientserver.h:51 (TIMEOUT_SHUTDOWN 200), :1439-1442 (destructor); lspclientservermanager.cpp:295-353 (quit: 500 ms sleep, TERM, 100 ms, KILL), :538-557 (restart: 2x and 4x TIMEOUT_SHUTDOWN), :636 (restart after a crash) -->
+
+rass treats Kate's id-less `shutdown` as the start of shutdown.  It
+sends its own `shutdown` request to each server and forwards `exit`
+to each one as it answers (or after 2 s).  It sends Kate no reply,
+since there is no id to reply to.  It then gives the servers 1 s to
+exit before it kills their process groups.  If Kate's SIGTERM comes
+first, rass sends `exit` to every server still running, closes their
+input, sends SIGTERM and then SIGKILL to their process groups 50 ms
+apart, and exits with 143.  Kate ignores the exit code.  Either way
+no server outlives the session.
+<!-- src: src/rassumfrassum/rassum.py send_shutdown, send_exit, signal_schedule; SHUTDOWN_REPLY_TIMEOUT_S, EXIT_GRACE_S, SIGNAL_GRACE_S; main.py 128 + signal -->
+
+Servers that answer `shutdown` quickly let rass exit 0 before the
+signal.  To see a preset's times, run it once against a file:
+
+```sh
+rass check --client kate python /path/to/project/a.py
+```
+
+The `shutdown N ms` figure on each server line is the time from
+`shutdown` to its reply.  Ruff and ty answer in a few milliseconds.
 
 ## Which server answers what
 

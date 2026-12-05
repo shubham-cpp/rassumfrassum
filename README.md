@@ -324,6 +324,22 @@ test/run-all.sh
 The `stderr` output of rass is useful for peeking into the
 conversation between all entities and understanding how the
 multiplexer operates.
+The flags and a recommended `--log-level` per editor are in
+[doc/editors.md](doc/editors.md#logging).
+
+### Protocol policy
+
+- **Positions are UTF-16.**  rass replaces the client's
+  `general.positionEncodings` with `["utf-16"]` before the servers
+  see it, answers `positionEncoding: "utf-16"`, and counts UTF-16
+  code units in its own copy of each open document.  A client that
+  sends no encodings, such as Kate, gets UTF-16, the LSP default.
+- **Streaming diagnostics are opt-in.**  A client that sends the
+  non-standard `textDocument.$streamingDiagnostics` capability, or a
+  rass started with `--stream-diagnostics`, gets diagnostics as
+  `$/streamDiagnostics` notifications, one batch per server.  Only
+  Eglot (master) implements the client side; leave it off elsewhere.
+  See [Streaming diagnostics](#streaming-diagnostics-protocol-extension).
 
 ### Options to `rass`
 
