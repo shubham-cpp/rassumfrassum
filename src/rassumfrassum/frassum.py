@@ -201,17 +201,10 @@ def _is_stash_id(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-# Methods whose items carry resolve tokens, and the resolves routed by
-# them (diagnostics stay on the lean-id stash until RA-26)
-_WRAPPED = frozenset(
-    {
-        'textDocument/completion',
-        'textDocument/codeAction',
-        'textDocument/inlayHint',
-    }
-)
+# The resolves routed by token: their parents' rows set `wrap`
+# (diagnostics stay on the lean-id stash until RA-26)
 _TOKEN_RESOLVES = frozenset(
-    {'completionItem/resolve', 'codeAction/resolve', 'inlayHint/resolve'}
+    m for m, spec in METHODS.items() if spec.strategy is Strategy.ORIGIN
 )
 
 
@@ -1112,10 +1105,14 @@ class LspLogic:
         """Replace the data of OK's items with resolve tokens; a
         resolved item keeps its token (SPEC-RA §7)."""
         stash = self.resolve_stash
-        if method in _WRAPPED:
+        if wrap := self.method_spec(method).wrap:
             text_doc = params.get('textDocument')
             uri = text_doc.get('uri') if isinstance(text_doc, dict) else None
-            scope = ('doc', str(uri), method)
+            scope = (
+                ('doc', str(uri), method)
+                if wrap == 'doc'
+                else ('global', method)
+            )
             stash.new_generation(scope)
             for i in ok:
                 p = i.payload

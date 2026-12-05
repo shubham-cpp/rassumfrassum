@@ -65,6 +65,7 @@ RESOLVE = {} if args.no_resolve else {'resolveProvider': True}
 caps['completionProvider'] = RESOLVE
 caps['codeActionProvider'] = RESOLVE
 caps['inlayHintProvider'] = RESOLVE
+caps['workspaceSymbolProvider'] = RESOLVE
 run_toy_server(
     name=NAME,
     capabilities=caps,
@@ -76,5 +77,7 @@ run_toy_server(
         'workspace/executeCommand': execute,
         'textDocument/inlayHint': inlay_hint,
         'inlayHint/resolve': resolve,
+        'workspace/symbol': lambda i, p: items('name'),
+        'workspaceSymbol/resolve': resolve,
     },
 )

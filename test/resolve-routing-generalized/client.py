@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 """
-Completion items, code actions and inlay hints carry {"$rass": n} tokens; their
-resolve reaches the item's origin with its original data, before and
-after didChange; garbage data gets exactly one reply (SPEC-RA §7).
+Completion items, code actions, inlay hints and workspace symbols
+carry {"$rass": n} tokens; their resolve reaches the item's origin
+with its original data, before and after didChange; garbage data
+gets exactly one reply (SPEC-RA §7).
 """
 
 import asyncio
@@ -40,6 +41,12 @@ FAMILIES = {
         {'textDocument': {'uri': URI}, 'range': RANGE},
         'inlayHint/resolve',
         'label',
+    ),
+    'workspaceSymbol': (
+        'workspace/symbol',
+        {'query': ''},
+        'workspaceSymbol/resolve',
+        'name',
     ),
 }
 ORIG = {'int': 7, 'str': 'x', 'dict': None, 'none': 'ABSENT'}

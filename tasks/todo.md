@@ -2616,8 +2616,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 `workspace/symbol` row (wrap global), §7 global scope (+ R5)
 **Description:** `workspace_symbols` merge: concatenate by rank, dedup on (name, kind, containerName, uri, range), mixed shapes allowed; wrap under `('global', method)`; `workspaceSymbol/resolve` ORIGIN with no document open.
 **Acceptance criteria:**
-- [ ] New scenario `workspace-symbol-aggregation`: rank order, deduped, mixed shapes; `workspaceSymbol/resolve` reaches the origin with no document open.
-- [ ] `generic-list-merge` unchanged and green; `resolve-routing-generalized` gains the workspaceSymbol case.
+- [x] New scenario `workspace-symbol-aggregation`: rank order, deduped, mixed shapes; `workspaceSymbol/resolve` reaches the origin with no document open.
+- [x] `generic-list-merge` unchanged and green; `resolve-routing-generalized` gains the workspaceSymbol case.
 **Verification:** `bash test/workspace-symbol-aggregation/run.sh`; `bash test/generic-list-merge/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-20b
 **Files likely touched:** `src/rassumfrassum/merge.py`, `src/rassumfrassum/strategy.py`, `test/workspace-symbol-aggregation/` (new), `test/resolve-routing-generalized/client.py`.
