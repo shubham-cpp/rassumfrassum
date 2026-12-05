@@ -15,7 +15,8 @@ RASS_TEST_DIR=$dir "$PYTHON" ../yoyo.py --expect-rass-rc 0 \
 "$PYTHON" - "$dir" <<'PY' || fail "records"
 import sys
 from rassumfrassum.test2 import read_record
-METHODS = ('textDocument/hover', 'textDocument/definition', 'textDocument/rename')
+METHODS = ('textDocument/hover', 'textDocument/definition',
+           'textDocument/references', 'textDocument/rename')
 for s in ('s1', 's2'):
     rec = [r for r in read_record(f'{sys.argv[1]}/{s}.rec') if r.get('dir') == 'in']
     got = [r for r in rec if r.get('method') in METHODS]

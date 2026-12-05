@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """Requests to servers that never answer end at the request deadline:
-null for hover and definition, -32803 for rename."""
+EMPTY[method] for hover and definition (null) and references ([]),
+-32803 for rename."""
 
 import asyncio
 import sys
@@ -33,6 +34,10 @@ async def main():
     start = time.monotonic()
     hover = await client.request('textDocument/hover', pos)
     definition = await client.request('textDocument/definition', pos)
+    refs = await client.request(
+        'textDocument/references',
+        {**pos, 'context': {'includeDeclaration': True}},
+    )
     rename = await client.request(
         'textDocument/rename', {**pos, 'newName': 'y'}
     )
@@ -44,11 +49,13 @@ async def main():
     for req in (hover, definition):
         resp = await read(req)
         assert 'result' in resp and resp['result'] is None, resp
+    resp = await read(refs)
+    assert resp.get('result') == [], resp
     resp = await read(rename)
     err = resp.get('error') or {}
     assert err.get('code') == -32803, resp
     assert err.get('message') == '[rass] no reply from s1', resp
-    log('client', 'all three answered at the deadline')
+    log('client', 'all four answered at the deadline')
     await client.byebye()
 
 

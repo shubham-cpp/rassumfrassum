@@ -2394,8 +2394,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §4, Behaviour changes (a) 5, 6 (+ D8, B-M12, C-23, R1)
 **Description:** No targets → `DirectResponse(payload=copy.deepcopy(spec.empty))`; all successes empty → the same value; remove rassum's `-32601 no servers` branch (`rassum.py:458-468`) and `frassum.py`'s `{}` default branch and `{"error": {}}`. Point core-protocol's deadline-expiry reply at `method_spec(m).empty`. Unmapped `executeCommand` → `null`.
 **Acceptance criteria:**
-- [ ] New scenario `empty-replies`: no capable server for completion, codeAction, references, `textDocument/diagnostic` → exactly the `EMPTY` rows; all-empty successes → the same values (hover case added in RA-14).
-- [ ] `silent-targets` (core-protocol) still green.
+- [x] New scenario `empty-replies`: no capable server for completion, codeAction, references, `textDocument/diagnostic` → exactly the `EMPTY` rows; all-empty successes → the same values (hover case added in RA-14).
+- [x] `silent-targets` (core-protocol) still green.
 **Verification:** `bash test/empty-replies/run.sh`; `bash test/silent-targets/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-4
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/rassum.py`, `test/empty-replies/` (run.sh, client.py, server.py).

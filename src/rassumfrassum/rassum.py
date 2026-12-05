@@ -737,7 +737,7 @@ async def run_multiplexer(
         elif ag.aggregate:
             response = _reconstruct(ag)
         else:
-            response = {"result": None}
+            response = {"result": empty_for(ag.method)}
         await _respond_to_client(ag.id, response, ag.method)
         send_cancels(ag)
 

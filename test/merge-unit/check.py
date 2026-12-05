@@ -341,4 +341,27 @@ try:
 finally:
     MERGES['concat'] = saved
 assert got == ([1], False), got
+
+# No target: a fresh EMPTY[method] as a DirectResponse (§4, C-23)
+for m, want in (
+    ('textDocument/codeAction', []),
+    ('textDocument/completion', {'isIncomplete': False, 'items': []}),
+):
+    a = asyncio.run(logic.on_client_request(m, {}, [s1, s2, s3]))
+    b = asyncio.run(logic.on_client_request(m, {}, [s1, s2, s3]))
+    assert isinstance(a, DirectResponse) and not a.is_error, a
+    assert a.payload == want and a.payload is not b.payload, a
+
+# All successes empty: EMPTY[method]; extension methods keep theirs
+pr = logic.process_responses
+got = pr(
+    'textDocument/completion',
+    [PayloadItem(None, s1, False), PayloadItem([], s2, False)],
+)
+assert got == ({'isIncomplete': False, 'items': []}, False), got
+assert pr('textDocument/references', [PayloadItem(None, s1, False)]) == (
+    [],
+    False,
+)
+assert pr('x/ext', [PayloadItem({}, s1, False)]) == ({}, False)
 print('merge-unit: ok')

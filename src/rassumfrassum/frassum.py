@@ -3,6 +3,7 @@ LSP-specific message routing and merging logic.
 """
 
 import asyncio
+import copy
 import os
 import re
 from collections.abc import Awaitable, Callable
@@ -13,7 +14,7 @@ from urllib.parse import unquote, urlparse
 
 from .json import JSON
 from .logsetup import attribute_message
-from .merge import MERGES, MergeCtx, merge_first, merge_generic
+from .merge import MERGES, MergeCtx, is_empty, merge_first, merge_generic
 from .protocol import (
     REQUEST_FAILED,
     SERVER_CANCELLED,
@@ -22,7 +23,14 @@ from .protocol import (
     watch_mask,
 )
 from .serverspec import ServerSpec, default_label, supported
-from .strategy import NO_ROUTES, MethodSpec, Routes, Strategy, Word
+from .strategy import (
+    METHODS,
+    NO_ROUTES,
+    MethodSpec,
+    Routes,
+    Strategy,
+    Word,
+)
 from .strategy import method_spec as _method_spec
 from .util import (
     debug,
@@ -412,6 +420,9 @@ class LspLogic:
             # Check if this helps complete an ongoing push aggregation
             if self._pushdiags_complete(state):
                 await self._publish_pushdiags(cast(str, uri), state)
+        if not targets:
+            # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
+            return DirectResponse(payload=copy.deepcopy(spec.empty))
         return targets
 
     def _munge_initialize(self, params: JSON) -> None:
@@ -1009,6 +1020,10 @@ class LspLogic:
             return (self._initialize_result(ok), False)
         if method == 'shutdown':
             return ({}, False)
+        # All empty: EMPTY[method] (§6 step 6).  Extension methods
+        # (no row) keep what their server said.
+        if method in METHODS and all(is_empty(i.payload) for i in ok):
+            return (copy.deepcopy(spec.empty), False)
         # A single answer passes through (§6 step 4)
         if len(ok) == 1:
             return (ok[0].payload, False)

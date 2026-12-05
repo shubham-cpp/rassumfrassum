@@ -17,6 +17,7 @@ run_toy_server(
     capabilities={
         'hoverProvider': True,
         'definitionProvider': True,
+        'referencesProvider': True,
         'renameProvider': True,
     },
     request_handlers={
