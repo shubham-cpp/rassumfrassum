@@ -2550,7 +2550,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §7 token, `ResolveStash`, lifetime (+ Story 2, D1/U9 replaced, OQ7)
 **Description:** Create `stash.py`: per-process `itertools.count(1)` tokens `{"$rass": n}`; `wrap(item, server, scope) -> token`; total `lookup(data) -> StashEntry | None`; entries (snapshot, original `data` or `MISSING`, server, scope, generation); generations per scope with K (completion 5, diag 2, others 3); `drop_uri(uri)` for `doc`/`diag` scopes; `drop_server(server)`; `size()` for `stats()`. There is no `didChange` entry point.
 **Acceptance criteria:**
-- [ ] `merge-unit`: `lookup([])`, `lookup(5)`, `lookup({"$rass":"x"})` → `None`; eviction at K; `didChange` evicts nothing (as the spec row says: a `doc`-scope entry survives every sequence short of K newer generations, `drop_uri` or `drop_server`); `drop_server` removes only that server's entries.
+- [x] `merge-unit`: `lookup([])`, `lookup(5)`, `lookup({"$rass":"x"})` → `None`; eviction at K; `didChange` evicts nothing (as the spec row says: a `doc`-scope entry survives every sequence short of K newer generations, `drop_uri` or `drop_server`); `drop_server` removes only that server's entries.
 **Verification:** `bash test/merge-unit/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-1
 **Files likely touched:** `src/rassumfrassum/stash.py` (new), `test/merge-unit/check.py`.

@@ -19,6 +19,7 @@ from rassumfrassum.merge import (
     is_empty,
 )
 from rassumfrassum.serverspec import ServerSpec
+from rassumfrassum.stash import MISSING, ResolveStash
 from rassumfrassum.strategy import (
     METHODS,
     NO_ROUTES,
@@ -579,4 +580,43 @@ for m, (pair, sub) in {
     row = METHODS[m]
     assert row.strategy is Strategy.PAIR, (m, row)
     assert row.pair == 'textDocument/' + pair and row.sub == sub, (m, row)
+# ResolveStash (RA-19)
+st = ResolveStash()
+for junk in ([], 5, {'$rass': 'x'}, {'$rass': True}, None, {'$rass': 999}):
+    assert st.lookup(junk) is None, junk
+DOCC = ('doc', 'file:///a.py', 'textDocument/completion')
+DOCA = ('doc', 'file:///a.py', 'textDocument/codeAction')
+st.new_generation(DOCC)
+t0 = st.wrap({'label': 'x', 'data': 7}, s1, DOCC)
+e = st.lookup(t0)
+assert e is not None and e.item == {'label': 'x', 'data': 7} and e.data == 7
+assert e.server is s1 and e.scope == DOCC
+assert t0 == {'$rass': 1} and st.lookup({'$rass': True}) is None  # bool
+nodata = st.wrap({'label': 'y'}, s2, DOCC)
+assert st.lookup(nodata).data is MISSING
+# Other scopes' generations evict nothing here; K-1 newer keep it
+for _ in range(10):
+    st.new_generation(DOCA)
+    st.wrap({'title': 'a'}, s1, DOCA)
+for _ in range(4):
+    st.new_generation(DOCC)
+assert st.lookup(t0) is not None
+st.new_generation(DOCC)  # the 6th: completion keeps 5
+assert st.lookup(t0) is None and st.lookup(nodata) is None
+# codeAction keeps 3 generations of one item each
+assert st.size() == 3, st.size()
+# drop_server only that server's; drop_uri the doc scopes of that URI
+t1 = st.wrap({'label': 'z'}, s2, DOCC)
+st.drop_server(s2)
+assert st.lookup(t1) is None and st.size() == 3
+DIAG = ('diag', 'file:///b.py', 's1')
+t2 = st.wrap({'message': 'm'}, s1, DIAG)
+st.drop_uri('file:///a.py')
+assert st.size() == 1 and st.lookup(t2) is not None
+st.new_generation(DIAG)
+st.new_generation(DIAG)  # diag keeps 2
+assert st.lookup(t2) is None
+# Tokens are never reused
+assert st.wrap({}, s1, DIAG)['$rass'] > t2['$rass']
+
 print('merge-unit: ok')
