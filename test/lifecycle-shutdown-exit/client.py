@@ -12,6 +12,9 @@ MODE is how the client ends the session:
                must wait for that reply
   never-replies  as eglot, but s2 never answers 'shutdown': the client
                still gets null, and s2 still gets 'exit'
+  eof-while-held  as kate with s2 as in never-replies, then the client
+               closes its output while s2's 'exit' is held: the hold
+               ends at once, s2 still gets 'exit', and rc 0
 DIR holds the servers' --record and --pid-file files.  After rass
 closes our stdin, check that each server saw a 'shutdown' request
 before 'exit' and exited with the status LSP asks for, and that no
@@ -20,7 +23,9 @@ server process is left.
 
 import asyncio
 import glob
+import os
 import sys
+import time
 
 from rassumfrassum.test2 import (
     LspTestEndpoint,
@@ -51,12 +56,25 @@ async def main():
         await client.notify('exit', None)
     elif mode == 'no-shutdown':
         await client.notify('exit', None)
+    elif mode == 'eof-while-held':
+        await client.send_raw({'jsonrpc': '2.0', 'method': 'shutdown'})
+        await client.send_raw({'jsonrpc': '2.0', 'method': 'exit'})
+        # sys.stdout does not own fd 1: close it, so rass sees EOF
+        client.writer.close()
+        await asyncio.sleep(0)
+        os.close(1)
+        t0 = time.monotonic()
     else:
         raise SystemExit(f'unknown mode {mode}')
 
     # rass reaps in at most 2 * EXIT_GRACE_S (1 s); allow 3 times that
     await client.wait_eof(scaled_timeout(10))
     log('client', 'rass closed the connection')
+    if mode == 'eof-while-held':
+        # Not SHUTDOWN_REPLY_TIMEOUT_S (2 s) for s2's held 'exit': EOF
+        # releases it, and s2 exits on it at once
+        took = time.monotonic() - t0
+        assert took < 1.5, f'rass took {took:.2f}s after EOF'
 
     for path in sorted(glob.glob(f'{rec_dir}/*.pid')):
         alive = [pid for pid in read_pids(path) if pid_alive(pid)]

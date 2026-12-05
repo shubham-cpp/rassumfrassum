@@ -131,7 +131,8 @@ Spec: `…/#shutdown`, `…/#exit`.
    - **Closing never waits on a pipe** (R2, C-2). After the last `exit` is enqueued, rass stops reading the client. Each server's stdin is closed with `close()` (or `transport.abort()` when its queue still holds bytes); the exit path never awaits `stdin.wait_closed()` or `drain()`. `wait_for(wait_closed())` is not a substitute: it cancels the shared close future.
    - **The reap clock** starts when the last `exit` is enqueued, or at client EOF, or at a signal, whether the queues drained or not.
    - A server whose queue never drained (stopped reading below `HUNG_QUEUE_BYTES`) never receives its `exit`. Its group is killed after `EXIT_GRACE_S + TERM_GRACE_S` (§2.4).
-   - **EOF or signal while `exit` is held** for a slow server: the signal schedule (§2.5, D2) wins. The held `exit`s are enqueued at once and the collapsed graces apply; rc follows §2.6 (0 on EOF, `128 + signum` on a signal).
+   - **Signal while `exit` is held** for a slow server: the signal schedule (§2.5, D2) wins. The held `exit`s are enqueued at once and the collapsed graces apply; rc is `128 + signum` (§2.6).
+   - **EOF while `exit` is held:** the held `exit`s are enqueued at once and the normal reap clock starts (`EXIT_GRACE_S`, then `TERM_GRACE_S`); rc 0. *Amended 2026-12-05 during CP-13 (pending sign-off):* collapsing on EOF killed servers 50 ms after a scripted client's EOF, before they could answer `initialize` (`stdio-not-a-pipe` (b)), and gains nothing, since Kate's real ending is a signal.
    - Closed-pipe errors (`BrokenPipeError`, `ConnectionResetError`, closing transport) are ignored.
 4. **Reaper with `killpg`** (D3, B-M4), replacing U1's `terminate()`/`kill()`. server-spec launches each server in its own process group (`new_process_group`), so pgid = pid.
    - From the start of the reap clock (§2.3), wait for all children concurrently for up to `EXIT_GRACE_S`.

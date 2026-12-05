@@ -19,7 +19,8 @@ run_mode() {
             case $mode in
                 stubborn) extra=(--ignore-exit) ;;
                 slow-reply) extra=(--shutdown-delay-ms "$(scaled_ms 1000)") ;;
-                never-replies) extra=(--never-answer-shutdown) ;;
+                never-replies | eof-while-held)
+                    extra=(--never-answer-shutdown) ;;
             esac
         fi
         srv+=(-- "$PYTHON" ./server.py --name "$s" --lsp-exit "${extra[@]}"
@@ -49,4 +50,5 @@ run_mode no-shutdown 1 || rc=1
 run_mode stubborn 0 || rc=1
 run_mode slow-reply 0 || rc=1
 run_mode never-replies 0 || rc=1
+run_mode eof-while-held 0 || rc=1
 exit $rc

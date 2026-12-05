@@ -1042,6 +1042,11 @@ async def run_multiplexer(
         finally:
             dispatch_q.put_nowait(None)
 
+    async def until_eof(q: asyncio.Queue[JSON | None]) -> None:
+        """Drop client messages (after 'exit') until EOF."""
+        while (await q.get()) is not None:
+            pass
+
     async def handle_client_messages():
         """Dispatch client messages in order, then close and reap."""
         nonlocal shutting_down, exit_rc
@@ -1067,8 +1072,21 @@ async def run_multiplexer(
                     exit_rc = 0 if shutdown_sent else 1
                     shutting_down = True
                     # Each server's 'exit' waits for its own 'shutdown'
-                    # reply; then stop reading the client
-                    await asyncio.gather(*(send_exit(p) for p in procs))
+                    # reply; then stop reading the client.  Client EOF
+                    # meanwhile ends the hold: every 'exit' goes now,
+                    # and the reap clock starts (§2.3)
+                    held = asyncio.gather(*(send_exit(p) for p in procs))
+                    eof = asyncio.ensure_future(until_eof(dispatch_q))
+                    await asyncio.wait(
+                        [held, eof], return_when=asyncio.FIRST_COMPLETED
+                    )
+                    eof.cancel()
+                    if not held.done():
+                        log("Client EOF while 'exit' is held")
+                        held.cancel()
+                    await asyncio.gather(held, eof, return_exceptions=True)
+                    for p in procs:
+                        enqueue_exit(p)
                     break
 
                 if shutting_down and method is not None:

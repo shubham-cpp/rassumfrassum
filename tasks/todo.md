@@ -1512,13 +1512,13 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 **Description:**
 - While `exit`s are held, or during a normal reap:
   - a `stop` makes rass enqueue the held `exit`s at once and switch to the collapsed graces. rc follows §2.6: `128 + signum` on a signal;
-  - client EOF does the same, with rc 0.
+  - client EOF does the same, with rc 0. *Amended (pending sign-off): EOF releases the held `exit`s at once but keeps the normal reap clock; see SPEC-core-protocol §2.3.*
 - Make sure the reap in progress is cancelled cleanly rather than run twice.
 **Acceptance criteria:**
-- [ ] New `test/kate-profile-sigterm` passes (POSIX only; `exit 77` elsewhere) as two deterministic runs (F-14). In both, the client `send_raw`s an id-less `shutdown` + `exit` and then touches `$TMP/sent`; rass's pid comes from s1's `--record` (CP-11).
+- [x] New `test/kate-profile-sigterm` passes (POSIX only; `exit 77` elsewhere) as two deterministic runs (F-14). In both, the client `send_raw`s an id-less `shutdown` + `exit` and then touches `$TMP/sent`; rass's pid comes from s1's `--record` (CP-11).
   - **Run 1, Kate's `exit` completes (rc 0).** s1 `--spawn-grandchild --pid-file --lsp-exit`, s2 `--pid-file --lsp-exit`. `run.sh` sends no signal. rass rc is 0, and no recorded pid (servers or grandchild) is alive within one scaled bound.
   - **Run 2, SIGTERM during the reap (rc 143).** s1 as in run 1, s2 `--pid-file --ignore-exit`, so the reap lasts at least `EXIT_GRACE_S` (1.0 s). `run.sh` waits for `$TMP/sent`, sleeps 0.2 s (Kate's fixed `TIMEOUT_SHUTDOWN`; the reap window is more than 5× longer) and SIGTERMs rass. `yoyo.py --expect-rass-rc 143`, and no recorded pid is alive within one scaled bound.
-- [ ] `lifecycle-shutdown-exit` gains mode `eof-while-held` (additive, on the allow-list): `never-replies` plus client EOF mid-hold gives rc 0, and no pid is alive.
+- [x] `lifecycle-shutdown-exit` gains mode `eof-while-held` (additive, on the allow-list): `never-replies` plus client EOF mid-hold gives rc 0, and no pid is alive.
 **Verification:** std with `bash test/kate-profile-sigterm/run.sh` (run it 10× in a loop) and `bash test/lifecycle-shutdown-exit/run.sh`.
 **Dependencies:** CP-12
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/kate-profile-sigterm/*`, `test/lifecycle-shutdown-exit/{run.sh,client.py}`.
