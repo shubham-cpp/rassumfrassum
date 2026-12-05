@@ -13,12 +13,11 @@ from urllib.parse import unquote, urlparse
 
 from .json import JSON
 from .logsetup import attribute_message
-from .protocol import SERVER_CANCELLED, ns, pick_error
+from .protocol import SERVER_CANCELLED, ns, pick_error, watch_mask
 from .serverspec import ServerSpec, default_label, supported
 from .util import (
     debug,
     dmerge,
-    expand_braces,
     glob_matches,
     info,
     is_scalar,
@@ -44,6 +43,10 @@ def _stream_token(server: 'Server') -> str:
     """SERVER's $/streamDiagnostics token: from the label, which never
     changes (SPEC-core-protocol §4.6)."""
     return f'{server.label}-{id(server)}'
+
+
+# A file watcher: (glob pattern, base path or None, WatchKind mask)
+Watch = tuple[str, str | None, int]
 
 
 @dataclass(eq=False)
@@ -212,7 +215,8 @@ class LspLogic:
         self.stash: dict[int, tuple[JSON, JSON | None, Server]] = {}
         self.commands_map: dict[str, Server] = {}
         # Track file watchers: registration_id -> (server, list of expanded glob patterns)
-        self.file_watchers: dict[str, tuple[Server, list[str]]] = {}
+        # (server, registration id) -> its watchers
+        self.file_watchers: dict[tuple[Server, object], list[Watch]] = {}
 
     def progress_tokens_of(self, server: Server) -> list[str]:
         """SERVER's live progress tokens, namespaced (CONVENTIONS)."""
@@ -449,15 +453,16 @@ class LspLogic:
         elif method == 'workspace/didChangeWatchedFiles' and (
             changes := params.get("changes")
         ):
-            # FIXME: If there are multiple changes, we send all of them to a server
-            # even if it only cares about some. Should filter params per server.
-            for server, patterns in self.file_watchers.values():
-                for change in changes:
-                    if (uri := change.get("uri")) and any(
-                        _uri_matches_pattern(uri, p) for p in patterns
-                    ):
-                        await self.notify_server(server, method, params)
-                        break
+            # One notification per server, with only its changes (§5.3)
+            watches: dict[Server, list[Watch]] = {}
+            for (server, _), ws in self.file_watchers.items():
+                watches.setdefault(server, []).extend(ws)
+            for server, ws in watches.items():
+                mine = [c for c in changes if _change_matches(c, ws)]
+                if mine:
+                    await self.notify_server(
+                        server, method, {**params, 'changes': mine}
+                    )
         elif (
             method == 'window/workDoneProgress/cancel'
             and isinstance(tok := params.get('token'), str)
@@ -584,12 +589,19 @@ class LspLogic:
                     and (opts := reg.get("registerOptions"))
                     and (watchers := opts.get("watchers"))
                 ):
-                    # Process watchers: expand braces, combine baseUri+pattern
-                    expanded_patterns = []
-                    for watcher in watchers:
-                        expanded_patterns.extend(_process_watcher(watcher))
-                    if expanded_patterns:
-                        self.file_watchers[reg_id] = (source, expanded_patterns)
+                    ws = [w for x in watchers if (w := _process_watcher(x))]
+                    if ws:
+                        self.file_watchers[(source, reg_id)] = ws
+        elif method == "client/unregisterCapability" and isinstance(
+            params, dict
+        ):
+            # The LSP spells it 'unregisterations'
+            unregs = params.get("unregisterations") or params.get(
+                "unregistrations"
+            )
+            for unreg in unregs if isinstance(unregs, list) else []:
+                if isinstance(unreg, dict):
+                    self.file_watchers.pop((source, unreg.get("id")), None)
         return None
 
     async def on_server_notification(
@@ -1203,42 +1215,41 @@ def _add_source_attribution(diags, server):
             d['source'] = server.name
 
 
-def _process_watcher(watcher: JSON) -> list[str]:
-    """Process an LSP "watcher" into a list of expanded glob patterns.
-
-    Returns empty list for malformed watchers."""
+def _process_watcher(watcher: JSON) -> Watch | None:
+    """An LSP FileSystemWatcher as (pattern, base path or None, kind
+    mask), or None if malformed."""
     glob_pattern = watcher.get("globPattern")
-    if not glob_pattern:
-        return []  # Malformed watcher
+    kind = watcher.get("kind", 7)
+    if not isinstance(kind, int) or isinstance(kind, bool):
+        kind = 7
+    if isinstance(glob_pattern, str) and glob_pattern:
+        return (glob_pattern, None, kind)
+    if not isinstance(glob_pattern, dict):
+        return None
+    # A RelativePattern; baseUri is a URI or a WorkspaceFolder
+    base_uri = glob_pattern.get("baseUri")
+    pattern = glob_pattern.get("pattern")
+    if isinstance(base_uri, dict):
+        base_uri = base_uri.get("uri")
+    if not isinstance(base_uri, str) or not isinstance(pattern, str):
+        return None
+    base_parsed = urlparse(base_uri)
+    if base_parsed.scheme != "file" or not pattern:
+        return None  # Only file:// URIs
+    return (pattern, unquote(base_parsed.path), kind)
 
-    if isinstance(glob_pattern, str):
-        # Simple glob pattern like "**/*.toml" - expand braces
-        return expand_braces(glob_pattern)
 
-    elif isinstance(glob_pattern, dict):
-        # Relative pattern with baseUri - combine and expand
-        base_uri = glob_pattern.get("baseUri")
-        pattern = glob_pattern.get("pattern")
-        if not base_uri or not pattern:
-            return []  # Malformed
-
-        # baseUri can be either a string or a dict with 'uri' and 'name' fields
-        if isinstance(base_uri, dict):
-            base_uri = base_uri.get("uri")
-            if not base_uri:
-                return []  # Malformed
-
-        # Parse baseUri to get path
-        base_parsed = urlparse(base_uri)
-        if base_parsed.scheme != "file":
-            return []  # Only support file:// URIs
-
-        base_path = unquote(base_parsed.path)
-        # Combine base path with pattern, then expand braces
-        expanded = expand_braces(pattern)
-        return [f"{base_path}/{p}" for p in expanded]
-
-    return []  # Unknown format
+def _change_matches(change: object, watches: list[Watch]) -> bool:
+    """Whether a FileEvent matches one of WATCHES, by path and kind."""
+    if not isinstance(change, dict) or not isinstance(
+        uri := change.get("uri"), str
+    ):
+        return False
+    bit = watch_mask(change.get("type"))
+    return any(
+        bit & mask and _uri_matches_pattern(uri, pattern, base)
+        for pattern, base, mask in watches
+    )
 
 
 def _uri_matches_pattern(

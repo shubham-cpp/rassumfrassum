@@ -1687,12 +1687,12 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - For each **server**, keep only the changes whose path matches at least one of its watchers with the type bit in that watcher's mask. Send one notification per server with a non-empty list.
 - Removes the FIXME and the double-send for multiple registrations.
 **Acceptance criteria:**
-- [ ] New `test/watched-files-per-server` passes:
+- [x] New `test/watched-files-per-server` passes:
   - s1 watches `src/**/*.py` with kind=Create;
   - s2 watches `**/*.toml` through two registrations;
   - the client sends `[src/a/b.py changed, x.toml changed, src/a/c.py created]`;
   - s1 gets exactly `[c.py created]`, and s2 gets exactly `[x.toml changed]`, once.
-- [ ] `file-watcher-filtering` is green.
+- [x] `file-watcher-filtering` is green.
 **Verification:** std with `bash test/watched-files-per-server/run.sh` and `bash test/protocol-helpers/run.sh`.
 **Dependencies:** CP-20
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/protocol.py`, `test/protocol-helpers/helpers.py`, `test/watched-files-per-server/*`.

@@ -5,7 +5,7 @@ handed the enqueue function.
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 # LSP error codes
 PARSE_ERROR = -32700
@@ -39,6 +39,14 @@ def client_message_kind(msg: object) -> str:
     if 'id' not in msg:
         return 'notification'
     return 'request' if _valid_id(id) else 'invalid'
+
+
+def watch_mask(change_type: object) -> int:
+    """The WatchKind bit of a FileChangeType: Created(1) -> 1,
+    Changed(2) -> 2, Deleted(3) -> 4; anything else -> 0."""
+    if change_type in (1, 2, 3) and not isinstance(change_type, bool):
+        return 1 << (cast(int, change_type) - 1)
+    return 0
 
 
 def ns(index: int, orig: object) -> str:

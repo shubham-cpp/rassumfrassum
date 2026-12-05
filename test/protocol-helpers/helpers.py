@@ -7,6 +7,7 @@ from rassumfrassum.protocol import (
     client_message_kind,
     ns,
     pick_error,
+    watch_mask,
 )
 from rassumfrassum.rassum import open_request, outstanding_text, record_reply
 from rassumfrassum.util import glob_matches, lsp_glob
@@ -190,6 +191,12 @@ def case_glob_matches():
     assert not g('*.py', '/wx/a.py', base='/w')  # not a path prefix
     assert not g('*.py', '/w/a/b.py', base='/w')  # relative: no implicit **/
     assert g('**/*.py', '/w/a/b.py', base='/w')
+
+
+def case_watch_mask():
+    assert [watch_mask(t) for t in (1, 2, 3)] == [1, 2, 4]
+    assert watch_mask(0) == watch_mask(4) == watch_mask(None) == 0
+    assert watch_mask(True) == watch_mask('1') == 0
 
 
 for name, fn in list(globals().items()):
