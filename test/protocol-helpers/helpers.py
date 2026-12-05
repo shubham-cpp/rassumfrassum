@@ -9,6 +9,7 @@ from rassumfrassum.protocol import (
     pick_error,
 )
 from rassumfrassum.rassum import open_request, outstanding_text, record_reply
+from rassumfrassum.util import glob_matches, lsp_glob
 
 
 class Proc:
@@ -151,6 +152,44 @@ def case_client_message_kind():
     )
     assert k({'id': False, 'result': 1}) == 'invalid'
     assert k({'id': None, 'error': {}}) == k({'result': 1}) == 'null-response'
+
+
+def case_lsp_glob():
+    def m(pat, path):
+        return lsp_glob(pat).fullmatch(path) is not None
+
+    assert m('**/*.py', 'a.py') and m('**/*.py', 'x/y/a.py')
+    assert not m('**/*.py', 'a.pyc')
+    assert m('src/**/*.ts', 'src/a/b/c.ts') and m('src/**/*.ts', 'src/c.ts')
+    assert not m('src/**/*.ts', 'lib/src/c.ts')
+    assert m('*.{js,ts}', 'a.js') and m('*.{js,ts}', 'a.ts')
+    assert not m('*.{js,ts}', 'a.py')
+    assert m('*.{j{s,sx},ts}', 'a.jsx')  # nested
+    assert m('[!a]b', 'cb') and not m('[!a]b', 'ab')
+    assert m('[a-c]x', 'bx') and not m('[a-c]x', 'dx')
+    assert m('*', 'abc') and not m('*', 'a/b')  # '*' does not cross '/'
+    assert m('a?c', 'abc') and not m('a?c', 'a/c')
+    assert m('a.b', 'a.b') and not m('a.b', 'axb')  # escaped
+    assert m('a/**', 'a/x/y') and m('**', 'x/y')
+    assert m('a{b', 'a{b') and m('a[b', 'a[b')  # unclosed: literal
+    assert not m('[!a]', '/')  # a class never matches '/'
+    assert lsp_glob('*.py') is lsp_glob('*.py')  # cached
+
+
+def case_glob_matches():
+    g = glob_matches
+    assert g('*.py', '/w/a/b.py')  # implicit **/
+    assert g('src/**/*.py', '/w/src/a/c.py')
+    assert not g('src/**/*.py', '/w/lib/a/c.py')
+    assert g('**/*.py', '/a.py')
+    assert not g('/w/*.py', '/w/a/b.py')  # leading '/' anchors at root
+    assert g('/w/*.py', '/w/b.py')
+    assert g('*.py', '/w/a.py', base='/w')
+    assert g('*.py', '/w/a.py', base='/w/')
+    assert not g('*.py', '/x/a.py', base='/w')
+    assert not g('*.py', '/wx/a.py', base='/w')  # not a path prefix
+    assert not g('*.py', '/w/a/b.py', base='/w')  # relative: no implicit **/
+    assert g('**/*.py', '/w/a/b.py', base='/w')
 
 
 for name, fn in list(globals().items()):

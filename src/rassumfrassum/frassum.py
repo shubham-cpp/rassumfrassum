@@ -8,7 +8,6 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from functools import reduce
-from pathlib import PurePosixPath
 from typing import Any, TypeGuard, cast
 from urllib.parse import unquote, urlparse
 
@@ -20,6 +19,7 @@ from .util import (
     debug,
     dmerge,
     expand_braces,
+    glob_matches,
     info,
     is_scalar,
     warn,
@@ -1241,17 +1241,16 @@ def _process_watcher(watcher: JSON) -> list[str]:
     return []  # Unknown format
 
 
-def _uri_matches_pattern(uri: str, pattern: str) -> bool:
-    """Check if a URI matches a glob pattern string."""
+def _uri_matches_pattern(
+    uri: str, pattern: str, base: str | None = None
+) -> bool:
+    """Check if a file URI matches a glob pattern (see glob_matches)."""
     parsed = urlparse(uri)
     if parsed.scheme != "file":
         return False
 
-    path = unquote(parsed.path)
-    posix_path = PurePosixPath(path)
-
     try:
-        return posix_path.match(pattern)
+        return glob_matches(pattern, unquote(parsed.path), base)
     except Exception:  # noqa: BLE001 (any bad pattern: forward)
         # Pattern matching error - be conservative and forward
         return True

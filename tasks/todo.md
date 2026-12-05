@@ -1669,12 +1669,12 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - **Not [emacs]:** doc-filters depends on it.
 - Add every §Testing `lsp_glob`/`glob_matches` case to `protocol-helpers`.
 **Acceptance criteria:**
-- [ ] `test/protocol-helpers` passes all listed cases, for example:
+- [x] `test/protocol-helpers` passes all listed cases, for example:
   - `src/**/*.ts` vs `src/a/b/c.ts`;
   - `*` does not cross `/`;
   - `/w/*.py` vs `/w/a/b.py` is False;
   - with `base="/w"`, `*.py` vs `/x/a.py` is False.
-- [ ] `file-watcher-filtering` is unchanged and green. The Python 3.10 run happens in the 3.10 lane at CP-final (G11), not here.
+- [x] `file-watcher-filtering` is unchanged and green. The Python 3.10 run happens in the 3.10 lane at CP-final (G11), not here.
 **Verification:** std with `bash test/protocol-helpers/run.sh` and `bash test/file-watcher-filtering/run.sh`.
 **Dependencies:** CP-14
 **Files likely touched:** `src/rassumfrassum/util.py`, `src/rassumfrassum/frassum.py`, `test/protocol-helpers/helpers.py`.

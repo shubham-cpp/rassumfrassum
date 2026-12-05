@@ -1,3 +1,5 @@
+import functools
+import re
 import sys
 from datetime import datetime
 
@@ -183,3 +185,89 @@ def expand_braces(pattern: str) -> list[str]:
     for alt in alternatives:
         results.extend(expand_braces(prefix + alt + suffix))
     return results
+
+
+def _glob_regex(pat: str, i: int, in_brace: bool) -> tuple[str, int]:
+    """Translate PAT from I up to the end, or in a brace group up to
+    its ',' or '}'.  Return the regex and the index reached."""
+    out: list[str] = []
+    n = len(pat)
+    while i < n:
+        c = pat[i]
+        if in_brace and c in ',}':
+            break
+        if c == '*' and pat.startswith('**', i):
+            whole = (i == 0 or pat[i - 1] == '/') and (
+                i + 2 == n or pat[i + 2] == '/'
+            )
+            if whole and i + 2 < n:  # '**/': zero or more segments
+                out.append('(?:[^/]*/)*')
+                i += 3
+                continue
+            if whole:  # trailing '**': anything below
+                out.append('.*')
+                i += 2
+                continue
+            out.append('[^/]*')
+            i += 2
+        elif c == '*':
+            out.append('[^/]*')
+            i += 1
+        elif c == '?':
+            out.append('[^/]')
+            i += 1
+        elif c == '{':
+            alts: list[str] = []
+            j = i + 1
+            while True:
+                alt, j = _glob_regex(pat, j, True)
+                alts.append(alt)
+                if j >= n:  # unclosed: '{' is literal
+                    alts = []
+                    break
+                j += 1
+                if pat[j - 1] == '}':
+                    break
+            if alts:
+                out.append('(?:' + '|'.join(alts) + ')')
+                i = j
+            else:
+                out.append(re.escape(c))
+                i += 1
+        elif c == '[' and (end := pat.find(']', i + 2)) != -1:
+            body = pat[i + 1 : end]
+            neg = body[:1] in ('!', '^')
+            if neg:
+                body = body[1:]
+            body = body.replace('\\', '\\\\').replace('[', '\\[')
+            out.append(f'[^/{body}]' if neg else f'[{body}]')
+            i = end + 1
+        else:
+            out.append(re.escape(c))
+            i += 1
+    return ''.join(out), i
+
+
+@functools.lru_cache(maxsize=512)
+def lsp_glob(pattern: str) -> re.Pattern[str]:
+    """Compile an LSP glob Pattern to a regex over '/'-separated paths,
+    for fullmatch: '*', '?', '**' as a whole segment, nested '{a,b}',
+    '[...]' and '[!...]'.  Adds no prefix (see glob_matches)."""
+    return re.compile(_glob_regex(pattern, 0, False)[0], re.DOTALL)
+
+
+def glob_matches(pattern: str, path: str, base: str | None = None) -> bool:
+    """Whether the absolute '/'-separated PATH matches PATTERN.
+
+    With BASE (a RelativePattern's base path), PATTERN is matched
+    against PATH relative to BASE; a path outside BASE never matches.
+    Otherwise a PATTERN starting with '/' or '**' is matched against the
+    whole PATH, and any other gets an implicit '**/' prefix."""
+    if base is not None:
+        base = base.rstrip('/')
+        if not path.startswith(base + '/'):
+            return False
+        return lsp_glob(pattern).fullmatch(path[len(base) + 1 :]) is not None
+    if not pattern.startswith(('/', '**')):
+        pattern = '**/' + pattern
+    return lsp_glob(pattern).fullmatch(path) is not None
