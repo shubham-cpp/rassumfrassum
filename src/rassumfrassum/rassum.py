@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 import os
+import secrets
 import shlex
 import signal
 import sys
@@ -160,6 +161,11 @@ class InferiorProcess:
     def name(self) -> str:
         """The server's label: stable from launch to exit."""
         return self.server.label
+
+
+# rass's own request ids are "rass-NONCE-N", so a client's ids can't
+# match them by accident (SPEC-core-protocol §4.4)
+RASS_ID_NONCE = secrets.token_hex(4)
 
 
 def enqueue(proc: InferiorProcess, message: JSON) -> bool:
@@ -551,7 +557,7 @@ async def run_multiplexer(
             return (True, {"message": "Shutting down"})
 
         # Allocate a unique string request ID
-        rass_req_id = f"rass{next_rass_request_id}"
+        rass_req_id = f"rass-{RASS_ID_NONCE}-{next_rass_request_id}"
         next_rass_request_id += 1
 
         # Create a future to wait for the response
@@ -601,7 +607,7 @@ async def run_multiplexer(
         proc = cast(InferiorProcess, server.cookie)
 
         # Allocate a unique string request ID
-        rass_req_id = f"rass{next_rass_request_id}"
+        rass_req_id = f"rass-{RASS_ID_NONCE}-{next_rass_request_id}"
         next_rass_request_id += 1
 
         # Create a future to wait for the response
@@ -838,7 +844,7 @@ async def run_multiplexer(
         """Write a rass-originated 'shutdown' request to PROC without
         awaiting drain().  Returns the future of its reply."""
         nonlocal next_rass_request_id
-        rass_req_id = f"rass{next_rass_request_id}"
+        rass_req_id = f"rass-{RASS_ID_NONCE}-{next_rass_request_id}"
         next_rass_request_id += 1
         future: asyncio.Future[tuple[bool, JSON]] = asyncio.Future()
         message = {"jsonrpc": "2.0", "id": rass_req_id, "method": "shutdown"}

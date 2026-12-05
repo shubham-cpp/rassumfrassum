@@ -1724,8 +1724,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 **Description:**
 - rass-originated ids become `f"rass-{nonce}-{N}"`, with `nonce = secrets.token_hex(4)` picked once per process.
 **Acceptance criteria:**
-- [ ] New `test/client-string-id-rass0` passes: a client id `"rass0"` is answered while a streaming pull is in flight.
-- [ ] `tsbiome` (exit 77 here if its servers are absent), `rass-originated-request` and `neighbour-diagnostics` are green.
+- [x] New `test/client-string-id-rass0` passes: a client id `"rass0"` is answered while a streaming pull is in flight.
+- [x] `tsbiome` (exit 77 here if its servers are absent), `rass-originated-request` and `neighbour-diagnostics` are green.
 **Verification:** std with `bash test/client-string-id-rass0/run.sh` and `bash test/tsbiome/run.sh`.
 **Dependencies:** CP-14
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/client-string-id-rass0/*`.
