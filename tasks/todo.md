@@ -1267,11 +1267,11 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Client order and dispatch are unchanged. This step only removes the cross-server blocking.
 - Add the writer tasks to the cancel set at the end of `run_multiplexer`.
 **Acceptance criteria:**
-- [ ] New scenario `test/hung-server-does-not-block` passes. s2 is started with `--stall-stdin --pid-file`, and hover is routed to s1. The scenario:
+- [x] New scenario `test/hung-server-does-not-block` passes. s2 is started with `--stall-stdin --pid-file`, and hover is routed to s1. The scenario:
   - sends 1 MiB of `didChange`s, after which s1 still answers hover;
   - sends an id'd `shutdown`, which gets `null`;
   - sends `exit`, after which rass rc is 0 and s2's pid is dead within one bound of `$(scaled_ms 12000)` ms. That literal is at least 3× the 3.5 s of `SHUTDOWN_REPLY_TIMEOUT_S` (2.0) + `EXIT_GRACE_S` (1.0) + 0.5 s for U1's terminate/kill; it does not use `TERM_GRACE_S`, which CP-10 introduces (E-46). At this step U1's reaper satisfies the pid check.
-- [ ] `grep -n "write_lsp_message(.*stdin" src/rassumfrassum/rassum.py` is empty. All existing scenarios pass unchanged.
+- [x] `grep -n "write_lsp_message(.*stdin" src/rassumfrassum/rassum.py` is empty. All existing scenarios pass unchanged.
 **Verification:** Red phase: `timeout 30 bash test/hung-server-does-not-block/run.sh` (expect 124 or non-zero, since the stalled pipe blocks today). Then std with `bash test/hung-server-does-not-block/run.sh`.
 **Dependencies:** CP-0
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/json.py`, `test/hung-server-does-not-block/{run.sh,client.py,server.py}`.

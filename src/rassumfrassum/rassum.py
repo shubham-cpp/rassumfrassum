@@ -16,6 +16,7 @@ from typing import cast
 from .frassum import DirectResponse, LspLogic, PayloadItem, Server
 from .json import (
     JSON,
+    encode_message,
 )
 from .json import (
     read_message as read_lsp_message,
@@ -87,14 +88,6 @@ async def death_of(
     return ServerCrashed(label, process.returncode)
 
 
-def write_nowait(writer: asyncio.StreamWriter, message: JSON) -> None:
-    """Frame MESSAGE and buffer it on WRITER without awaiting drain(),
-    so a peer that stopped reading cannot block us."""
-    content = json.dumps(message, ensure_ascii=False).encode('utf-8')
-    writer.write(f"Content-Length: {len(content)}\r\n\r\n".encode())
-    writer.write(content)
-
-
 class InferiorProcess:
     """A server subprocess and its associated logical server info."""
 
@@ -105,6 +98,12 @@ class InferiorProcess:
         self.stderr_mode: StderrMode = 'log'
         self.started_at = time.monotonic()
         self.stderr_task: asyncio.Task | None = None
+        # Outbound messages, written by writer_task (SPEC-core-protocol
+        # §1.1): None asks the writer to close stdin after the rest
+        self.outq: asyncio.Queue[bytes | None] = asyncio.Queue()
+        self.queued_bytes = 0
+        self.writer_task: asyncio.Task | None = None
+        self.writer_done = False
 
     def __repr__(self):
         return f"InferiorProcess({self.name})"
@@ -129,6 +128,45 @@ class InferiorProcess:
     def name(self) -> str:
         """The server's label: stable from launch to exit."""
         return self.server.label
+
+
+def enqueue(proc: InferiorProcess, message: JSON) -> bool:
+    """Queue MESSAGE for PROC's writer, serialized now.  Never blocks:
+    a server that stopped reading only grows its own queue.  False if
+    the writer has stopped (PROC's stdin is closed or broken)."""
+    if proc.writer_done:
+        return False
+    data = encode_message(message)
+    proc.queued_bytes += len(data)
+    proc.outq.put_nowait(data)
+    return True
+
+
+def close_stdin(proc: InferiorProcess) -> None:
+    """Close PROC's stdin once everything queued before is written."""
+    if not proc.writer_done:
+        proc.outq.put_nowait(None)
+
+
+async def server_writer(proc: InferiorProcess) -> None:
+    """Write PROC's queue to its stdin, one message at a time.  Ends at
+    the close marker or at the first closed-pipe error."""
+    stdin = proc.stdin
+    try:
+        while (data := await proc.outq.get()) is not None:
+            try:
+                stdin.write(data)
+                await stdin.drain()
+            finally:
+                proc.queued_bytes -= len(data)
+    except (BrokenPipeError, ConnectionResetError, RuntimeError) as e:
+        debug(f"[{proc.name}] stdin closed: {e!r}")
+    finally:
+        proc.writer_done = True
+        try:
+            stdin.close()
+        except Exception:  # noqa: BLE001, S110 (already closed)
+            pass
 
 
 @dataclass
@@ -415,7 +453,7 @@ async def run_multiplexer(
             "method": method,
             "params": payload,
         }
-        await write_lsp_message(proc.stdin, message)
+        enqueue(proc, message)
         log_message(f"[{proc.name}] r->", message, method)
 
         # Wait for the response
@@ -439,7 +477,7 @@ async def run_multiplexer(
             "method": method,
             "params": payload,
         }
-        await write_lsp_message(proc.stdin, message)
+        enqueue(proc, message)
         log_message(f"[{proc.name}] -->", message, method)
 
     # Instantiate logic with callbacks
@@ -568,9 +606,7 @@ async def run_multiplexer(
                 }
                 if server_params:
                     msg['params'] = server_params
-                await write_lsp_message(
-                    cast(InferiorProcess, t.cookie).stdin, msg
-                )
+                enqueue(cast(InferiorProcess, t.cookie), msg)
                 log_message(f"[{t.name}] -->", msg, method)
 
             # Update tracking to include server procs, but only if we
@@ -602,10 +638,8 @@ async def run_multiplexer(
         next_rass_request_id += 1
         future: asyncio.Future[tuple[bool, JSON]] = asyncio.Future()
         message = {"jsonrpc": "2.0", "id": rass_req_id, "method": "shutdown"}
-        try:
-            write_nowait(proc.stdin, message)
-        except (BrokenPipeError, ConnectionResetError, RuntimeError) as e:
-            future.set_result((True, {"message": str(e)}))
+        if not enqueue(proc, message):
+            future.set_result((True, {"message": "stdin is closed"}))
             return future
         rass_request_mapping[rass_req_id] = (proc, "shutdown", {}, future)
         log_message(f"[{proc.name}] r->", message, "shutdown")
@@ -694,17 +728,8 @@ async def run_multiplexer(
                     exit_rc = 0 if shutting_down else 1
                     shutting_down = True
                     for p in procs:
-                        try:
-                            write_nowait(
-                                p.stdin, {"jsonrpc": "2.0", "method": "exit"}
-                            )
+                        if enqueue(p, {"jsonrpc": "2.0", "method": "exit"}):
                             log_message(f"[{p.name}] -->", msg, method)
-                        except (
-                            BrokenPipeError,
-                            ConnectionResetError,
-                            RuntimeError,
-                        ):
-                            pass
                     break
 
                 if id is None and method is not None:
@@ -719,7 +744,7 @@ async def run_multiplexer(
                             # The server may have done the work anyway:
                             # relay its reply, whatever it is (D6)
                             for p in probe[2]:
-                                await write_lsp_message(p.stdin, msg)
+                                enqueue(p, msg)
                                 log_message(f"[{p.name}] -->", msg, method)
                             asyncio.create_task(
                                 cancel_fallback(cancelled_id, probe[0])
@@ -733,7 +758,7 @@ async def run_multiplexer(
                             # ...but still forward $/cancelRequest to
                             # servers that got the request, of course.
                             for p in target_procs:
-                                await write_lsp_message(p.stdin, msg)
+                                enqueue(p, msg)
                                 log_message(f"[{p.name}] -->", msg, method)
                             await reply_cancelled(
                                 cancelled_id, cancelled_method
@@ -800,7 +825,7 @@ async def run_multiplexer(
 
                         # Remap ID back to original
                         msg["id"] = original_id
-                        await write_lsp_message(target_proc.stdin, msg)
+                        enqueue(target_proc, msg)
                         log_message(
                             f"[{target_proc.name}] s->", msg, req_method
                         )
@@ -811,13 +836,11 @@ async def run_multiplexer(
         except Exception as e:  # noqa: BLE001 (log it, then clean up)
             error(f"Error handling client messages: {e}")
         finally:
-            # Close all server stdin.  Never wait for it to drain: a
-            # server that stopped reading would block us forever.
+            # Close every server's stdin after what is queued for it
+            # ('exit' last).  Never wait for that: a server that
+            # stopped reading would block us forever.
             for p in procs:
-                try:
-                    p.stdin.close()
-                except Exception:  # noqa: BLE001, S110
-                    pass
+                close_stdin(p)
             await reap_servers()
 
     async def handle_server_messages(proc: InferiorProcess):
@@ -857,7 +880,7 @@ async def run_multiplexer(
                             if direct_response.is_error
                             else "result": direct_response.payload,
                         }
-                        await write_lsp_message(proc.stdin, response_msg)
+                        enqueue(proc, response_msg)
                         log_message(f"[{proc.name}] s->", response_msg, method)
                         continue
 
@@ -954,6 +977,10 @@ async def run_multiplexer(
         tasks.append(handle_server_messages(p))
 
     running = [asyncio.ensure_future(t) for t in tasks]
+    writers = []
+    for p in procs:
+        p.writer_task = asyncio.ensure_future(server_writer(p))
+        writers.append(p.writer_task)
     for p in procs:
         if p.stderr_mode == 'inherit':
             continue  # the editor drains it
@@ -971,6 +998,11 @@ async def run_multiplexer(
             t.cancel()
         await asyncio.gather(*running, return_exceptions=True)
         raise
+    finally:
+        # A writer stuck on a server that never read is done with too
+        for t in writers:
+            t.cancel()
+        await asyncio.gather(*writers, return_exceptions=True)
 
     # Servers are reaped by now; collect their statuses
     for p in procs:
