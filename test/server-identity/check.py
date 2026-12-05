@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 from rassumfrassum.frassum import LspLogic, Server
 from rassumfrassum.presets.tslint import TypeScriptLogic
+from rassumfrassum.presets.vue import Vue3Logic
 from rassumfrassum.rassum import InferiorProcess
 from rassumfrassum.serverspec import normalize_servers
 
@@ -156,6 +157,46 @@ check(
 )
 check(enriched(by_info), 'eslint enrichment for serverInfo.name eslint')
 check(not enriched(vtsls), 'no eslint enrichment for vtsls')
+
+# Vue3Logic routes hover/signatureHelp to every server that supports
+# them: 'false' is no support (E-7).  Built with plain construction.
+vue_specs = normalize_servers(
+    [['vue-language-server', '--stdio'], ['vtsls', '--stdio']]
+)
+vue = Server(
+    spec=vue_specs[0],
+    caps={'hoverProvider': False, 'signatureHelpProvider': {}},
+)
+ts = Server(
+    spec=vue_specs[1],
+    caps={'hoverProvider': True, 'signatureHelpProvider': False},
+)
+vlogic = Vue3Logic([vue, ts], _noop, _noop, _noop, _noop, opts)
+pos = {
+    'textDocument': {'uri': 'file:///a.vue'},
+    'position': {'line': 0, 'character': 0},
+}
+got = asyncio.run(
+    vlogic.on_client_request('textDocument/hover', dict(pos), [vue, ts])
+)
+check(got == [ts], f'vue hover: only the true server, got {got!r}')
+got = asyncio.run(
+    vlogic.on_client_request('textDocument/signatureHelp', dict(pos), [vue, ts])
+)
+check(got == [vue], f'vue signatureHelp: only the {{}} server, got {got!r}')
+
+# Rule-6 side effect (behaviour change 11): a non-primary server without
+# serverInfo attributes diagnostics by its label, now 'ruff' not 'ruff#1'.
+from rassumfrassum.frassum import _add_source_attribution
+
+ty_spec, ruff_spec = normalize_servers([['ty', 'server'], ['ruff', 'server']])
+ruff = Server(spec=ruff_spec)
+diags = [{'message': 'm'}, {'message': 'n', 'source': 'kept'}]
+_add_source_attribution(diags, ruff)
+check(
+    [d['source'] for d in diags] == ['ruff', 'kept'],
+    f'source fallback is the bare label, got {diags!r}',
+)
 
 if failures:
     print(f'{len(failures)} failure(s)', file=sys.stderr)

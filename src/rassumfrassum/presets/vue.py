@@ -199,7 +199,7 @@ class Vue3Logic(LspLogic):
             'textDocument/hover': 'hoverProvider',
             'textDocument/signatureHelp': 'signatureHelpProvider',
         }.get(method):
-            return [s for s in servers if s.caps.get(cap) is not None]
+            return [s for s in servers if s.supports(cap)]
         return await super().on_client_request(method, params, servers)
 
     async def on_server_notification(

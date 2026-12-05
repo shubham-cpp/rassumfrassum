@@ -747,18 +747,18 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
 - **Test first:** a unit assert in `test/server-identity/check.py` on the vue logic path (E-7). It builds two `Server`s, one with `hoverProvider: false` and one with `true`, and awaits `Vue3Logic.on_client_request('textDocument/hover', params, servers)` (`presets/vue.py:166`, the branch at `:198-202`). Only the `true` server is returned. Today `vue.py:202` uses `is not None`, so the `false` server is returned too. If `Vue3Logic.__init__` needs vue state, construct it the way the class's own tests would, or set the needed attributes on an instance made with `__new__`; say which in the commit.
 - **Fix:** switch `frassum.py` `:168`, `:178`, `:186`, `:207`, `:218` and `:942` (U5's `supported(s.caps.get(...))`), and `presets/vue.py:202`, to `s.supports(cap)`. `:193` (`triggerCharacters`) stays.
 **Acceptance criteria:**
-- [ ] The vue unit assert fails before the change and passes after.
-- [ ] `capability-false` stays green (it pins the `frassum.py` sites).
-- [ ] `grep -nE "caps\.get\([^)]*\)( is not None)?\)?$|if s\.caps\.get" src/` finds only option reads.
+- [x] The vue unit assert fails before the change and passes after.
+- [x] `capability-false` stays green (it pins the `frassum.py` sites).
+- [x] `grep -nE "caps\.get\([^)]*\)( is not None)?\)?$|if s\.caps\.get" src/` finds only option reads.
 **Verification:** `bash test/server-identity/run.sh`; `bash test/capability-false/run.sh`; std checks 1–3.
 **Dependencies:** SS-3.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/presets/vue.py`, `test/server-identity/check.py`.
 **Scope:** S.
 
 ### Checkpoint: after SS-2 to SS-5
-- [ ] Suite green. Raw lint and types clean.
-- [ ] `vue`, `tslint` and `python-preset` pass (or exit 77 where tools are missing).
-- [ ] Behaviour-change rows 1–5 of server-spec (a), and the SS-0 rule-6 side effects, verified by their scenarios.
+- [x] Suite green. Raw lint and types clean.
+- [x] `vue`, `tslint` and `python-preset` pass (or exit 77 where tools are missing). `vue` passes; `tslint` and `python-preset` exit 77 (eslint, basedpyright/ruff missing here).
+- [x] Behaviour-change rows 1–5 of server-spec (a), and the SS-0 rule-6 side effects, verified by their scenarios. Rows 1 and 5: `server-spec-normalize`; 2: `capability-false` and the vue assert; 3: `server-label-dict-entries`; 4 and 11 (`source` fallback reads `ruff`): `server-identity`.
 
 ## Task SS-6: `Preset` object, unique module names, `looks_like_path`, `path_prepend`
 **Spec:** SPEC-server-spec §2 (A-n7, A-m16, F12), Success Criteria 8; CONVENTIONS `Preset`.
