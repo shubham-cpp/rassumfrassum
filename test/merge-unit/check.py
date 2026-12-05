@@ -10,6 +10,7 @@ from rassumfrassum.frassum import (
     RouteTargetDead,
     Server,
 )
+from rassumfrassum.merge import MERGES, MergeCtx, is_empty
 from rassumfrassum.serverspec import ServerSpec
 from rassumfrassum.strategy import (
     METHODS,
@@ -221,4 +222,96 @@ c1, c2 = srv('c1'), srv('c2', renameProvider=True)
 clogic = make_logic([c1, c2])
 assert clogic.choose_server('textDocument/rename') == [c2]
 assert clogic.choose_server('textDocument/hover') == [c1]
+
+
+# Merges (RA-3): total over a shape matrix, rank order
+class It:
+    def __init__(self, payload, server=None):
+        self.payload = payload
+        self.server = server or s1
+
+
+SHAPES = [
+    None,
+    {},
+    [],
+    '',
+    '  ',
+    0,
+    1.5,
+    True,
+    'text',
+    [1, 'x', None],
+    {'a': 1},
+    {'items': 'garbage'},
+    {'items': [1, None, {'x': 1}]},
+    {'contents': None},
+    {'signatures': None},
+    [[[]]],
+    {'contents': [{}]},
+]
+for name, fn in MERGES.items():
+    for m in ('textDocument/hover', 'x/unknown', 'textDocument/completion'):
+        ctx = MergeCtx(m, method_spec(m))
+        for a in SHAPES:
+            for b in SHAPES:
+                fn([It(copy.deepcopy(a)), It(copy.deepcopy(b), s2)], ctx)
+        fn([], ctx)
+
+ctx = MergeCtx('x/list', method_spec('x/list'))
+gen = MERGES['generic']
+assert gen([It([1, {'a': 1}]), It([{'a': 1}, 2])], ctx) == [1, {'a': 1}, 2]
+assert gen([It({'a': 1, 'l': [1]}), It({'a': 2, 'b': 3, 'l': [2]})], ctx) == {
+    'a': 1,
+    'b': 3,
+    'l': [1, 2],
+}
+assert gen([It(None), It('x'), It([1])], ctx) == 'x'  # mixed: first non-empty
+assert gen([It([]), It(None)], ctx) is None  # all empty: EMPTY
+first = MERGES['first']
+assert first([It(None), It({'contents': ' '}), It([1], s2)], ctx) == [1]
+hl = MergeCtx('textDocument/references', method_spec('textDocument/references'))
+e1, e2 = first([It(None)], hl), first([It(None)], hl)
+assert e1 == [] and e1 is not e2
+cc = MERGES['concat']
+assert cc([It([1]), It('junk'), It([2, 3])], hl) == [1, 2, 3]
+
+pd = MergeCtx('textDocument/diagnostic', method_spec('textDocument/diagnostic'))
+d1 = {'kind': 'full', 'resultId': 'r1', 'items': [{'message': 'a'}]}
+d2 = {'kind': 'full', 'items': [{'message': 'b', 'source': 'mine'}, 7]}
+res = MERGES['pull_diagnostics']([It(d1, s1), It(d2, s2)], pd)
+assert res == {
+    'kind': 'full',
+    'items': [
+        {'message': 'a', 'source': 's1'},
+        {'message': 'b', 'source': 'mine'},
+        7,
+    ],
+}, res
+assert MERGES['pull_diagnostics']([], pd) == {'kind': 'full', 'items': []}
+
+for empty in (
+    None,
+    [],
+    {},
+    '',
+    ' \n',
+    {'contents': ''},
+    {'contents': []},
+    {'contents': {'kind': 'markdown', 'value': ' '}},
+    {'contents': ['', {'language': 'py', 'value': ''}]},
+    {'signatures': []},
+    {'isIncomplete': False, 'items': []},
+    {'kind': 'full', 'items': []},
+):
+    assert is_empty(empty), empty
+for full in (
+    {'contents': 'x'},
+    {'signatures': [{}]},
+    [None],
+    0,
+    {'isIncomplete': True, 'items': []},
+    {'a': 1},
+):
+    assert not is_empty(full), full
 print('merge-unit: ok')

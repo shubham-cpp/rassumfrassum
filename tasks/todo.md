@@ -2361,8 +2361,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 (merge column, `generic`), Code Style ("every MERGES function is total") (+ R7, U8 replaced)
 **Description:** Create `merge.py` with `MergeCtx`, `is_empty` (None, `[]`, `{}`, `""`, Hover/SignatureHelp shells), and the first registry entries: `first`, `concat`, `generic` (lists → concatenate + dedup by canonical JSON; dicts → `dmerge` by rank; mixed/scalar → first non-empty), `pull_diagnostics` (concat `items` by rank with source attribution, `kind: "full"`, no `resultId`). Pure, not wired.
 **Acceptance criteria:**
-- [ ] `merge-unit` runs every `MERGES` function over the shape matrix (null, `{}`, list, dict, string, garbage) without raising.
-- [ ] `merge-unit` asserts the `generic` rules and `pull_diagnostics` concatenation.
+- [x] `merge-unit` runs every `MERGES` function over the shape matrix (null, `{}`, list, dict, string, garbage) without raising.
+- [x] `merge-unit` asserts the `generic` rules and `pull_diagnostics` concatenation.
 **Verification:** `bash test/merge-unit/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-1
 **Files likely touched:** `src/rassumfrassum/merge.py` (new), `test/merge-unit/check.py`.
