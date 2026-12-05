@@ -2654,7 +2654,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA Testing `ruff-codeaction-kate-shape`, SC 15 (+ Story 3)
 **Description:** Scenario against real `ruff server` (exit 77 if missing): open `import os`, wait for F401, send codeAction echoing the diagnostic in Kate shape (no `data`, `code` as string).
 **Acceptance criteria:**
-- [ ] `ruff-codeaction-kate-shape`: `Ruff (F401): Remove unused import` is offered.
+- [x] `ruff-codeaction-kate-shape`: `Ruff (F401): Remove unused import` is offered.
 **Verification:** `bash test/ruff-codeaction-kate-shape/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`.
 - USER GATE (non-blocking): Kate with `kate-python` on the `kate-impl` build: open a file with `import os`; the diagnostics panel offers the F401 quick fix. Repeated at RA-END.
 **Dependencies:** RA-26
