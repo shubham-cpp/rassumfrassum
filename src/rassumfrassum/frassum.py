@@ -736,11 +736,15 @@ class LspLogic:
             res = {}
 
         else:
-            res = reduce_maybe(
-                items,
-                lambda acc, item: dmerge(acc, cast(JSON, item.payload)),
-                {},
-            )
+            payloads = [item.payload for item in items]
+            if len(payloads) == 1:
+                res = payloads[0]
+            elif payloads and all(isinstance(p, list) for p in payloads):
+                res = [x for p in payloads for x in cast(list, p)]
+            else:
+                res = reduce(
+                    dmerge, [p for p in payloads if isinstance(p, dict)], {}
+                )
 
         return (res, is_error)
 
