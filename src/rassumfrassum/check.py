@@ -378,6 +378,7 @@ def human_report(report: Report, colour: bool = False) -> str:
         lines.append(f'  settings: {report.opts.settings_from or "none"}')
         for s in asked:
             lines.append(f"  {s['label']} asked:")
+            seen: dict[str, int] = {}  # a server asks again per folder/file
             for c in s['config_sections']:
                 n = c['answer_keys']
                 keys = (
@@ -385,9 +386,9 @@ def human_report(report: Report, colour: bool = False) -> str:
                     if c['answer_kind'] in ('object', 'array')
                     else ''
                 )
-                lines.append(
-                    f"    {c['section'] or '(whole)'!s}: {c['answer_kind']}{keys}"
-                )
+                line = f"    {c['section'] or '(whole)'!s}: {c['answer_kind']}{keys}"
+                seen[line] = seen.get(line, 0) + 1
+            lines += [f'{k} (x{n})' if n > 1 else k for k, n in seen.items()]
     if report.files:
         lines.append(paint('FILES', 'bold'))
         for f in report.files:
@@ -1174,7 +1175,7 @@ class Recorder:
         CONFIG_ANSWERED_NULL (§4)."""
         for label, (sections, msg) in self.null_then_error.items():
             names = ', '.join(
-                repr(s if s is not None else '') for s in sections
+                repr(s) if s else 'the whole configuration' for s in sections
             )
             self.report.add(
                 'warn',

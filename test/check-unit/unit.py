@@ -11,18 +11,22 @@ from rassumfrassum.check import (
     Recorder,
     Report,
     UsageError,
+    _new_record,
     answer_kind,
     config_section,
     file_skip_reason,
     hover_position,
+    human_report,
     language_id,
     load_settings,
+    parse_args,
     parse_shebang,
     parse_show_environment,
     routes_section_wanted,
     same_install,
 )
 from rassumfrassum.checkschema import validate_report
+from rassumfrassum.serverspec import ServerSpec
 
 ELF = b'\x7fELF\x02\x01\x01\x00' + bytes(64)
 MACHO = b'\xcf\xfa\xed\xfe' + bytes(64)
@@ -373,3 +377,19 @@ assert not routes_section_wanted(None, [])
 assert routes_section_wanted({}, None)  # declared, even if empty
 assert routes_section_wanted(None, ['hover=s2'])
 print('routes gate: 4 cases ok')
+
+# CONFIGURATION: a section asked again (per folder/file) is one line
+_opts, _ = parse_args(['--', 'x'])
+_rep = Report(_opts)
+_rec = _new_record(0, ServerSpec(cmd=['x'], label='s1'))
+_rec['config_sections'] = [
+    {'section': 'editor', 'answer_kind': 'null', 'answer_keys': 0},
+    {'section': None, 'answer_kind': 'object', 'answer_keys': 2},
+    {'section': 'editor', 'answer_kind': 'null', 'answer_keys': 0},
+]
+_rep.servers = [_rec]
+_text = human_report(_rep)
+assert '    editor: null (x2)\n' in _text, _text
+assert '    (whole): object (2 keys)\n' in _text, _text
+assert _text.count('editor: null') == 1, _text
+print('config asks: ok')

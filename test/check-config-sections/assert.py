@@ -36,7 +36,7 @@ assert 'CONFIG_ANSWERED_NULL' in codes, codes
 (f,) = [f for f in r1['findings'] if f['code'] == 'CONFIG_ANSWERED_NULL']
 assert f['server'] == 's1' and f['level'] == 'warn', f
 assert 'CHECK-CS-NULL [0, 1, 2]' in f['message'] and f['hint'], f
-assert "null for '', 'a.b', 'c'," in f['message'], f
+assert "null for the whole configuration, 'a.b', 'c'," in f['message'], f
 assert not any('didChangeConfiguration' in r for r in records('r1.rec'))
 
 r2 = json.loads(read('r2.out'))
