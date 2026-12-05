@@ -3623,8 +3623,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-toml-presets.md §1 (`version`, top-level), §2 steps 1–2, §5 (syntax, `version`, unknown top-level key)
 **Description:** Create `tomlpreset.py` with `load_toml(path)` steps 1–2. Syntax errors become `FILE: LINE:COL: TOML syntax error: …`, using `lineno`/`colno` on 3.14+, else parsing `(at line N, column M)`, else the last line, column 1. `version` must be `1`. Unknown top-level keys get a `difflib` suggestion (cutoff 0.6). Write the pure script `test/toml-validate-errors/` first (`run.sh` sources `test/env.sh`; temp files from `mk_tmp`). For syntax errors (duplicate key, unclosed array) assert rass's own prefix: the file name, a `LINE:COL` matching `^\d+:\d+$`, and `TOML syntax error:`, but never `tomllib`'s message text, which differs between 3.11 and 3.15. Assert the exact messages for rass-authored errors: missing `version`, `version = 2`, `[options]`, `extends`, `[vars]`. On 3.10 the script exits 77.
 **Acceptance criteria:**
-- [ ] Rass-authored messages match exactly; syntax-error asserts check prefix, file name and `LINE:COL` presence only. Only the syntax errors carry `LINE:COL`.
-- [ ] The script exits 77 on 3.10 (checked in the 3.10 lane at TP-A).
+- [x] Rass-authored messages match exactly; syntax-error asserts check prefix, file name and `LINE:COL` presence only. Only the syntax errors carry `LINE:COL`.
+- [x] The script exits 77 on 3.10 (checked in the 3.10 lane at TP-A).
 **Verification:** `bash test/toml-validate-errors/run.sh`; std checks.
 **Dependencies:** TP-0.
 **Files likely touched:** `src/rassumfrassum/tomlpreset.py` (new), `test/toml-validate-errors/{run.sh,check.py}` (new).
