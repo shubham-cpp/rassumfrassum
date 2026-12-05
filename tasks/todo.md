@@ -668,16 +668,16 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
 
   Nothing is wired in yet.
 **Acceptance criteria:**
-- [ ] `server-spec-normalize` passes, and fails on a stub module.
-- [ ] `serverspec.py` imports nothing from `frassum` or `rassum`.
-- [ ] `grep -n 'def supported\|import.*supported' src/rassumfrassum/util.py` is empty.
+- [x] `server-spec-normalize` passes, and fails on a stub module.
+- [x] `serverspec.py` imports nothing from `frassum` or `rassum`.
+- [x] `grep -n 'def supported\|import.*supported' src/rassumfrassum/util.py` is empty.
 **Verification:** `bash test/server-spec-normalize/run.sh`; std checks 1–3.
 **Dependencies:** SS-0; UF checkpoint (end of module, promoted).
 **Files likely touched:** `src/rassumfrassum/serverspec.py`, `src/rassumfrassum/util.py`, `src/rassumfrassum/frassum.py`, `test/server-spec-normalize/{run.sh,check.py}`.
 **Scope:** M.
 
 ### Checkpoint: after SS-0 and SS-1 (server-spec first checkpoint)
-- [ ] Suite green; raw lint and types clean.
+- [x] Suite green; raw lint and types clean.
 - [ ] USER GATE (sign-off; blocks SS-2): the SS-0 amendments.
 
 ## Task SS-2: wire `normalize_servers` in; labels from specs; config errors exit 2

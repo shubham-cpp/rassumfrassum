@@ -12,13 +12,13 @@ from typing import Any, cast
 from urllib.parse import unquote, urlparse
 
 from .json import JSON
+from .serverspec import supported
 from .util import (
     debug,
     dmerge,
     expand_braces,
     info,
     is_scalar,
-    supported,
     warn,
 )
 
