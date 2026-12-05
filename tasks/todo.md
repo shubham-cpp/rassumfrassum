@@ -3832,8 +3832,8 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** S0
 **Description:** Write `test/doc-nvim-smoke/run.sh`, hermetic (G2): it sources `test/env.sh`, makes `tmp=$(mk_tmp)`, and puts a `rass` shim on PATH (`$tmp/bin/rass`: `exec "$PYTHON" -m rassumfrassum "$@"` with env.sh's `PYTHONPATH`), so the snippet's `rass` never resolves to the editable install. It extracts the tagged Neovim snippet into `$tmp/init.lua`, writes `$tmp/a.py`, and runs `nvim --headless --clean -u "$tmp/init.lua" "$tmp/a.py"` with `XDG_STATE_HOME=$tmp/state` and `XDG_CONFIG_HOME=$tmp/config`. Assert one initialized `rass-python` client within `$(scaled_ms 15000)` ms and no rass `[ERROR]` lines in `lsp.log`. Exit 77 when `nvim`, `ty` or `ruff` is missing, or when the shim cannot import `rassumfrassum` (`"$PYTHON" -c 'import rassumfrassum'` fails). Run it under `uv run` so the project's `.venv/bin` (`ty`, `ruff`) is on PATH.
 **Acceptance criteria:**
-- [ ] `uv run bash test/doc-nvim-smoke/run.sh` passes locally (Neovim 0.12.x) with the README snippet unmodified, and exits 77 when `nvim` is not on PATH.
-- [ ] Nothing is written outside `$tmp` (no `/tmp/x`, no `~/.local/state/nvim`).
+- [x] `uv run bash test/doc-nvim-smoke/run.sh` passes locally (Neovim 0.12.x) with the README snippet unmodified, and exits 77 when `nvim` is not on PATH.
+- [x] Nothing is written outside `$tmp` (no `/tmp/x`, no `~/.local/state/nvim`).
 **Verification:** `uv run bash test/doc-nvim-smoke/run.sh`; `PATH=/usr/bin:/bin bash test/doc-nvim-smoke/run.sh` (expect 77); std checks (lint form of the current step).
 **Dependencies:** ED-5.
 **Files likely touched:** `test/doc-nvim-smoke/run.sh` (new), `test/doc-nvim-smoke/` helper script (new; `init.lua` generated at runtime).
