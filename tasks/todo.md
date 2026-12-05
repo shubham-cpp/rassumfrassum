@@ -1359,8 +1359,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Add a `cancel_stragglers` case with a fake enqueue to `test/protocol-helpers`.
 - The §3.3 non-idempotent fallback through `method_spec`'s timeout belongs to response-aggregation and is covered at RA-12 (E-24); U2's `get_aggregation_timeout_ms` fallback stays here.
 **Acceptance criteria:**
-- [ ] New `test/aggregation-timeout-cancels-stragglers` passes. s2 never answers definition. The client gets s1's result, and s2's record has `$/cancelRequest` with that id after the request; s1's record has none.
-- [ ] `test/protocol-helpers` is green, and `cancel-request` / `cancel-replies-once` are unchanged (a cancel sent before any reply still reaches both targets, because both are in `outstanding`).
+- [x] New `test/aggregation-timeout-cancels-stragglers` passes. s2 never answers definition. The client gets s1's result, and s2's record has `$/cancelRequest` with that id after the request; s1's record has none.
+- [x] `test/protocol-helpers` is green, and `cancel-request` / `cancel-replies-once` are unchanged (a cancel sent before any reply still reaches both targets, because both are in `outstanding`).
 **Verification:** std with `bash test/aggregation-timeout-cancels-stragglers/run.sh` and `bash test/protocol-helpers/run.sh`.
 **Dependencies:** CP-5a
 **Files likely touched:** `src/rassumfrassum/protocol.py` (new), `src/rassumfrassum/rassum.py`, `test/aggregation-timeout-cancels-stragglers/*`, `test/protocol-helpers/helpers.py`.

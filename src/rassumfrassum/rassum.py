@@ -24,6 +24,7 @@ from .json import (
 from .json import (
     write_message as write_lsp_message,
 )
+from .protocol import METHOD_NOT_FOUND, REQUEST_CANCELLED, cancel_stragglers
 from .serverspec import (
     LaunchFailed,
     ServerCrashed,
@@ -43,7 +44,7 @@ SHUTDOWN_REPLY_TIMEOUT_S = 2.0
 
 # What a cancelled request gets.  Late server replies are dropped.
 REQUEST_CANCELLED_ERROR = {
-    "code": -32800,
+    "code": REQUEST_CANCELLED,
     "message": "[rass] request cancelled",
 }
 
@@ -550,6 +551,15 @@ async def run_multiplexer(
         if response_aggregations.get(ag.id) is ag:
             del response_aggregations[ag.id]
 
+    def send_cancels(ag: AggregationState) -> None:
+        """Cancel AG's request on the targets that have not answered."""
+        for p in cancel_stragglers(ag, enqueue):
+            log_message(
+                f"[{p.name}] -->",
+                {"method": "$/cancelRequest", "params": {"id": ag.id}},
+                "$/cancelRequest",
+            )
+
     def _start_aggregation(ag: AggregationState) -> None:
         """Start AG's aggregation timer, on its first reply."""
 
@@ -559,6 +569,7 @@ async def run_multiplexer(
             )
             log(f"Timeout for aggregation for {method} ({id(state)})!")
             state.dispatched = "timed-out"
+            send_cancels(state)
             _forget_aggregation(state)
             await _respond_to_client(state.id, _reconstruct(state), method)
 
@@ -648,7 +659,7 @@ async def run_multiplexer(
                 req_id,
                 {
                     "error": {
-                        "code": -32601,
+                        "code": METHOD_NOT_FOUND,
                         "message": f"[rass] no servers to handle '{method}'",
                     }
                 },
@@ -792,25 +803,19 @@ async def run_multiplexer(
         method = "$/cancelRequest"
         cancelled_id = msg.get("params", {}).get("id")
         probe = inflight_requests.get(cancelled_id)
-        if probe and probe[0] in _NON_IDEMPOTENT:
+        if not probe:
+            debug(f"{method} for {cancelled_id}, not inflight: ignored")
+            return
+        # Forward the cancel to the targets that have not answered
+        if ag := response_aggregations.get(cancelled_id):
+            send_cancels(ag)
+        if probe[0] in _NON_IDEMPOTENT:
             # The server may have done the work anyway:
             # relay its reply, whatever it is (D6)
-            for p in probe[2]:
-                enqueue(p, msg)
-                log_message(f"[{p.name}] -->", msg, method)
             asyncio.create_task(cancel_fallback(cancelled_id, probe[0]))
-        elif probe:
-            # Prevents responses to the cancelled
-            # request from making it to the client...
-            cancelled_method, _, target_procs = inflight_requests.pop(
-                cancelled_id
-            )
-            # ...but still forward $/cancelRequest to
-            # servers that got the request, of course.
-            for p in target_procs:
-                enqueue(p, msg)
-                log_message(f"[{p.name}] -->", msg, method)
-            await reply_cancelled(cancelled_id, cancelled_method)
+        else:
+            # Late replies to it are dropped
+            await reply_cancelled(cancelled_id, probe[0])
 
     async def read_client_messages(
         dispatch_q: 'asyncio.Queue[JSON | None]',
