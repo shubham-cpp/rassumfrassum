@@ -15,32 +15,56 @@ ABSENT = 'ABSENT'
 DATAS = {'int': 7, 'str': 'x', 'dict': {'k': NAME}, 'none': ABSENT}
 
 
-def completion(msg_id, params):
-    items = []
+def items(key):
+    """One item per kind of data, named by KEY."""
+    out = []
     for kind, data in DATAS.items():
-        item = {'label': f'{NAME}-{kind}', 'sortText': f'{NAME}{kind}'}
+        item = {key: f'{NAME}-{kind}', 'sortText': f'{NAME}{kind}'}
         if data != ABSENT:
             item['data'] = data
-        items.append(item)
-    return {'isIncomplete': False, 'items': items}
+        out.append(item)
+    return out
+
+
+def completion(msg_id, params):
+    return {'isIncomplete': False, 'items': items('label')}
+
+
+def code_action(msg_id, params):
+    # Actions carry a command; a bare Command has no data
+    out = items('title')
+    for a in out:
+        a['command'] = {'title': 'fix', 'command': f'{NAME}.cmd'}
+    return [*out, {'title': f'{NAME} bare', 'command': f'{NAME}.bare'}]
+
+
+def execute(msg_id, params):
+    return f'{NAME} ran {params["command"]}'
 
 
 def resolve(msg_id, params):
     data = params.get('data', ABSENT)
     # Who resolved, what data reached it, and whether the fields Kate
     # does not send back came from the stash
-    return {**params, 'detail': f'{NAME}|{data!r}|{params.get("sortText")}'}
+    return {
+        **params,
+        'detail': f'{NAME}|{data!r}|{params.get("sortText")}',
+        'command': {'title': 'r', 'command': f'{NAME}.resolved'},
+    }
 
 
 caps: dict = {'textDocumentSync': {'openClose': True, 'change': 2}}
-caps['completionProvider'] = (
-    {} if args.no_resolve else {'resolveProvider': True}
-)
+RESOLVE = {} if args.no_resolve else {'resolveProvider': True}
+caps['completionProvider'] = RESOLVE
+caps['codeActionProvider'] = RESOLVE
 run_toy_server(
     name=NAME,
     capabilities=caps,
     request_handlers={
         'textDocument/completion': completion,
         'completionItem/resolve': resolve,
+        'textDocument/codeAction': code_action,
+        'codeAction/resolve': resolve,
+        'workspace/executeCommand': execute,
     },
 )

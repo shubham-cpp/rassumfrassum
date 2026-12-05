@@ -2594,8 +2594,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 codeAction row, §7, §9 (recording emitted commands) (+ B-m1)
 **Description:** codeAction: MERGE `concat` by rank on `supports('codeActionProvider')` (no truthy routing), wrap `data` (doc scope), `codeAction/resolve` ORIGIN, record `command.command` of final items (and of resolved items) for the emitter in step 5. `on_server_response` stops stashing code actions. Remove the dead duplicate branch (`frassum.py:544-550`).
 **Acceptance criteria:**
-- [ ] `resolve-routing-generalized` gains codeAction cases (origin gets original `data`; junk → one reply).
-- [ ] `codeaction-aggregation` and `ruff-organize-imports` green.
+- [x] `resolve-routing-generalized` gains codeAction cases (origin gets original `data`; junk → one reply).
+- [x] `codeaction-aggregation` and `ruff-organize-imports` green.
 **Verification:** `bash test/resolve-routing-generalized/run.sh`; `bash test/codeaction-aggregation/run.sh`; `bash test/ruff-organize-imports/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-20b
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/strategy.py`, `test/resolve-routing-generalized/` (client, server).

@@ -202,9 +202,9 @@ def _is_stash_id(value: object) -> TypeGuard[int]:
 
 
 # Methods whose items carry resolve tokens, and the resolves routed by
-# them (the rest stay on the lean-id stash until RA-22 and RA-26)
-_WRAPPED = frozenset({'textDocument/completion'})
-_TOKEN_RESOLVES = frozenset({'completionItem/resolve'})
+# them (diagnostics stay on the lean-id stash until RA-26)
+_WRAPPED = frozenset({'textDocument/completion', 'textDocument/codeAction'})
+_TOKEN_RESOLVES = frozenset({'completionItem/resolve', 'codeAction/resolve'})
 
 
 def _token_routed(method: str, params: JSON | None) -> bool:
@@ -976,28 +976,7 @@ class LspLogic:
         if not payload or is_error:
             return
 
-        # Stash data fields in codeAction responses
         if (
-            method == 'textDocument/codeAction'
-            and (uri := request_params['textDocument']['uri'])
-            and (doc_state := self.documents.get(uri))
-        ):
-            for action in cast(list, payload):
-                self._stash_data(action, server, doc_state)
-                if (command := action.get("command")) and (
-                    command_name := command.get("command")
-                    if isinstance(command, dict)
-                    else command
-                ):
-                    self.commands_map[command_name] = server
-        elif (
-            method == 'textDocument/codeAction'
-            and (uri := request_params['textDocument']['uri'])
-            and (doc_state := self.documents.get(uri))
-        ):
-            for action in cast(list, payload):
-                self._stash_data(action, server, doc_state)
-        elif (
             method == 'textDocument/diagnostic'
             and (uri := request_params['textDocument']['uri'])
             and (doc_state := self.documents.get(uri))
@@ -1134,7 +1113,11 @@ class LspLogic:
                 p = i.payload
                 elems = p.get('items') if isinstance(p, dict) else p
                 for x in elems if isinstance(elems, list) else []:
-                    if isinstance(x, dict):
+                    if not isinstance(x, dict):
+                        continue
+                    self._record_command(x, i.server)
+                    # A bare Command has no data to resolve
+                    if not isinstance(x.get('command'), str):
                         x['data'] = stash.wrap(x, i.server, scope)
         elif _token_routed(method, params):
             token = params.get('data')
@@ -1147,6 +1130,15 @@ class LspLogic:
                 ):
                     stash.update(token, i.payload)
                     i.payload['data'] = token
+                    self._record_command(i.payload, i.server)
+
+    def _record_command(self, item: JSON, server: Server) -> None:
+        """Map the command ITEM carries to SERVER, its emitter: the
+        last emitter wins (SPEC-RA §9)."""
+        cmd = item.get('command')
+        name = cmd.get('command') if isinstance(cmd, dict) else cmd
+        if isinstance(name, str):
+            self.commands_map[name] = server
 
     def _initialize_result(self, items: list[PayloadItem]) -> JSON:
         """The merged initialize result: serverInfo, and the
