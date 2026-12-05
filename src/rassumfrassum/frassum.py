@@ -141,8 +141,10 @@ class LspLogic:
             DirectResponse to send immediately without forwarding
         """
         # Check for data recovery from stash
-        if method.endswith("resolve") and (
-            stashed := self.stash.get(cast(int, params.get('data')))
+        if (
+            method.endswith("resolve")
+            and isinstance(data := params.get('data'), int)
+            and (stashed := self.stash.get(data))
         ):
             payload, original_data, server = stashed
             if original_data is not None:
