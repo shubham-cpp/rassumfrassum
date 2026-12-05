@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import codecs
 import json
+import shlex
 import sys
 import traceback
 from collections.abc import Callable
@@ -22,7 +23,7 @@ from .json import (
 from .json import (
     write_message as write_lsp_message,
 )
-from .serverspec import ServerCrashed, ServerSpec
+from .serverspec import ServerCrashed, ServerSpec, launch
 from .util import debug, error, event, log, warn
 
 # JSONRPC request IDs can be strings or integers
@@ -179,17 +180,13 @@ async def forward_server_stderr(
 
 async def launch_server(spec: ServerSpec) -> InferiorProcess:
     """Launch a single LSP server subprocess."""
-    server_command = list(spec.cmd)
-    name = spec.label
-
-    log(f"Launching {name}: {' '.join(server_command)}")
-
-    process = await asyncio.create_subprocess_exec(
-        *server_command,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
+    log(f"Launching {spec.label}: {shlex.join(spec.cmd)}")
+    if spec.cwd is not None:
+        debug(f"[{spec.label}] cwd: {spec.cwd}")
+    if spec.env:
+        # Keys only: values may be secrets
+        debug(f"[{spec.label}] env keys: {', '.join(sorted(spec.env))}")
+    process = await launch(spec)
     server = Server(spec=spec)
     proc = InferiorProcess(process=process, server=server)
     server.cookie = proc

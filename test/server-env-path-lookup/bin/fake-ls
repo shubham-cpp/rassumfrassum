@@ -1,0 +1,3 @@
+#!/bin/sh
+# Found only through the preset entry's env PATH.
+exec "$RASS_FAKE_PY" "$(dirname "$0")/../server.py" "$@"

@@ -4,12 +4,14 @@ Server specifications: what to launch, and how it is named.
 This module imports nothing from `frassum` or `rassum`.
 """
 
+import asyncio
 import difflib
 import ntpath
 import os
 import posixpath
 import re
 import shlex
+import shutil
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -301,3 +303,87 @@ def normalize_servers(
         taken.add(label)
         specs.append(ServerSpec(label=label, **item))
     return specs
+
+
+def effective_env(spec: ServerSpec) -> dict[str, str] | None:
+    """The child's environment: os.environ now plus SPEC's overlay.
+
+    None (inherit) when SPEC has no overlay."""
+    if not spec.env:
+        return None
+    env = dict(os.environ)
+    for key, value in spec.env.items():
+        if value is None:
+            env.pop(key, None)
+        else:
+            env[key] = value
+    return env
+
+
+def _has_sep(s: str) -> bool:
+    return any(sep in s for sep in {'/', os.sep, os.altsep} - {None})
+
+
+def resolve_executable(
+    spec: ServerSpec, env: Mapping[str, str] | None = None
+) -> str:
+    """The file SPEC's cmd[0] runs, searched for on ENV's PATH.
+
+    ENV defaults to the process environment.  A cmd[0] with a separator
+    is taken relative to spec.cwd (or the process cwd).  Raise
+    ServerLaunchError if there is no such executable."""
+    argv0 = spec.cmd[0]
+    if _has_sep(argv0):
+        path = os.path.join(spec.cwd or os.getcwd(), argv0)
+        if not os.path.exists(path):
+            raise ServerLaunchError(
+                spec.label,
+                spec.cmd,
+                'os-error',
+                detail=f"'{path}' does not exist",
+            )
+        if not (os.path.isfile(path) and os.access(path, os.X_OK)):
+            raise ServerLaunchError(
+                spec.label, spec.cmd, 'not-executable', path=path
+            )
+        return path
+    search = (os.environ if env is None else env).get('PATH', os.defpath)
+    found = shutil.which(argv0, path=search)
+    if found is None:
+        raise ServerLaunchError(spec.label, spec.cmd, 'not-found', path=search)
+    return found
+
+
+def check_cwd(spec: ServerSpec) -> None:
+    """Raise ServerLaunchError if SPEC's cwd is set but missing."""
+    if spec.cwd is not None and not os.path.isdir(spec.cwd):
+        raise ServerLaunchError(spec.label, spec.cmd, 'bad-cwd', cwd=spec.cwd)
+
+
+async def launch(
+    spec: ServerSpec, *, new_process_group: bool = False
+) -> asyncio.subprocess.Process:
+    """Start SPEC's server with piped stdio.
+
+    The child's argv[0] stays cmd[0] while the resolved file is run.
+    Raise ServerLaunchError if it cannot start.  NEW_PROCESS_GROUP is
+    not acted on yet."""
+    del new_process_group  # TODO(SS-11)
+    env = effective_env(spec)
+    check_cwd(spec)
+    resolved = resolve_executable(spec, env)
+    try:
+        return await asyncio.create_subprocess_exec(
+            spec.cmd[0],
+            *spec.cmd[1:],
+            executable=resolved,
+            env=env,
+            cwd=spec.cwd,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except OSError as e:
+        raise ServerLaunchError(
+            spec.label, spec.cmd, 'os-error', detail=str(e)
+        ) from e

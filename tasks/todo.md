@@ -855,8 +855,8 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   - `rassum.launch_server` delegates to it.
   - `new_process_group` stays `False` in this commit; SS-11 changes the default (E-48).
 **Acceptance criteria:**
-- [ ] Both scenarios pass, and failed before (env and cwd were ignored).
-- [ ] Logs never contain env values. Grep a debug run for `x` next to `RASS_T=`.
+- [x] Both scenarios pass, and failed before (env and cwd were ignored).
+- [x] Logs never contain env values. Grep a debug run for `x` next to `RASS_T=`.
 **Verification:** `bash test/server-env-cwd/run.sh`; `bash test/server-env-path-lookup/run.sh`; std checks 1–3.
 **Dependencies:** SS-8b, UF-4 (`--report-env`).
 **Files likely touched:** `src/rassumfrassum/serverspec.py`, `src/rassumfrassum/rassum.py`, `test/server-env-cwd/*`, `test/server-env-path-lookup/{run.sh,client.py,bin/fake-ls}`.
