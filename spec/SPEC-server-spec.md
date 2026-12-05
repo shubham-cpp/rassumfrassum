@@ -28,7 +28,7 @@ Give every server a stable identity and a precise launch description, which late
 ## Tech Stack / Commands / Structure / Code Style (deltas)
 
 - Stdlib only (`difflib`, `shutil.which`, `shlex`, `ctypes` for Linux `prctl`). No new commands.
-- New flat module `src/rassumfrassum/serverspec.py`: `ServerSpec`, `normalize_servers`, `supported` (moved unchanged from U5; `frassum.py` re-exports it), the CONVENTIONS exceptions, `resolve_executable`, `launch`. It imports nothing from `frassum`/`rassum`.
+- New flat module `src/rassumfrassum/serverspec.py`: `ServerSpec`, `normalize_servers`, `supported` (moved unchanged from U5's `util.py`; `frassum.py` re-exports it, `util.py` does not), the CONVENTIONS exceptions, `resolve_executable`, `launch`. It imports nothing from `frassum`/`rassum`.
 - `util.PresetResult` is removed (internal, research 03 §8). The `ServerCommand(s)` aliases stay.
 - User configuration errors are `SpecError` naming the origin (`preset kate-ts.py servers()[2]`, `CLI server 1`), never a bare `KeyError`/`TypeError`.
 
@@ -195,6 +195,9 @@ For sign-off; `capability-map.md` §Behaviour changes is built from this section
 8. Nothing is spawned if any non-optional binary or cwd is missing; every failure is reported. Today the earlier servers start first and rass fails at the missing one.
 9. Launch errors print as `rass: fatal: …` instead of `Fatal error: …`.
 10. `--logic-class=X` and `--logic-class X` both win over the preset's class; an unknown name exits 2 with `rass: fatal: config error:`.
+11. Side effects of item 1 (rule 6) for a server that sends no `serverInfo`, whose `Server.name` falls back to the label (SS-0, E-34):
+    - the diagnostic `source` fallback (`frassum.py` `d['source'] = server.name`) reads `ruff`, not `ruff#1`;
+    - progress and stream token text (`frassum.py` `f"{source.name}-{id(source)}"` and `f"{server.name}-{id(server)}"`) changes the same way. Token namespacing itself stays core-protocol's (Out of Scope).
 
 **(b) Existing scenarios whose expectations change at this step**
 
@@ -204,18 +207,20 @@ None. `logic-class-object` (U12) is extended with assertions, not changed. `rass
 
 Conventions harness (upstream-fixes H). Pure tests are `run.sh` → `python check.py` with plain asserts.
 
+Labels in scenarios (G4): scenarios that assert labels use `python`/`python#1` until SS-6; from SS-6 on, they launch servers from a scenario-local `toys.py` preset with dict entries (`{'name': 's1', 'cmd': [PY, 'server.py', ...]}`, `PY = sys.executable`).
+
 | Scenario | Asserts |
 |---|---|
 | `test/server-spec-normalize/` (pure) | Argv and dict entries give the expected `ServerSpec`s; rule 6 gives exactly its examples. Each of these raises `SpecError` naming the origin: duplicate explicit name, reserved name `All`, invalid char `a b`, bare-string entry, empty `cmd`, non-str env value, `optional=True` on the first entry. `command` → "did you mean 'cmd'". `languages` → "provided by doc-filters, not available yet". `default_label('C:\\x\\Ruff.EXE', windows=True) == 'Ruff'`. |
 | `test/server-identity/` (pure) | `supports('workspace.workspaceFolders.supported')` walks dicts; a missing intermediate is False. Before `server_info` is set, `name == label`; after, `name == serverInfo.name`. `name = 'x'` raises `AttributeError`. A server labelled `vscode-eslint-language-server` (no serverInfo) and one with explicit name `eslint` both get `TypeScriptLogic`'s ESLint enrichment (`tslint.py:67`); one labelled `vtsls` does not (B-m12). |
-| `test/supported-false-not-routed/` | s1 advertises `documentFormattingProvider:false`, `definitionProvider:false`, `codeActionProvider:{}`; s2 `true` for all three. Formatting and definition come only from s2; codeAction includes s1's action. |
+| ~~`test/supported-false-not-routed/`~~ | Dropped (SS-0, E-7): upstream-fixes' `capability-false` (U5) already proves that `false` is not routed and `{}` is. `server-identity` adds a unit assert on the `vue.py` path instead (SS-5). |
 | `test/server-label-dict-entries/` | Preset returns `[{'name': 'alpha', 'cmd': [...'--name', 's1']}, [... '--name', 's2']]`. initializationOptions, `workspace/configuration` and `didChangeConfiguration` overlays keyed `^alpha$` reach s1 only, including after s1 reports `serverInfo.name='s1'`. Key `^s2$` also matches (serverInfo alias). |
 | `test/logic-class-object/` (extends U12's scenario; R11, D-15) | U12's assertions stay. Added: a `logic_class()` built in a factory and never stored in module globals (the `hover_to_all` pattern without `_mason.py:37-41`) takes effect, and the preset module is loaded under a unique `_rass_preset_*` name. |
 | `test/logic-class-equals-flag/` | Same preset. No flag: `"from-preset"`. `--logic-class=LspLogic` and `--logic-class LspLogic`: `"from-server"`. `--logic-class=Nope`: exit 2, stderr line starts `rass: fatal: config error:`. |
 | `test/preset-load/` (pure) | Two files both defining `class Logic(LspLogic)` give distinct classes; `'_preset_module' not in sys.modules`. `looks_like_path` is True for `C:\x\y.py`, `./a`, `a.py`, False for `kate-ts`. `path_prepend=['~/b', '/a']` with PATH `/a:/usr/bin` gives `<home>/b:/a:/usr/bin` (`/a` not moved), and `servers()` sees it. |
 | `test/server-env-cwd/` | Dict entry with `env={'RASS_T': 'x', 'RASS_UNSET': None}` and a tmp `cwd`. The fake server reports env and cwd: `x`, absent, tmpdir. A list-form server inherits cwd and has no `RASS_T`. |
 | `test/server-env-path-lookup/` | `fake-ls` exists only in a dir prepended to the entry's `env.PATH`. The session initialises. Skips (`exit 77`) on Windows. |
-| `test/launch-error-missing-binary/` | `rass -- python server.py -- no-such-ls --stdio`, stdin `/dev/null`: exit 1 and stderr contains the exact line `rass: fatal: cannot launch server 'no-such-ls' (no-such-ls --stdio): 'no-such-ls' not found in PATH=$PATH` (the line logging's `fatal-line` scenario also asserts). `rass -- no-a -- no-b`: both lines, and no `--pid-file` written (nothing spawned). A dict entry with a missing `cwd` reports `bad-cwd`. Survives crash-isolation unchanged (D7). |
+| `test/launch-error-missing-binary/` | `rass -- python server.py -- no-such-ls --stdio`, stdin `/dev/null`: exit 1 and stderr contains the exact line `rass: fatal: cannot launch server 'no-such-ls' (no-such-ls --stdio): 'no-such-ls' not found in PATH=$PATH` (the line logging's `fatal-line` scenario also asserts). `rass -- no-a -- no-b`: both lines, and no `--pid-file` written (nothing spawned). A dict entry with a missing `cwd` reports `bad-cwd`. A binary that resolves but fails to spawn reports the spawn failure, and a file on PATH that is not executable reports `not-executable` (SS-0, E-9). Survives crash-isolation unchanged (D7). |
 | `test/optional-server-missing/` | Preset: s1 + `{'cmd': ['no-such-ls'], 'optional': True}` + s3. Session initialises; hover reaches s1; stderr has one `optional server 'no-such-ls' not started` WARN line; s3 keeps label `python#2`; rass exit 0 after shutdown/exit. |
 | `test/process-group/` | POSIX only (`exit 77` on Windows). Toy servers with `--pid-file`. Each child's `os.getpgid(pid) == pid` and `!= getpgid(rass)`, and `os.getsid(pid) == os.getsid(rass)` (same session). Linux only: `kill -KILL` rass, then after a `TIMEOUT_SCALE`d wait both child pids are gone even though the toy server is run with `--stall-stdin` (PDEATHSIG). |
 | `test/multiplexer-in-process/` (pure, asyncio) | `run_multiplexer` with in-memory client streams and a **single** (primary) fake server started with `--crash-on initialized`: `ServerCrashed` carries the label and a non-zero `returncode`, and no `SystemExit` occurs. Primary death stays fatal after crash-isolation (D5), so this expectation does not change. A clean shutdown/exit returns 0. |
@@ -234,7 +239,7 @@ Existing scenarios stay green unchanged, notably `rass-init-opts`, `server-crash
 2. `Server.label` is assigned once by `normalize_servers`; no other code path assigns it (`server-label-dict-entries`). Labels follow rule 6 exactly (`server-spec-normalize`).
 3. `Server.name` is the label before `initialize` and `display_name` after, and is read-only (`server-identity`).
 4. `tslint.py` identifies ESLint through `matches()` (`server-identity`), and the Ruby LSP reopen still applies (`textdocumentsync-mixed`).
-5. Every capability check in the call-site table uses `supports`. No server advertising `false` receives that request, and `{}` is routed (`supported-false-not-routed`).
+5. Every capability check in the call-site table uses `supports`. No server advertising `false` receives that request, and `{}` is routed (`capability-false`, plus the `vue.py` assert in `server-identity`).
 6. Any key outside `ALLOWED_KEYS`, including `command`, exits 2 with one `rass: fatal: config error:` line naming the future owner module or a did-you-mean hint (`server-spec-normalize`). `grep -n 'RESERVED_KEYS\|register_spec_key' src/` is empty.
 7. `env` overlays and `None` unsets reach the child, `cwd` is applied, and `cmd[0]` resolves on the child's effective PATH (`server-env-cwd`, `server-env-path-lookup`).
 8. `path_prepend` prepends missing entries in order and leaves present ones in place (`preset-load`).
@@ -260,7 +265,7 @@ Existing scenarios stay green unchanged, notably `rass-init-opts`, `server-crash
 
 ## Open Questions
 
-1. **Exit status 2 for config errors** (CONVENTIONS "ask first": it changes exit codes). *Recommended:* 2, matching argparse usage errors. Listed in capability-map §Behaviour changes.
+1. ~~**Exit status 2 for config errors**~~ Resolved (SS-0): 2, matching argparse usage errors. It is in the signed-off capability-map server-spec row.
 2. **Optional primary.** Rule 5 forbids it. The alternative is "first launched server becomes primary". *Recommended:* keep the error; no user preset needs it.
 
 ## Review disposition
