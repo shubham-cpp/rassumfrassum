@@ -7,6 +7,7 @@ import asyncio
 import json
 import shlex
 import sys
+import time
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -30,7 +31,7 @@ from .serverspec import (
     check_launchable,
     launch,
 )
-from .srvstderr import StderrMode, StderrRing, drain_stderr
+from .srvstderr import StderrMode, StderrRing, drain_stderr, exit_report
 from .util import debug, error, event, log, warn
 
 # JSONRPC request IDs can be strings or integers
@@ -102,6 +103,7 @@ class InferiorProcess:
         self.server = server
         self.ring = StderrRing()
         self.stderr_mode: StderrMode = 'log'
+        self.started_at = time.monotonic()
         self.stderr_task: asyncio.Task | None = None
 
     def __repr__(self):
@@ -827,8 +829,9 @@ async def run_multiplexer(
                 if msg is None:
                     # Server died - check if this was expected
                     if not shutting_down:
-                        error(f"Server {proc.name} died unexpectedly")
-                        raise await death_of(proc.name, proc.process)
+                        crashed = await death_of(proc.name, proc.process)
+                        error(await exit_report(proc))
+                        raise crashed
                     break
 
                 # Distinguish message types.  Notifications won't have

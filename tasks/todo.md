@@ -1084,18 +1084,18 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
   - `InferiorProcess.started_at` is set at launch.
   - At the death site, call `error(await exit_report(proc))`, then raise `ServerCrashed`. `main` still prints the only fatal line (SS-8b).
 **Acceptance criteria:**
-- [ ] The scenario passes, and failed before: no tail and no exit code.
-- [ ] Exactly one `rass: fatal:` line.
-- [ ] `errors-visible-at-warn` and `server-crash` are still green.
+- [x] The scenario passes, and failed before: no tail and no exit code.
+- [x] Exactly one `rass: fatal:` line.
+- [x] `errors-visible-at-warn` and `server-crash` are still green.
 **Verification:** `bash test/crash-report-at-warn/run.sh`; std checks 1–3.
 **Dependencies:** LG-4, SS-8b.
 **Files likely touched:** `src/rassumfrassum/srvstderr.py`, `src/rassumfrassum/rassum.py`, `test/crash-report-at-warn/{run.sh,client.py,server.py,toys.py}`.
 **Scope:** S.
 
 ### Checkpoint: after LG-4 to LG-6
-- [ ] Suite green. Raw lint and types clean, including `srvstderr.py`.
-- [ ] `quiet-server-drains-stderr`, `server-stderr-modes` and `crash-report-at-warn` are green.
-- [ ] `StderrRing`, `drain_stderr` and `exit_report` are importable without `logsetup`, as crash-isolation requires.
+- [x] Suite green. Raw lint and types clean, including `srvstderr.py`.
+- [x] `quiet-server-drains-stderr`, `server-stderr-modes` and `crash-report-at-warn` are green.
+- [x] `StderrRing`, `drain_stderr` and `exit_report` are importable without `logsetup`, as crash-isolation requires.
 
 ## Task LG-7: stdout protection (`protect_stdout`, `create_stdout_writer(proto)`, `protocol_out`)
 **Spec:** SPEC-logging §6 (as amended in LG-0); CONVENTIONS §Stdout rule; Assumption 5 (Windows); Success Criteria 4; Behaviour changes (a) 3; resolutions E-35.

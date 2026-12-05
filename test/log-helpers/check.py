@@ -117,10 +117,61 @@ def check_drain() -> None:
     assert '] [s1] after\n' in out and '] [s1] last\n' in out, out[-200:]
 
 
+def check_exit_report() -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from rassumfrassum.srvstderr import StderrRing, exit_report
+
+    def proc(rc, mode='log', lines=()):
+        ring = StderrRing()
+        for line in lines:
+            ring.append(line)
+        return SimpleNamespace(
+            name='ty',
+            process=SimpleNamespace(returncode=rc),
+            server=SimpleNamespace(spec=SimpleNamespace(cmd=['ty', 'server'])),
+            ring=ring,
+            stderr_task=None,
+            stderr_mode=mode,
+            started_at=None,
+        )
+
+    r = asyncio.run(
+        exit_report(proc(101, lines=['a', 'b' * 500, 'panic']), n=2)
+    )
+    assert r.startswith(
+        "server 'ty' (ty server) exited with code 101; last 2 of 3"
+    ), r
+    assert r.endswith('\n  | ' + 'b' * 159 + '…\n  | panic'), r
+    r = asyncio.run(exit_report(proc(-9)))
+    assert (
+        r == "server 'ty' (ty server) was killed by SIGKILL; no stderr output"
+    ), r
+    r = asyncio.run(exit_report(proc(1, mode='inherit')))
+    assert r.endswith('(stderr inherited, not captured)'), r
+
+    # The drain's last line arrives after the death: the report waits
+    # for it (at most eof_timeout_s)
+    async def late() -> str:
+        p = proc(101)
+
+        async def drain() -> None:
+            await asyncio.sleep(0.3)
+            p.ring.append('LATE-LINE')
+
+        p.stderr_task = asyncio.ensure_future(drain())
+        return await exit_report(p, eof_timeout_s=5)
+
+    r = asyncio.run(late())
+    assert r.endswith('  | LATE-LINE'), r
+
+
 def main() -> None:
     check_fatal_at_silent()
     check_ring()
     check_drain()
+    check_exit_report()
     check_sink_levels()
     check_sink_open_error()
     check_sink_write_error()

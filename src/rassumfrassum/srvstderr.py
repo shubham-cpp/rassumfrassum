@@ -6,8 +6,11 @@ on a full pipe.  The ring keeps the last lines for crash reports.
 
 import asyncio
 import codecs
+import shlex
+import signal
+import time
 from collections import deque
-from typing import Literal
+from typing import Any, Literal
 
 from .util import debug, log
 
@@ -91,3 +94,55 @@ async def drain_stderr(
             ring.append(head)
     except Exception as e:  # noqa: BLE001 (stderr is only logged)
         debug(f'[{label}] error reading stderr: {e}')
+
+
+# A report line is cut to this many characters, so the whole report
+# fits the default --max-log-length
+REPORT_LINE_CHARS = 160
+
+
+def _exit_text(returncode: int | None) -> str:
+    if returncode is None:
+        return 'closed its stdout (still running)'
+    if returncode < 0:
+        try:
+            name = signal.Signals(-returncode).name
+        except ValueError:
+            name = f'signal {-returncode}'
+        return f'was killed by {name}'
+    return f'exited with code {returncode}'
+
+
+async def exit_report(
+    proc: Any, *, n: int = 20, eof_timeout_s: float = 1.0
+) -> str:
+    """Describe PROC's death: exit code or signal, uptime, stderr tail.
+
+    PROC is an InferiorProcess (duck-typed: name, process, server.spec,
+    ring, stderr_task, stderr_mode, started_at).  Waits at most
+    EOF_TIMEOUT_S for the stderr drain to reach EOF, so the last lines
+    a server wrote before dying are in the tail."""
+    task = getattr(proc, 'stderr_task', None)
+    if task is not None and not task.done():
+        await asyncio.wait([task], timeout=eof_timeout_s)
+    cmd = shlex.join(proc.server.spec.cmd)
+    what = f"server '{proc.name}' ({cmd}) {_exit_text(proc.process.returncode)}"
+    started = getattr(proc, 'started_at', None)
+    if started is not None:
+        what += f' after {time.monotonic() - started:.1f}s'
+    if getattr(proc, 'stderr_mode', 'log') == 'inherit':
+        return f'{what}; (stderr inherited, not captured)'
+    ring: StderrRing = proc.ring
+    lines = ring.tail(n)
+    if not lines:
+        return f'{what}; no stderr output'
+
+    def cut(line: str) -> str:
+        if len(line) <= REPORT_LINE_CHARS:
+            return line
+        return line[: REPORT_LINE_CHARS - 1] + '…'
+
+    body = '\n'.join(f'  | {cut(line)}' for line in lines)
+    return (
+        f'{what}; last {len(lines)} of {ring.total_lines} stderr lines:\n{body}'
+    )
