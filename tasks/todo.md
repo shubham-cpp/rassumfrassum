@@ -1630,8 +1630,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 **Scope:** S
 
 ### Checkpoint: after CP-18 (D: protocol correctness, non-emacs)
-- [ ] Full loop green; ruff and basedpyright report zero (G1); `protocol-helpers` green.
-- [ ] SC 4, 7, 8, 12 verified. The non-emacs halves of SC 9 (progress tokens) and SC 11 (`processId`) are verified too.
+- [x] Full loop green; ruff and basedpyright report zero (G1); `protocol-helpers` green.
+- [x] SC 4, 7, 8, 12 verified. The non-emacs halves of SC 9 (progress tokens) and SC 11 (`processId`) are verified too.
 
 ## Task CP-19: Client message isolation in the dispatcher; invalid messages get `-32600`; framing errors stay fatal
 **Spec:** SPEC-core-protocol.md §8.2 (as amended by CP-0), §8.3, §8.4; SC 13 (non-emacs part)
