@@ -30,7 +30,7 @@ check basedpyright "$pyright_now" "$pyright"
 new_files=$( {
     git diff --name-only --diff-filter=A "$base" -- 'src/*.py' 'test/*.py'
     git ls-files --others --exclude-standard -- 'src/*.py' 'test/*.py'
-} | sort -u)
+} | sort -u | { if [ -n "${carried:-}" ]; then grep -v "^${carried}"; else cat; fi; })
 if [ -n "$new_files" ]; then
     # shellcheck disable=SC2086
     if ! uv run -q ruff check $new_files >/dev/null 2>&1; then

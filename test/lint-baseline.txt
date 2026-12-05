@@ -2,5 +2,10 @@
 # Step 0 only: UF-22 cleans the baseline and removes both files.
 base=e503f74
 ruff=91
-unformatted=55
-pyright=14
+# +2 unformatted and +1 basedpyright (frassum.py:906) from PR #67,
+# cherry-picked unchanged (immerrr); UF-21/UF-22 clean them up.
+unformatted=57
+pyright=15
+# New files carried unchanged from upstream PRs, skipped by the
+# new-file check
+carried='test/tsc/'
