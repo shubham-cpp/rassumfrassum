@@ -150,6 +150,7 @@ METHODS: dict[str, MethodSpec] = {
         empty=[],
         wrap='global',
     ),
+    TD + 'hover': _row(S.MERGE, 'hover', cap='hoverProvider', merge='hover'),
     TD + 'diagnostic': _row(
         S.MERGE,
         cap='diagnosticProvider',
@@ -157,7 +158,6 @@ METHODS: dict[str, MethodSpec] = {
         empty=_PULL_EMPTY,
     ),
     # Today: the primary (transitional rows; flipped family by family)
-    TD + 'hover': _row(S.ONE, 'hover'),
     TD + 'signatureHelp': _row(S.ONE, 'signature-help'),
     TD + 'documentHighlight': _row(S.ONE, 'document-highlight'),
     TD + 'selectionRange': _row(S.ONE, 'selection-range'),

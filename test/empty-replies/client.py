@@ -29,6 +29,7 @@ WANT = {
         [],
     ),
     'textDocument/diagnostic': (DOC, {'kind': 'full', 'items': []}),
+    'textDocument/hover': (POS, None),
 }
 
 

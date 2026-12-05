@@ -279,6 +279,8 @@ class LspLogic:
         self._rank: dict[int, int] = {id(s): i for i, s in enumerate(servers)}
         # Sticky owners fixed at initialize: owner_key -> server
         self.owners: dict[str, Server] = {}
+        # The client's initialize capabilities, as it sent them
+        self.client_caps: JSON = {}
         # rassum's count of live aggregations, for stats()
         self.aggregation_count: Callable[[], int] = lambda: 0
         self.notify_client = notify_client
@@ -414,6 +416,10 @@ class LspLogic:
         # Transitional pre-pipeline code (moves to process_request at
         # RA-28b): initialize param munging
         if method == 'initialize':
+            caps = params.get('capabilities')
+            self.client_caps = (
+                copy.deepcopy(caps) if isinstance(caps, dict) else {}
+            )
             self._munge_initialize(params)
 
         # The pipeline (SPEC-RA §1)
@@ -1073,7 +1079,7 @@ class LspLogic:
             or self._transitional_merges.get(name)
             or merge_generic
         )
-        ctx = MergeCtx(method, spec)
+        ctx = MergeCtx(method, spec, self.client_caps)
         try:
             res = fn(ok, ctx)
         except Exception as e:  # noqa: BLE001 (a merge must never stop a reader)

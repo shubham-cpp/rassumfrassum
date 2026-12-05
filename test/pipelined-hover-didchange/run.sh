@@ -23,9 +23,8 @@ for s in ('s1', 's2'):
             if r.get('method') in ('textDocument/hover', 'textDocument/didChange', 'textDocument/definition')
             and r['params']['textDocument']['uri'] == uri
         ]
-        want = ['textDocument/didChange', 'textDocument/definition']
-        if s == 's1':
-            want.insert(0, 'textDocument/hover')
+        # Both advertise hoverProvider (toy default): hover fans out
+        want = ['textDocument/hover', 'textDocument/didChange', 'textDocument/definition']
         assert order == want, f'{s} f{i}: {order}'
 PY
 echo "pipelined-hover-didchange: ok"

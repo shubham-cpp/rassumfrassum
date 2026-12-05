@@ -228,7 +228,7 @@ assert logic.select_targets('m', HOVER, cands, {}) == cands
 c1, c2 = srv('c1'), srv('c2', renameProvider=True)
 clogic = make_logic([c1, c2])
 assert clogic.choose_server('textDocument/rename') == [c2]
-assert clogic.choose_server('textDocument/hover') == [c1]
+assert clogic.choose_server('textDocument/hover') == []  # no hoverProvider
 
 
 # Merges (RA-3): total over a shape matrix, rank order
@@ -277,6 +277,40 @@ assert gen([It(None), It('x'), It([1])], ctx) == 'x'  # mixed: first non-empty
 assert gen([It([]), It(None)], ctx) is None  # all empty: EMPTY
 first = MERGES['first']
 assert first([It(None), It({'contents': ' '}), It([1], s2)], ctx) == [1]
+# hover (RA-14): blocks by rank, deduped, one MarkupContent
+HSPEC = method_spec('textDocument/hover')
+hov = MERGES['hover']
+hctx = MergeCtx('textDocument/hover', HSPEC)
+plain_client = {'textDocument': {'hover': {'contentFormat': ['plaintext']}}}
+pctx = MergeCtx('textDocument/hover', HSPEC, plain_client)
+R = {'start': {'line': 1, 'character': 0}, 'end': {'line': 1, 'character': 2}}
+h1 = {'contents': {'kind': 'markdown', 'value': '**A**'}}
+h2 = {'contents': 'B', 'range': R}
+got = hov([It(h1), It(h2, s2)], hctx)
+assert got == {
+    'contents': {'kind': 'markdown', 'value': '**A**\n\n---\n\nB'},
+    'range': R,
+}, got
+# Dedup to one block: the first contributor's payload, unchanged
+same = {'contents': {'kind': 'markdown', 'value': ' **A** '}}
+assert hov([It(h1), It(same, s2)], hctx) is h1
+# Empties dropped; one left passes through
+assert hov([It({}), It(None), It({'contents': ' '}), It(h2, s2)], hctx) is h2
+assert hov([It(None), It({'contents': []})], hctx) is None
+# MarkedString + {language, value}, and an array of them
+ms = {'contents': [{'language': 'py', 'value': 'x: int'}, 'doc']}
+got = hov([It(ms), It(h2, s2)], hctx)['contents']['value']
+assert got == '```py\nx: int\n```\n\ndoc\n\n---\n\nB', got
+# Plaintext escaped in markdown; plaintext out if the client asks
+pt = {'contents': {'kind': 'plaintext', 'value': 'a*b_c'}}
+got = hov([It(pt), It(h2, s2)], hctx)['contents']['value']
+assert got == 'a\\*b\\_c\n\n---\n\nB', got
+got = hov([It(pt), It(ms, s2)], pctx)['contents']
+assert got == {'kind': 'plaintext', 'value': 'a*b_c\n\n---\n\nx: int\n\ndoc'}, (
+    got
+)
+assert HSPEC.strategy is Strategy.MERGE and HSPEC.cap == 'hoverProvider'
+
 hl = MergeCtx('textDocument/references', method_spec('textDocument/references'))
 e1, e2 = first([It(None)], hl), first([It(None)], hl)
 assert e1 == [] and e1 is not e2

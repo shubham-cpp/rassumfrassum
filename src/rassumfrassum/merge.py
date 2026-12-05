@@ -156,8 +156,73 @@ def merge_pull_diagnostics(items: Sequence[Item], ctx: MergeCtx) -> Any:
     return {'kind': 'full', 'items': out}
 
 
+_MD_SPECIAL = set('\\`*_[]<>#|')
+
+
+def _escape_md(text: str) -> str:
+    """Plaintext TEXT shown as markdown, metacharacters escaped."""
+    return ''.join('\\' + ch if ch in _MD_SPECIAL else ch for ch in text)
+
+
+def _hover_text(c: Any, markdown: bool) -> str:
+    """Hover contents C as one markdown (or, MARKDOWN false, plain)
+    block: MarkupContent, MarkedString, or an array of MarkedString."""
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return '\n\n'.join(
+            t for x in c if (t := _hover_text(x, markdown).strip())
+        )
+    if not isinstance(c, dict) or not isinstance(c.get('value'), str):
+        return ''
+    value = c['value']
+    if 'language' in c:  # MarkedString {language, value}
+        lang = c['language'] if isinstance(c['language'], str) else ''
+        return f'```{lang}\n{value}\n```' if markdown else value
+    if c.get('kind') == 'plaintext' and markdown:
+        return _escape_md(value)
+    return value
+
+
+def merge_hover(items: Sequence[Item], ctx: MergeCtx) -> Any:
+    """Non-empty hovers by rank as one MarkupContent, blocks deduped
+    and joined by a rule; a single block left is its first
+    contributor's payload unchanged (SPEC-RA §3)."""
+    fmt = (ctx.client_caps.get('textDocument') or {}).get('hover') or {}
+    fmt = fmt.get('contentFormat') if isinstance(fmt, dict) else None
+    markdown = not isinstance(fmt, list) or 'markdown' in fmt
+    blocks: list[str] = []
+    first: Any = None
+    hover_range: Any = None
+    for it in items:
+        p = it.payload
+        if is_empty(p) or not isinstance(p, dict):
+            continue
+        text = _hover_text(p.get('contents'), markdown).strip()
+        if not text or text in blocks:
+            continue
+        blocks.append(text)
+        first = p if first is None else first
+        if hover_range is None and isinstance(p.get('range'), dict):
+            hover_range = p['range']
+    if not blocks:
+        return _empty(ctx)
+    if len(blocks) == 1:
+        return first
+    out: dict = {
+        'contents': {
+            'kind': 'markdown' if markdown else 'plaintext',
+            'value': '\n\n---\n\n'.join(blocks),
+        }
+    }
+    if hover_range is not None:
+        out['range'] = hover_range
+    return out
+
+
 MERGES: dict[str, Callable[[Sequence[Item], MergeCtx], Any]] = {
     'first': merge_first,
+    'hover': merge_hover,
     'concat': merge_concat,
     'generic': merge_generic,
     'pull_diagnostics': merge_pull_diagnostics,

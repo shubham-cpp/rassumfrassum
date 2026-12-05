@@ -25,7 +25,8 @@ async def main():
     await client.initialize()
 
     got = await ask(client, 'textDocument/hover', hover('a.py'))
-    assert got['result']['contents'] == 's1 hover', got
+    merged = 's1 hover\n\n---\n\ns2 hover'
+    assert got['result']['contents']['value'] == merged, got
     got = await ask(client, 'textDocument/hover', hover('b.py'))
     assert got['result']['contents'] == 's1 hover', got
     # The class picks only s2, which admits refuses: EMPTY, no error
