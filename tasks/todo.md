@@ -2007,7 +2007,7 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - If the primary is `timeout`, the samples are skipped and cleanup runs at once, without waiting for rass's `-32803` at `REQUEST_TIMEOUT_S`.
 - No spec edit here (CK-0 did it).
 **Acceptance criteria:**
-- [ ] New `test/check-init-timeout` passes, servers from `toys.py` (G4), the slow servers using harness H's `--initialize-delay` (UF-4, E-31):
+- [x] New `test/check-init-timeout` passes, servers from `toys.py` (G4), the slow servers using harness H's `--initialize-delay` (UF-4, E-31):
   - Run 1: s2 `--initialize-delay 3000`, `--timeout-ms 1000` (3× gap, G8): exit 1, s2 `timeout` with `INIT_TIMEOUT`, s1 `ok`.
   - Run 2: an `initialize` error reply from s2 gives `init-error` with `INIT_ERROR`.
   - Run 3: s1 (primary) `--initialize-delay 60000`, `--timeout-ms 1000`: exit 1, s1 `timeout` with `INIT_TIMEOUT`, no `files[].hover`, check returns within `$(scaled_ms 6000)`, and no recorded pid is alive afterwards.

@@ -18,6 +18,7 @@ import subprocess
 import sys
 import time
 import traceback
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -462,6 +463,10 @@ async def run(report: Report, commands: list[list[str]]) -> int:
 
 SYSTEMCTL_TIMEOUT_S = 10.0
 
+# After check's initialize timer, how long to wait for rass's merged
+# reply when the primary has answered
+INIT_REPLY_GRACE_S = 1.0
+
 
 def read_systemd_env() -> dict[str, str]:
     """The user manager's env, from `systemctl --user show-environment`.
@@ -718,8 +723,8 @@ class Recorder:
         self, label: str, method: str | None, payload: Any, is_error: bool
     ) -> None:
         rec = self.by_label.get(label)
-        if rec is None or method != 'initialize':
-            return
+        if rec is None or method != 'initialize' or rec['status'] == 'timeout':
+            return  # (a reply after check's timer stays a timeout)
         self.init_seen.add(label)
         if self.init_sent is not None:
             rec['init_ms'] = _ms(self.init_sent)
@@ -812,6 +817,7 @@ class Session:
         self.signums: list[int] = []
         self.rass_task: asyncio.Task | None = None
         self.initialized = False
+        self.gave_up = False  # check stopped rass itself
 
     # -- the fake client --------------------------------------------
 
@@ -819,10 +825,16 @@ class Session:
         self.client.write(encode_message({'jsonrpc': '2.0', **msg}))
 
     async def request(
-        self, method: str, params: Any, timeout: float | None = None
+        self,
+        method: str,
+        params: Any,
+        timeout: float | None = None,
+        on_timeout: Callable[[], float] | None = None,
     ) -> dict[str, Any] | None:
         """Send a request; its reply, or None on TIMEOUT.  Raise
-        SessionEnded if rass ends or a signal comes first."""
+        SessionEnded if rass ends or a signal comes first.  ON_TIMEOUT,
+        if given, runs when TIMEOUT expires and returns how many more
+        seconds to wait."""
         self.next_id += 1
         req_id = self.next_id
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
@@ -832,7 +844,10 @@ class Session:
             msg['params'] = params
         self.send(msg)
         try:
-            return await self.wait_for(fut, timeout)
+            reply = await self.wait_for(fut, timeout)
+            if reply is None and on_timeout and (extra := on_timeout()):
+                reply = await self.wait_for(fut, extra)
+            return reply
         finally:
             self.pending.pop(req_id, None)
 
@@ -998,14 +1013,29 @@ class Session:
     async def flow(self) -> None:
         self.rec.init_sent = time.monotonic()
         reply = await self.request(
-            'initialize', self.initialize_params(), self.opts.timeout_ms / 1000
+            'initialize',
+            self.initialize_params(),
+            self.opts.timeout_ms / 1000,
+            on_timeout=self.init_timer_fired,
         )
         self.mark_init_timeouts()
         if reply is None or 'result' not in reply:
+            # Nothing to shut down gracefully: clean up at once (§6)
+            self.gave_up = True
+            self.stop.set()
             return
         self.send({'method': 'initialized', 'params': {}})
         self.initialized = True
         await self.shutdown()
+
+    def init_timer_fired(self) -> float:
+        """check's own initialize timer fired (S1).  Mark the servers
+        that have not answered.  If the primary has, rass's merged reply
+        is due (its --initialize-timeout-ms is the same timer): wait a
+        little longer for it.  Otherwise give up now."""
+        self.mark_init_timeouts()
+        primary = self.report.servers[0]['label']
+        return INIT_REPLY_GRACE_S if primary in self.rec.init_seen else 0
 
     def mark_init_timeouts(self) -> None:
         for rec in self.report.servers:
@@ -1053,7 +1083,7 @@ class Session:
             raise exc
         for p in self.procs:
             rec = self.rec.by_label[p.name]
-            if rec['status'] != 'crashed' and self.died(p):
+            if rec['status'] == 'ok' and not self.gave_up and self.died(p):
                 # A death rass took for part of the shutdown
                 await self.crashed(p.name, p.process.returncode)
             if p.server.shutdown_ms is not None:
