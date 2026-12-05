@@ -3807,8 +3807,9 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** S0 (≥27 block labelled "unverified"; `rass check` recipe added in ED-12)
 **Description:** Write the strict-JSON flat-format block for `python`, `javascript` and `vue` (vue with `"initializationOptions": null` and the F9 explanation), `use` sharing, root detection, `AllowedServerCommandLines` approval (prompt, or the `kwriteconfig6` append with Kate closed), and `"path"`, which does not affect the children's PATH. Add the ≥27 `servers` block marked unverified, the desktop-PATH caveat with `systemctl --user show-environment`, settings duplication, and "leave `--stream-diagnostics` off". Add `<!-- src: kate v26.08.3 … -->` cites. Placeholders only (`USER`, `/path/to/project`).
 **Acceptance criteria:**
-- [ ] Every D2 Kate item in scope is present. Both Kate blocks pass the `kate-settings` shape check.
-- [ ] No `/home/<name>` other than `USER`, and no `mason/` (SC 14 grep).
+- [x] Every D2 Kate item in scope is present. Both Kate blocks pass the `kate-settings` shape check.
+- [x] No `/home/<name>` other than `USER`, and no `mason/` (SC 14 grep).
+  *(Done: cites verified against a v26.08.3 checkout; A-Q9's `use` aliases and Vue `initializationOptions` are now confirmed (`settings.json:153,313,317,338-350`). Kate itself not yet run: blocks are `source-reading`, the ≥27 block `unverified`. The checker now accepts `{"disabled": true}` entries in the ≥27 format.)*
 **Verification:** `bash test/doc-snippets/run.sh`; `grep -nP '/home/(?!USER\b)\w+|mason/' README.md doc/*.md` returns nothing; std checks (lint form of the current step).
 **Dependencies:** ED-3.
 **Files likely touched:** `doc/editors.md`.

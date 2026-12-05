@@ -124,8 +124,12 @@ def check_kate_settings(where: str, data: object, rep: Report) -> None:
             rep.fault(where, f'kate-settings: servers.{lang} is not an object')
             continue
         cmds = [('', entry)] if 'command' in entry else []
-        if isinstance(entry.get('servers'), dict):
-            cmds += [(f'.servers.{k}', v) for k, v in entry['servers'].items()]
+        if isinstance(entry.get('servers'), dict):  # Kate >= 27
+            cmds += [
+                (f'.servers.{k}', v)
+                for k, v in entry['servers'].items()
+                if not (isinstance(v, dict) and v.get('disabled') is True)
+            ]
         if not cmds:
             rep.fault(where, f'kate-settings: servers.{lang} has no command')
         for sub, e in cmds:

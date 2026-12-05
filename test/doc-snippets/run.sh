@@ -28,6 +28,12 @@ not a fence
   "path": ["/home/USER/.local/bin"], "url": "https://example.org"}}}
 ```
 
+<!-- snippet: kate-27 lang=json kind=kate-settings tested=unverified -->
+```json
+{"servers": {"python": {"servers": {"rass": {"command": ["rass", "python"],
+  "priority": 100}, "pylsp": {"disabled": true}}}}}
+```
+
 <!-- snippet: preset lang=toml tested=untested -->
 ```toml
 version = 1
@@ -82,6 +88,10 @@ inject home 's|/home/USER|/home/alice|'
 expect 1 "/home/<name> fails" home.md "/home/alice"
 inject shape 's|\["rass", "python"\]|"rass python"|'
 expect 1 "string command fails" shape.md "not a list of strings"
+inject k27 's|"rass": {"command": \["rass", "python"\],|"rass": {"cmd": [],|'
+expect 1 "Kate 27 server without command fails" k27.md "servers.python.servers.rass.command"
+inject k27off 's|"pylsp": {"disabled": true}|"pylsp": {"disabled": false}|'
+expect 1 "Kate 27 enabled entry needs a command" k27off.md "servers.python.servers.pylsp.command"
 inject orphan 's/^```json$/text/'
 expect 1 "orphan marker fails" orphan.md "orphan snippet marker"
 inject stale 's/Using rass/Using rass (see presets.py)/'
