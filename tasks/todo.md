@@ -174,9 +174,9 @@ There is one way to learn rass's pid: `test/driver.py` until CP-11, CP-11's `pro
   - Append `.agents/`, `.claude/`, `.hermes/` and `skills-lock.json` to `.git/info/exclude`.
 - `git worktree add ../rassumfrassum-impl -b kate-impl`. Every later task works there. The main tree, which the editable `~/.local/bin/rass` points at, stays at the last promoted commit.
 **Acceptance criteria:**
-- [ ] `git status --short` in the main tree is empty.
-- [ ] `git worktree list` shows `../rassumfrassum-impl` on `kate-impl` at the docs commit.
-- [ ] `rass --version` from `~/.local/bin` still runs the main tree.
+- [x] `git status --short` in the main tree is empty.
+- [x] `git worktree list` shows `../rassumfrassum-impl` on `kate-impl` at the docs commit.
+- [x] `rass --version` from `~/.local/bin` still runs the main tree.
 **Verification:** `git status --short`; `git worktree list`; `git log -1 --stat`.
 **Dependencies:** plan approval; plan.md OQ-A.
 **Files likely touched:** `spec/SPEC-upstream-fixes.md`, `spec/**`, `tasks/**`, `.git/info/exclude` (not tracked).
@@ -194,10 +194,10 @@ There is one way to learn rass's pid: `test/driver.py` until CP-11, CP-11's `pro
   - A header comment documenting the 3.10 lane: `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh`.
 - `test/yoyo.py` starts rass with `os.environ.get('PYTHON', sys.executable)`.
 **Acceptance criteria:**
-- [ ] `grep -n 'rm ' test/run-all.sh test/env.sh` is empty.
-- [ ] `test/run-all.sh` gives the same pass/skip counts as the loop in std checks.
-- [ ] From a shell with no `rass` on `PATH`: `bash -c '. test/env.sh; rass --version'` prints the worktree's version; `TIMEOUT_SCALE=1.5 bash -c '. test/env.sh; scaled_ms 2000'` prints `3000`.
-- [ ] The 3.10 lane command runs (rc 0, or the skips it reports).
+- [x] `grep -n 'rm ' test/run-all.sh test/env.sh` is empty.
+- [x] `test/run-all.sh` gives the same pass/skip counts as the loop in std checks.
+- [x] From a shell with no `rass` on `PATH`: `bash -c '. test/env.sh; rass --version'` prints the worktree's version; `TIMEOUT_SCALE=1.5 bash -c '. test/env.sh; scaled_ms 2000'` prints `3000`.
+- [x] The 3.10 lane command runs (rc 0, or the skips it reports).
 **Verification:** `test/run-all.sh`; the two `env.sh` commands above; std checks 1.
 **Dependencies:** UF-0.
 **Files likely touched:** `test/run-all.sh`, `test/env.sh`, `test/yoyo.py`.
@@ -212,8 +212,8 @@ There is one way to learn rass's pid: `test/driver.py` until CP-11, CP-11's `pro
 
 It also fails if any file *added* since `e503f74` is unformatted or has findings. This keeps tier-1 diffs upstream-shaped (no mass reformat before them). The ratchet lives only for step 0: UF-21 and UF-22 clean the baseline, and UF-22 deletes it.
 **Acceptance criteria:**
-- [ ] `bash test/lint-ratchet.sh` exits 0 on `e503f74` plus this commit.
-- [ ] Adding one unformatted new file, or one new ruff error, makes it exit 1 (checked by hand, then reverted with `git checkout`/`git stash`, not deleted).
+- [x] `bash test/lint-ratchet.sh` exits 0 on `e503f74` plus this commit.
+- [x] Adding one unformatted new file, or one new ruff error, makes it exit 1 (checked by hand, then reverted with `git checkout`/`git stash`, not deleted).
 **Verification:** `bash test/lint-ratchet.sh`; std checks 1.
 **Dependencies:** UF-0.
 **Files likely touched:** `test/lint-ratchet.sh`, `test/lint-baseline.txt`.
@@ -233,11 +233,11 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
   - `wait_eof(timeout_sec)` returns on EOF and raises on a message or on timeout.
 - **Audit of existing callers.** The five toy scenarios that use `read_message` or `assert_no_message_pending` (`cancel-request`, `drop-tardy-response`, `duplicate-response`, `neighbour-diagnostics`, `out-of-order-diagnostics`) skip nothing today (F-16 ran them). The real-server clients `test/tsbiome/client.py:97` and `test/vue/client.py:28` loop on `read_message` after skip-style reads, so messages they used to drop would now be replayed. Read both loops; where a replayed message would change their flow, call `drain_inbox()` before the loop. Both exit 77 here (servers not installed), so the audit is by reading. Say in the commit message what changed in each.
 **Acceptance criteria:**
-- [ ] `harness-inbox` fails on `e503f74` (timeout) and passes after the change.
-- [ ] All 33 existing scenarios still pass.
-- [ ] `send_raw({"jsonrpc":"2.0","method":"shutdown"})` puts exactly those bytes, plus the header, on the wire. A unit assert in the scenario's client checks this against an in-memory writer.
-- [ ] A unit assert: after a skip, `assert_no_message_pending` fails; after `drain_inbox()`, it passes.
-- [ ] The commit message states the outcome of the `tsbiome` and `vue` audit.
+- [x] `harness-inbox` fails on `e503f74` (timeout) and passes after the change.
+- [x] All 33 existing scenarios still pass.
+- [x] `send_raw({"jsonrpc":"2.0","method":"shutdown"})` puts exactly those bytes, plus the header, on the wire. A unit assert in the scenario's client checks this against an in-memory writer.
+- [x] A unit assert: after a skip, `assert_no_message_pending` fails; after `drain_inbox()`, it passes.
+- [x] The commit message states the outcome of the `tsbiome` and `vue` audit.
 **Verification:** `timeout 30 bash test/harness-inbox/run.sh` (red, then green); std checks 1–3.
 **Dependencies:** UF-0 (UF-1 and UF-2 preferred first).
 **Files likely touched:** `src/rassumfrassum/test2.py`, `test/harness-inbox/{run.sh,client.py,server.py}`, possibly `test/tsbiome/client.py`, `test/vue/client.py`.
@@ -262,8 +262,8 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
   - Module-level `read_record(path)` and `pid_alive(pid)`.
 - With no flags, nothing else changes. `initialize-minimal-capabilities` and `serverinfo-merge` were checked: neither asserts exact server capabilities, so neither needs to opt out (G9).
 **Acceptance criteria:**
-- [ ] `harness-toy-options` passes, and every assertion fails when its flag's handling is stubbed out.
-- [ ] The existing 33 scenarios are unchanged and green, including `initialize-minimal-capabilities` and `serverinfo-merge`.
+- [x] `harness-toy-options` passes, and every assertion fails when its flag's handling is stubbed out.
+- [x] The existing 33 scenarios are unchanged and green, including `initialize-minimal-capabilities` and `serverinfo-merge`.
 **Verification:** `bash test/harness-toy-options/run.sh`; std checks 1–3.
 **Dependencies:** UF-3.
 **Files likely touched:** `src/rassumfrassum/test2.py`, `test/harness-toy-options/{run.sh,check.py,server.py}`.
@@ -287,21 +287,21 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
   - `relay_stream` keeps reading its source after a write error and discards the data, until EOF (F-6).
   - Convert `test/server-crash/run.sh` to `--expect-rass-rc 1`. Test plumbing only; the asserted outcome (rass rc 1) is the same.
 **Acceptance criteria:**
-- [ ] Each flag's assertions pass, and fail with the flag ignored.
-- [ ] `harness-yoyo` passes, and its drain part times out with the old `relay_stream`.
-- [ ] `server-crash` passes, and fails if s2's `--crash-after-init` is removed.
-- [ ] Default behaviour still stops reading at `shutdown` (existing suite green).
+- [x] Each flag's assertions pass, and fail with the flag ignored.
+- [x] `harness-yoyo` passes, and its drain part times out with the old `relay_stream`.
+- [x] `server-crash` passes, and fails if s2's `--crash-after-init` is removed.
+- [x] Default behaviour still stops reading at `shutdown` (existing suite green).
 **Verification:** `bash test/harness-toy-options/run.sh`; `timeout 30 bash test/harness-yoyo/run.sh`; `bash test/server-crash/run.sh`; std checks 1–3.
 **Dependencies:** UF-4.
 **Files likely touched:** `src/rassumfrassum/test2.py`, `test/harness-toy-options/check.py`, `test/yoyo.py`, `test/harness-yoyo/{run.sh,client.py,server.py}`, `test/server-crash/run.sh`.
 **Scope:** M.
 
 ### Checkpoint: after UF-0 to UF-5 (H core complete)
-- [ ] `test/run-all.sh` green, with no `rm` in it.
-- [ ] Ratchet green.
-- [ ] H core is complete: the UF-1, UF-3, UF-4 and UF-5 rows of the flags table exist and are tested. Later rows land with their tasks.
-- [ ] No existing scenario edited except `test/server-crash/run.sh` (yoyo plumbing) and any audit edit in `tsbiome`/`vue` clients.
-- [ ] USER GATE (sign-off; work may continue): the UF-0 spec amendments to §H.
+- [x] `test/run-all.sh` green, with no `rm` in it.
+- [x] Ratchet green.
+- [x] H core is complete: the UF-1, UF-3, UF-4 and UF-5 rows of the flags table exist and are tested. Later rows land with their tasks.
+- [x] No existing scenario edited except `test/server-crash/run.sh` (yoyo plumbing) and any audit edit in `tsbiome`/`vue` clients.
+- [x] USER GATE (sign-off; work may continue): the UF-0 spec amendments to §H. (Signed: "I sign".)
 
 ## Task UF-6: U10 `--stream-diagnostics` help text
 **Spec:** SPEC-upstream-fixes §U10; resolutions F-14. Tier 1 (upstream-shaped commit: plain imperative or `Fix #N:` subject, ChangeLog body, no U-ids).
@@ -309,8 +309,8 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
 - **Test first:** `test/help-stream-diagnostics/run.sh` (no client): `"${PYTHON:-python}" -m rassumfrassum --help | grep -A1 -- '--stream-diagnostics' | grep -q 'default: disabled'`. It fails today ("(default: enabled)").
 - **Fix:** in `main.py:104-109`, change the help text from "(default: enabled)" to "(default: disabled)". Subject: `Fix --stream-diagnostics help text`.
 **Acceptance criteria:**
-- [ ] The scenario fails before the fix and passes after.
-- [ ] The commit message passes std check 4.
+- [x] The scenario fails before the fix and passes after.
+- [x] The commit message passes std check 4.
 **Verification:** `bash test/help-stream-diagnostics/run.sh`; std checks 1–4.
 **Dependencies:** none (tier 1 does not depend on H).
 **Files likely touched:** `src/rassumfrassum/main.py`, `test/help-stream-diagnostics/run.sh`.
@@ -325,8 +325,8 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
 - **Fix:** at `frassum.py:552`, change `'textDocument/diagnostics'` to `'textDocument/diagnostic'`.
 - Use only the existing test2 API.
 **Acceptance criteria:**
-- [ ] The scenario fails before the fix (the title is `"lost"`, or `data` is unstashed) and passes after.
-- [ ] The commit passes std check 4.
+- [x] The scenario fails before the fix (the title is `"lost"`, or `data` is unstashed) and passes after.
+- [x] The commit passes std check 4.
 **Verification:** `bash test/pull-diagnostics-data-stash/run.sh`; std checks 1–4.
 **Dependencies:** none.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/pull-diagnostics-data-stash/{run.sh,client.py,server.py}`.
@@ -343,9 +343,9 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
 - **Fix:** fetch PR #67's head (`git fetch origin pull/67/head`; read-only, nothing is posted) and cherry-pick its commit with its authorship and its `test/tsc`. Fall back to carrying its hunk unchanged at `frassum.py:906-913`, crediting the author, only if the cherry-pick does not apply.
 - Order: run the uncommitted scenario on the parent commit (red), cherry-pick #67, run it again (green), then commit the scenario as its own upstream-shaped commit right after.
 **Acceptance criteria:**
-- [ ] The fake-server scenario fails before the fix and passes after.
-- [ ] `test/tsc` exits 0 or 77 (77 expected locally).
-- [ ] PR #67's author is credited (the cherry-picked commit keeps its `Author:`).
+- [x] The fake-server scenario fails before the fix and passes after.
+- [x] `test/tsc` exits 0 or 77 (77 expected locally).
+- [x] PR #67's author is credited (the cherry-picked commit keeps its `Author:`).
 **Verification:** `bash test/streaming-pull-no-null-resultid/run.sh`; `bash test/tsc/run.sh`; std checks 1–4 (check 4 on the scenario commit; the cherry-picked message is the author's).
 **Dependencies:** none.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/streaming-pull-no-null-resultid/*`, `test/tsc/*` (from #67).
@@ -362,18 +362,18 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
 - **Fix:** add `util.supported(value)` and use it at the six `frassum.py` sites (`:168`, `:178`, `:186`, `:207`, `:218`, `:942`). At `:942`, guard `.get` with `isinstance(provider, dict)`.
 - `presets/vue.py:202` stays: the U5 spec text leaves `vue.py` to server-spec, so it cannot fold in here (E-7). SS-5 owns it.
 **Acceptance criteria:**
-- [ ] The scenario fails before the fix (rass dies on the `false` rename) and passes after.
-- [ ] `grep -n "caps.get(.*) is not None" src/rassumfrassum/frassum.py` is empty.
-- [ ] The commit passes std check 4.
+- [x] The scenario fails before the fix (rass dies on the `false` rename) and passes after.
+- [x] `grep -n "caps.get(.*) is not None" src/rassumfrassum/frassum.py` is empty.
+- [x] The commit passes std check 4.
 **Verification:** `bash test/capability-false/run.sh`; std checks 1–4.
 **Dependencies:** none.
 **Files likely touched:** `src/rassumfrassum/util.py`, `src/rassumfrassum/frassum.py`, `test/capability-false/{run.sh,client.py,server.py}`.
 **Scope:** S.
 
 ### Checkpoint: after UF-6 to UF-9
-- [ ] Suite and ratchet green.
-- [ ] Each of UF-6 to UF-9 reverts cleanly on its own (`git revert --no-commit <sha>` and then the suite, done one at a time, then `git revert --abort`). This confirms independence.
-- [ ] Tier-1 messages pass std check 4.
+- [x] Suite and ratchet green.
+- [x] Each of UF-6 to UF-9 reverts cleanly on its own (`git revert --no-commit <sha>` and then the suite, done one at a time, then `git revert --abort`). This confirms independence.
+- [x] Tier-1 messages pass std check 4.
 
 ## Task UF-10: U6 `--quiet-server` still drains stderr
 **Spec:** SPEC-upstream-fixes §U6 (06 F1, A-E3, threshold about 192 KiB). Tier 1 (`Fix deadlock with --quiet-server` or `Fix #N:`).
@@ -381,8 +381,8 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
 - **Test first:** `test/quiet-server-drains-stderr/`. The server writes 300 KB of `QUIETMARK` to stderr inside `initialize`. With `--quiet-server`, `initialize` is answered within one scaled bound, and the captured rass stderr has no marker. Today it hangs.
 - **Fix:** at `rassum.py:712-713`, always start `forward_server_stderr(p, quiet)`. When quiet, it reads and discards.
 **Acceptance criteria:**
-- [ ] The scenario times out before the fix and passes after.
-- [ ] Without `--quiet-server`, forwarding is unchanged (suite green).
+- [x] The scenario times out before the fix and passes after.
+- [x] Without `--quiet-server`, forwarding is unchanged (suite green).
 **Verification:** red phase `timeout 30 bash test/quiet-server-drains-stderr/run.sh` (124 or the client's bound, non-zero); then `bash test/quiet-server-drains-stderr/run.sh`; std checks 1–4.
 **Dependencies:** none.
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/quiet-server-drains-stderr/{run.sh,client.py,server.py}`.
@@ -399,8 +399,8 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
   - Use it at those two sites.
   - Replace `forward_all` for `workspace/didChangeConfiguration` (`:327-328`) with a per-server notify of the overlaid `settings`.
 **Acceptance criteria:**
-- [ ] The scenario fails before the fix (both servers see `rass`) and passes after.
-- [ ] `rass-init-opts` and `rass-workspace-config` are unchanged and green.
+- [x] The scenario fails before the fix (both servers see `rass`) and passes after.
+- [x] `rass-init-opts` and `rass-workspace-config` are unchanged and green.
 **Verification:** `bash test/rass-didchangeconfig/run.sh`; std checks 1–4.
 **Dependencies:** none.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/rass-didchangeconfig/{run.sh,client.py,server.py}`.
@@ -416,8 +416,8 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
   - Today the request hangs: `AttributeError` in `dmerge`.
 - **Fix:** in the fallback branch at `frassum.py:720-725`, concatenate when every remaining payload is a list; otherwise `dmerge` only the dict payloads.
 **Acceptance criteria:**
-- [ ] The scenario hangs or fails before the fix and passes after.
-- [ ] Dict-valued fan-outs are unchanged (suite green).
+- [x] The scenario hangs or fails before the fix and passes after.
+- [x] Dict-valued fan-outs are unchanged (suite green).
 **Verification:** red phase `timeout 30 bash test/generic-list-merge/run.sh` (124 or non-zero); then `bash test/generic-list-merge/run.sh`; std checks 1–4.
 **Dependencies:** none.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/generic-list-merge/{run.sh,client.py,server.py,list_logic.py}`.
@@ -429,16 +429,16 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
 - **Test first:** `test/resolve-garbage-data/`. Send `completionItem/resolve` with `data: []` and with `data: {"a":1}`. Both are answered within one scaled bound. Do not assert which server answers (D-16).
 - **Fix:** at `frassum.py:126-127`, consult the stash only when `isinstance(data, int)`; otherwise fall through to the default route.
 **Acceptance criteria:**
-- [ ] Both resolves hang before the fix and are answered after it.
-- [ ] Resolve with an int `data` is unchanged (existing completion scenarios green).
+- [x] Both resolves hang before the fix and are answered after it.
+- [x] Resolve with an int `data` is unchanged (existing completion scenarios green).
 **Verification:** red phase `timeout 30 bash test/resolve-garbage-data/run.sh` (124 or non-zero); then `bash test/resolve-garbage-data/run.sh`; std checks 1–4.
 **Dependencies:** none.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/resolve-garbage-data/{run.sh,client.py,server.py}`.
 **Scope:** XS.
 
 ### Checkpoint: after UF-10 to UF-13
-- [ ] Suite and ratchet green.
-- [ ] Each tier-1 scenario fails with its fix reverted (spec Success Criteria 5). Check by reverting one fix at a time on a scratch branch.
+- [x] Suite and ratchet green.
+- [x] Each tier-1 scenario fails with its fix reverted (spec Success Criteria 5). Check by reverting one fix at a time on a scratch branch.
 
 ## Task UF-14: U11 errors visible at `--log-level warn`
 **Spec:** SPEC-upstream-fixes §U11 (06 F2). Tier 1.
@@ -451,8 +451,8 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
   - `rassum.py:572`, `:588`, `:700`, `:718`;
   - `main.py:158-161`, `:171`.
 **Acceptance criteria:**
-- [ ] (a) and (b) fail before the fix (empty stderr) and pass after.
-- [ ] Default-level output is unchanged apart from the prefix letter on those lines.
+- [x] (a) and (b) fail before the fix (empty stderr) and pass after.
+- [x] Default-level output is unchanged apart from the prefix letter on those lines.
 **Verification:** `bash test/errors-visible-at-warn/run.sh`; std checks 1–4.
 **Dependencies:** none. Lands after UF-9 if both are in flight (both append to `util.py`).
 **Files likely touched:** `src/rassumfrassum/util.py`, `src/rassumfrassum/rassum.py`, `src/rassumfrassum/main.py`, `test/errors-visible-at-warn/{run.sh,client.py,server.py,s1}`.
@@ -470,8 +470,8 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
   - `main.py`: `if opts.logic_class is None: opts.logic_class = preset_logic_class or 'LspLogic'`. This replaces the token scan at `:152-155`.
   - `rassum.py:141-152`: if `isinstance(opts.logic_class, type)`, use it directly; otherwise keep today's lookup.
 **Acceptance criteria:**
-- [ ] Both assertions fail before the fix and pass after.
-- [ ] `--logic-class X` (space form) still works: `rass-originated-request` stays green.
+- [x] Both assertions fail before the fix and pass after.
+- [x] `--logic-class X` (space form) still works: `rass-originated-request` stays green.
 **Verification:** `bash test/logic-class-object/run.sh`; std checks 1–4.
 **Dependencies:** none.
 **Files likely touched:** `src/rassumfrassum/main.py`, `src/rassumfrassum/rassum.py`, `test/logic-class-object/{run.sh,client.py,server.py,dyn_preset.py}`.
@@ -494,10 +494,10 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
   - `run_multiplexer` returns `rc`, and `main.py` calls `sys.exit(rc)`.
   - Add the `SHUTDOWN_REPLY_TIMEOUT_S = 2.0` constant.
 **Acceptance criteria:**
-- [ ] All three modes fail on the prior commit and pass after.
-- [ ] Existing suite green (every `byebye()` now ends via `exit` with rc 0).
-- [ ] No logic hook sees `shutdown`: a grep of the new branch shows no call to `logic.on_client_request`.
-- [ ] `grep -n wait_closed src/rassumfrassum/rassum.py` shows no await on the exit path.
+- [x] All three modes fail on the prior commit and pass after.
+- [x] Existing suite green (every `byebye()` now ends via `exit` with rc 0).
+- [x] No logic hook sees `shutdown`: a grep of the new branch shows no call to `logic.on_client_request`.
+- [x] `grep -n wait_closed src/rassumfrassum/rassum.py` shows no await on the exit path.
 **Verification:** `bash test/lifecycle-shutdown-exit/run.sh`; `grep -n wait_closed src/rassumfrassum/rassum.py`; std checks 1–3. USER GATE (work may continue): `spec/research/lspprobe.py` in Kate mode against the user's `kate-python` preset, run from the worktree with `PYTHONPATH=src`.
 **Dependencies:** UF-3, UF-4, UF-5 (H). Land after the tier-1 tasks UF-6 to UF-15.
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/main.py`, `test/lifecycle-shutdown-exit/{run.sh,client.py,server.py}`.
@@ -512,16 +512,16 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
   - The reap clock starts when `exit` is written, or at EOF.
   - Add `EXIT_GRACE_S = 1.0`. The scenario's `wait_eof` bound is at least 3 × 2 × `EXIT_GRACE_S`, scaled (G8).
 **Acceptance criteria:**
-- [ ] The `stubborn` mode times out before the fix and passes after, with all pids dead.
-- [ ] The other three modes and the existing suite stay green.
+- [x] The `stubborn` mode times out before the fix and passes after, with all pids dead.
+- [x] The other three modes and the existing suite stay green.
 **Verification:** `timeout 30 bash test/lifecycle-shutdown-exit/run.sh` (red, then green); std checks 1–3.
 **Dependencies:** UF-16.
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/lifecycle-shutdown-exit/{run.sh,client.py}`.
 **Scope:** S.
 
 ### Checkpoint: after UF-14 to UF-17
-- [ ] Suite and ratchet green.
-- [ ] Kate's raw sequence behaves as Success Criteria 2 says: id'd `shutdown`, then `exit`, then server rc 0 and rass rc 0, with no child surviving.
+- [x] Suite and ratchet green.
+- [x] Kate's raw sequence behaves as Success Criteria 2 says: id'd `shutdown`, then `exit`, then server rc 0 and rass rc 0, with no child surviving.
 - [ ] USER GATE (work may continue): from the worktree (`PYTHONPATH=src`), open and close a project in Kate with a `kate-*.py` preset. There is no "crashed" line, and `pgrep -f language-server` is empty afterwards.
 
 ## Task UF-18: U2, part 1: a cancelled read-only request gets one `-32800` (+ `cancel-request` expectation)
@@ -537,9 +537,9 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
   - Add `_NON_IDEMPOTENT = frozenset({...})` with exactly the D6 list.
   - On a cancel for an inflight read-only id: forward the cancel as today, then cancel and pop `response_aggregations[id]` and its timer, and reply `-32800` through `_respond_to_client`.
 **Acceptance criteria:**
-- [ ] The read-only part of `cancel-replies-once` fails before the fix and passes after.
-- [ ] `cancel-request` passes with its new expectation.
-- [ ] Late server replies are still dropped (no second reply).
+- [x] The read-only part of `cancel-replies-once` fails before the fix and passes after.
+- [x] `cancel-request` passes with its new expectation.
+- [x] Late server replies are still dropped (no second reply).
 **Verification:** `bash test/cancel-replies-once/run.sh`; `bash test/cancel-request/run.sh`; std checks 1–3.
 **Dependencies:** UF-4 (`--record`), UF-16.
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/cancel-replies-once/{run.sh,client.py,server.py}`, `test/cancel-request/client.py`.
@@ -551,8 +551,8 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
 - **Test first:** add an `executeCommand` part to `cancel-replies-once`. s1's handler finishes only after it receives the cancel. The client gets s1's `result`, not `-32800`.
 - **Fix:** for a method in `_NON_IDEMPOTENT`, keep the id inflight, so the server's reply is relayed. A fallback task sleeps `logic.get_aggregation_timeout_ms(method)`; if the id is still inflight then, it replies `-32800`.
 **Acceptance criteria:**
-- [ ] The `executeCommand` part fails after UF-18 alone (it gets `-32800`) and passes after this task.
-- [ ] Exactly one reply in both parts.
+- [x] The `executeCommand` part fails after UF-18 alone (it gets `-32800`) and passes after this task.
+- [x] Exactly one reply in both parts.
 **Verification:** `bash test/cancel-replies-once/run.sh`; std checks 1–3.
 **Dependencies:** UF-18.
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/cancel-replies-once/{client.py,server.py}`.
@@ -580,10 +580,10 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
 - Check first that ruff's file set skips vendored trees (`test/vue/fixture/node_modules`); if it does not, add the exclude in `pyproject.toml` in this commit.
 - Behaviour-neutral: no scenario expectation changes. It lands after every tier-1 and tier-2 UF task, so no tier-1 diff carries formatting.
 **Acceptance criteria:**
-- [ ] `uv run ruff format --check src test` reports zero files.
-- [ ] The `ruff check` total is lower than the baseline, and the ratchet is green.
-- [ ] `test/run-all.sh` green with the same pass/skip counts as before the commit.
-- [ ] `git diff --stat HEAD~1` touches only `.py` files (plus `pyproject.toml` if the exclude was needed).
+- [x] `uv run ruff format --check src test` reports zero files.
+- [x] The `ruff check` total is lower than the baseline, and the ratchet is green.
+- [x] `test/run-all.sh` green with the same pass/skip counts as before the commit.
+- [x] `git diff --stat HEAD~1` touches only `.py` files (plus `pyproject.toml` if the exclude was needed).
 **Verification:** the two ruff commands; `bash test/lint-ratchet.sh`; `test/run-all.sh`.
 **Dependencies:** UF-19 (all other UF tasks; UF-20 is outside the repo).
 **Files likely touched:** `src/rassumfrassum/**/*.py`, `test/**/*.py`, possibly `pyproject.toml`.
@@ -596,20 +596,20 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
 - `git rm test/lint-ratchet.sh test/lint-baseline.txt` (a git operation, not `rm`).
 - From this commit on, std checks 2 and 3 are the raw clean form.
 **Acceptance criteria:**
-- [ ] `uv run ruff check src test`, `uv run ruff format --check src test` and `uv run basedpyright src` all report zero.
-- [ ] `test/run-all.sh` green with the same pass/skip counts.
-- [ ] The ratchet files are gone from the tree.
+- [x] `uv run ruff check src test`, `uv run ruff format --check src test` and `uv run basedpyright src` all report zero.
+- [x] `test/run-all.sh` green with the same pass/skip counts.
+- [x] The ratchet files are gone from the tree.
 **Verification:** the three commands; `test/run-all.sh`.
 **Dependencies:** UF-21.
 **Files likely touched:** `src/rassumfrassum/{json.py,main.py,rassum.py,stdio.py}` and others ruff names, `test/lint-ratchet.sh`, `test/lint-baseline.txt`.
 **Scope:** M.
 
 ### Checkpoint: end of upstream-fixes
-- [ ] All 13 spec items landed: H as UF-3 to UF-5, U1 as UF-16 and UF-17, U2 as UF-18 and UF-19, U3 to U12 as UF-6 to UF-15. UF-0, UF-21 and UF-22 landed.
-- [ ] Every new scenario passes. Spot check: each fails with its fix reverted.
-- [ ] `test/run-all.sh` green. `uv run ruff check src test`, `uv run ruff format --check src test` and `uv run basedpyright src` report zero.
-- [ ] Every tier-1 commit passes std check 4 and contains no `test2.py` or `env.sh` hunk.
-- [ ] The capability-map "upstream-fixes (0)" behaviour-change row is verified item by item:
+- [x] All 13 spec items landed: H as UF-3 to UF-5, U1 as UF-16 and UF-17, U2 as UF-18 and UF-19, U3 to U12 as UF-6 to UF-15. UF-0, UF-21 and UF-22 landed.
+- [x] Every new scenario passes. Spot check: each fails with its fix reverted.
+- [x] `test/run-all.sh` green. `uv run ruff check src test`, `uv run ruff format --check src test` and `uv run basedpyright src` report zero.
+- [x] Every tier-1 commit passes std check 4 and contains no `test2.py` or `env.sh` hunk.
+- [x] The capability-map "upstream-fixes (0)" behaviour-change row is verified item by item:
   - `null` shutdown reply;
   - rc on `exit`;
   - Kate's id-less `shutdown` becomes id'd;
@@ -624,7 +624,7 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
 
   The edited existing scenarios are `test/cancel-request` (signed off) and `test/server-crash/run.sh` (yoyo plumbing, same outcome).
 - [ ] Upstream issues and PRs: none opened. List the drafts for the user.
-- [ ] Tag `step-0-end` on `kate-impl`.
+- [x] Tag `step-0-end` on `kate-impl`.
 - [ ] USER GATE (promote; blocks SS): after UF-20 if accepted, in the main tree `git merge --ff-only kate-impl` on `kate-improvements`. Then `rass --version` from `~/.local/bin` runs the promoted code.
 
 ---
