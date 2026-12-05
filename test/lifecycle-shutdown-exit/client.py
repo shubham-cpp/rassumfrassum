@@ -8,6 +8,10 @@ MODE is how the client ends the session:
   no-shutdown  'exit' only
   stubborn     as kate, but s2 ignores 'exit' (run.sh gives it
                --ignore-exit), so rass must kill it
+  slow-reply   as kate, but s2 answers 'shutdown' 1 s late: its 'exit'
+               must wait for that reply
+  never-replies  as eglot, but s2 never answers 'shutdown': the client
+               still gets null, and s2 still gets 'exit'
 DIR holds the servers' --record and --pid-file files.  After rass
 closes our stdin, check that each server saw a 'shutdown' request
 before 'exit' and exited with the status LSP asks for, and that no
@@ -37,10 +41,10 @@ async def main():
     client = await LspTestEndpoint.create()
     await client.initialize()
 
-    if mode in ('kate', 'stubborn'):
+    if mode in ('kate', 'stubborn', 'slow-reply'):
         await client.send_raw({'jsonrpc': '2.0', 'method': 'shutdown'})
         await client.send_raw({'jsonrpc': '2.0', 'method': 'exit'})
-    elif mode == 'eglot':
+    elif mode in ('eglot', 'never-replies'):
         req_id = await client.request('shutdown')
         resp = await client.read_response(req_id)
         assert 'result' in resp and resp['result'] is None, resp
@@ -71,6 +75,15 @@ async def main():
             assert methods.index(('shutdown', True)) < methods.index(
                 ('exit', False)
             ), (path, methods)
+        if mode == 'slow-reply' and path.endswith('s2.rec'):
+            order = [
+                (r.get('dir'), r.get('method'))
+                for r in rec
+                if r.get('method') in ('shutdown', 'exit')
+            ]
+            assert order.index(('out', 'shutdown')) < order.index(
+                ('in', 'exit')
+            ), (path, order)
         if mode == 'stubborn' and path.endswith('s2.rec'):
             continue  # killed, so it recorded no exit
         want = 1 if mode == 'no-shutdown' else 0

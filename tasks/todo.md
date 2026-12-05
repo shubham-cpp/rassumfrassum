@@ -1447,9 +1447,9 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 
   Add the mode flags to that scenario's own `server.py`.
 **Acceptance criteria:**
-- [ ] `slow-reply`: s2's record has `out shutdown` before `in exit`.
-- [ ] `never-replies`: the client gets `null`, s2 still receives `exit`, and rass rc is 0. The original modes are unchanged.
-- [ ] New `test/shutdown-ms-reported` passes (E-23). An in-process `driver.py` (modelled on, not editing, server-spec's `multiplexer-in-process`) runs `run_multiplexer` with in-memory client streams and a logic subclass that stores `self` in a module global. s1 answers `shutdown`; s2 never does (scenario-local `server.py` flag). After `run_multiplexer` returns, s1's `Server.shutdown_ms` is a `float` ≥ 0 and s2's is `None`. CK-3b re-checks it end to end.
+- [x] `slow-reply`: s2's record has `out shutdown` before `in exit`.
+- [x] `never-replies`: the client gets `null`, s2 still receives `exit`, and rass rc is 0. The original modes are unchanged.
+- [x] New `test/shutdown-ms-reported` passes (E-23). An in-process `driver.py` (modelled on, not editing, server-spec's `multiplexer-in-process`) runs `run_multiplexer` with in-memory client streams and a logic subclass that stores `self` in a module global. s1 answers `shutdown`; s2 never does (scenario-local `server.py` flag). After `run_multiplexer` returns, s1's `Server.shutdown_ms` is a `float` ≥ 0 and s2's is `None`. CK-3b re-checks it end to end.
 **Verification:** std with `bash test/lifecycle-shutdown-exit/run.sh` and `bash test/shutdown-ms-reported/run.sh`.
 **Dependencies:** CP-8
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/frassum.py` (`Server.shutdown_ms` attr), `test/lifecycle-shutdown-exit/{run.sh,client.py,server.py}`, `test/shutdown-ms-reported/{run.sh,driver.py,server.py}`.

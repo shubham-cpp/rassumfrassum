@@ -15,7 +15,13 @@ run_mode() {
     local srv=()
     for s in s1 s2; do
         extra=()
-        [ "$mode" = stubborn ] && [ "$s" = s2 ] && extra=(--ignore-exit)
+        if [ "$s" = s2 ]; then
+            case $mode in
+                stubborn) extra=(--ignore-exit) ;;
+                slow-reply) extra=(--shutdown-delay-ms "$(scaled_ms 1000)") ;;
+                never-replies) extra=(--never-answer-shutdown) ;;
+            esac
+        fi
         srv+=(-- "$PYTHON" ./server.py --name "$s" --lsp-exit "${extra[@]}"
               --record "$dir/$s.rec" --pid-file "$dir/$s.pid")
     done
@@ -41,4 +47,6 @@ run_mode kate 0 || rc=1
 run_mode eglot 0 || rc=1
 run_mode no-shutdown 1 || rc=1
 run_mode stubborn 0 || rc=1
+run_mode slow-reply 0 || rc=1
+run_mode never-replies 0 || rc=1
 exit $rc

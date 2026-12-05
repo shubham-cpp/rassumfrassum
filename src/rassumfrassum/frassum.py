@@ -38,6 +38,9 @@ class Server:
     sync_kind: int | None = None
     # Raw 'serverInfo' of the server's initialize result
     server_info: JSON | None = None
+    # How long the server took to answer rass's 'shutdown', in ms;
+    # None if it never did
+    shutdown_ms: float | None = None
 
     @property
     def label(self) -> str:

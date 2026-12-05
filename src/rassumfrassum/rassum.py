@@ -381,6 +381,9 @@ async def run_multiplexer(
 
     # Track shutdown state
     shutting_down = False
+    # Each server's 'shutdown' reply future and when it was enqueued;
+    # its 'exit' is held until then (§2.3)
+    shutdown_sent: dict[InferiorProcess, tuple[asyncio.Future, float]] = {}
     # Set when rass ends the session itself (a hung server): the client
     # reader is cancelled and leaves through its normal cleanup
     quitting = False
@@ -759,21 +762,45 @@ async def run_multiplexer(
             return future
         rass_request_mapping[rass_req_id] = (proc, "shutdown", {}, future)
         log_message(f"[{proc.name}] r->", message, "shutdown")
+        t0 = time.monotonic()
+        shutdown_sent[proc] = (future, t0)
+
+        def note_reply(f: asyncio.Future) -> None:
+            if not f.cancelled():
+                proc.server.shutdown_ms = (time.monotonic() - t0) * 1000
+
+        future.add_done_callback(note_reply)
         return future
+
+    async def send_exit(proc: InferiorProcess) -> None:
+        """Enqueue 'exit' to PROC once it has answered its 'shutdown',
+        or SHUTDOWN_REPLY_TIMEOUT_S after that was enqueued.  Without
+        a 'shutdown', at once."""
+        if entry := shutdown_sent.get(proc):
+            future, t0 = entry
+            left = SHUTDOWN_REPLY_TIMEOUT_S - (time.monotonic() - t0)
+            if left > 0 and not future.done():
+                await asyncio.wait([future], timeout=left)
+        msg = {"jsonrpc": "2.0", "method": "exit"}
+        if enqueue(proc, msg):
+            log_message(f"[{proc.name}] -->", msg, "exit")
 
     async def finish_shutdown(req_id: ReqId | None, futures: list) -> None:
         """Wait for the servers' 'shutdown' replies, then answer the
         client's 'shutdown' if it had an id.  Server errors and
         timeouts are only logged."""
-        try:
-            replies = await asyncio.wait_for(
-                asyncio.gather(*futures), SHUTDOWN_REPLY_TIMEOUT_S
-            )
-            for proc, (is_error, payload) in zip(procs, replies):
-                if is_error:
-                    warn(f"Server {proc.name} failed 'shutdown': {payload}")
-        except asyncio.TimeoutError:
-            warn("Not all servers answered 'shutdown' in time")
+        # asyncio.wait, not wait_for: the futures must survive the
+        # timeout, for send_exit and for a late reply
+        _, pending = await asyncio.wait(
+            futures, timeout=SHUTDOWN_REPLY_TIMEOUT_S
+        )
+        for proc, future in zip(procs, futures):
+            if future in pending:
+                warn(f"Server {proc.name} did not answer 'shutdown' in time")
+                continue
+            is_error, payload = future.result()
+            if is_error:
+                warn(f"Server {proc.name} failed 'shutdown': {payload}")
         if req_id is not None:
             await _respond_to_client(
                 req_id, {"result": None}, "shutdown", forwarded=False
@@ -851,8 +878,9 @@ async def run_multiplexer(
             )
             log_message("r->", msg, req_method)
 
-            # Resolve the future
-            future.set_result((is_error, cast(JSON, response_payload)))
+            # Resolve the future (unless its waiter gave up)
+            if not future.done():
+                future.set_result((is_error, cast(JSON, response_payload)))
 
         elif info := server_request_mapping.get(id):
             # This is a response to a server request - remap ID and route to correct server
@@ -938,11 +966,11 @@ async def run_multiplexer(
                     continue
                 if method == "exit":
                     log_message("-->", msg, method)
-                    exit_rc = 0 if shutting_down else 1
+                    exit_rc = 0 if shutdown_sent else 1
                     shutting_down = True
-                    for p in procs:
-                        if enqueue(p, {"jsonrpc": "2.0", "method": "exit"}):
-                            log_message(f"[{p.name}] -->", msg, method)
+                    # Each server's 'exit' waits for its own 'shutdown'
+                    # reply; then stop reading the client
+                    await asyncio.gather(*(send_exit(p) for p in procs))
                     break
 
                 if shutting_down and method is not None:
@@ -1085,8 +1113,9 @@ async def run_multiplexer(
                         )
                         log_message(f"[{proc.name}] <-r", msg, rass_method)
 
-                        # Resolve the future
-                        future.set_result((is_error, cast(JSON, payload)))
+                        # Resolve the future (unless its waiter gave up)
+                        if not future.done():
+                            future.set_result((is_error, cast(JSON, payload)))
                         continue
 
                     # Client-originated-request, do forwarding/aggregation
