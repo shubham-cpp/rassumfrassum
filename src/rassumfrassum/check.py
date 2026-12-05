@@ -783,9 +783,22 @@ class Session:
             raise exc
         for p in self.procs:
             rec = self.rec.by_label[p.name]
+            if rec['status'] != 'crashed' and self.died(p):
+                # A death rass took for part of the shutdown
+                await self.crashed(p.name, p.process.returncode)
             if p.server.shutdown_ms is not None:
                 rec['shutdown_ms'] = round(p.server.shutdown_ms)
             rec['stderr_tail'] = p.ring.tail(STDERR_TAIL_JSON)
+
+    @staticmethod
+    def died(p: InferiorProcess) -> bool:
+        """Did P die on its own before check's backstop?  An error
+        exit, or a signal before it answered shutdown.  (A signal after
+        the reply is rass's reaper ending a slow exit.)"""
+        rc = p.process.returncode
+        if rc is None or rc == 0:
+            return False
+        return rc > 0 or p.server.shutdown_ms is None
 
     async def crashed(self, label: str, returncode: int | None) -> None:
         rec = self.rec.by_label[label]

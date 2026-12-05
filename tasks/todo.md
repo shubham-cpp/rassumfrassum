@@ -1882,12 +1882,12 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
   2. `killpg(SIGTERM)` each live `on_launch` proc (only if `returncode is None`), wait `TERM_GRACE_S`, then `killpg(SIGKILL)`.
   3. Reap.
 **Acceptance criteria:**
-- [ ] New `test/check-crash` passes. Servers come from `toys.py`. s2 runs with `--spawn-grandchild --pid-file P`, prints `MARKER-STDERR` to stderr and crashes on `initialized` (`--crash-on initialized`). The asserts are:
+- [x] New `test/check-crash` passes. Servers come from `toys.py`. s2 runs with `--spawn-grandchild --pid-file P`, prints `MARKER-STDERR` to stderr and crashes on `initialized` (`--crash-on initialized`). The asserts are:
   - exit 1;
   - s2 `crashed`, with a non-null `returncode` and `MARKER-STDERR` in `stderr_tail`;
   - s1's initialize record is kept;
   - no pid in P is alive within one bound of `$(scaled_ms 5000)`, at least 3× `EXIT_GRACE_S + TERM_GRACE_S` (1.5 s) (E-49).
-- [ ] `check-ok` is still green.
+- [x] `check-ok` is still green.
 **Verification:** std with `bash test/check-crash/run.sh`.
 **Dependencies:** CK-3b
 **Files likely touched:** `src/rassumfrassum/check.py`, `test/check-crash/{run.sh,assert.py,server.py,toys.py}`.
