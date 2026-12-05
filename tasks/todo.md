@@ -2797,20 +2797,20 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §5 (texts, tail, queueing, suppression), SC 7 (+ A-m4, E-32)
 **Description:** Secondary death sends Warning `window/showMessage` and Warning `window/logMessage` with the exact §5 texts (uptime, stderr tail ≤ 200 chars from logging's ring buffer, clause omitted without a line), each also logged once at `warn`; respects `shutting_down`; never `showMessageRequest`. Messages produced before the client's `initialize` request is read are queued and flushed right after reading it, before its response; dropped if `initialize` never comes.
 **Acceptance criteria:**
-- [ ] `server-crash` asserts the Warning naming `s2` with the exact text.
-- [ ] New scenario `crash-notify` (CI-0 (c); servers from `toys.py`). s2 is a scenario-local server that writes one 300-character stderr line, then exits with code 3 on `didSave`. Exact asserts (`N` = 3, `<T>` matched by `\d+(\.\d+)?`):
+- [x] `server-crash` asserts the Warning naming `s2` with the exact text.
+- [x] New scenario `crash-notify` (CI-0 (c); servers from `toys.py`). s2 is a scenario-local server that writes one 300-character stderr line, then exits with code 3 on `didSave`. Exact asserts (`N` = 3, `<T>` matched by `\d+(\.\d+)?`):
   - `showMessage` type 2: `[rass] s2 stopped (exit code 3); other servers are unaffected. Restart the language server to bring it back.`
   - `logMessage` type 2: `[rass] s2 stopped (exit code 3) after <T> s and stays stopped for this session. Last stderr: <the line's first 200 characters>`
   - stderr has each text exactly once at `warn`.
   - Run 2: s2 writes nothing to stderr → the `logMessage` ends at `for this session.` with no `Last stderr:` clause.
-- [ ] New scenario `crash-during-initialize`: s2 `--crash-on initialize` → `initialize` result from s1 alone; the Warning arrives after the client sent `initialize`; the session works.
+- [x] New scenario `crash-during-initialize`: s2 `--crash-on initialize` → `initialize` result from s1 alone; the Warning arrives after the client sent `initialize`; the session works.
 **Verification:** `bash test/crash-notify/run.sh`; `bash test/crash-during-initialize/run.sh`; `bash test/server-crash/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-2
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/server-crash/client.py`, `test/crash-notify/` (new: run.sh, client.py, server.py, toys.py), `test/crash-during-initialize/` (new).
 **Scope:** M
 
 ### Checkpoint CI-A (after CI-3)
-- [ ] `test/run-all.sh` green; ruff + basedpyright report zero findings; no "Task exception was never retrieved" in `server-crash`/`crash-*` logs.
+- [x] `test/run-all.sh` green; ruff + basedpyright report zero findings; no "Task exception was never retrieved" in `server-crash`/`crash-*` logs.
 - [ ] USER GATE (blocking for CI-6 and CI-21): the user reads the CI-0 diff and signs off (a)–(d), in particular the narrowed `hung-server-fatal` row (b).
 - [ ] USER GATE (non-blocking): Kate with `kate-python` on the `kate-impl` build: `pkill -9 -f 'ruff server'` → pyrefly hover keeps working, one warning shown.
 

@@ -547,10 +547,18 @@ async def run_multiplexer(
         response["jsonrpc"] = "2.0"
         await _send_to_client(response, method)
 
+    # Messages produced before the client's 'initialize' is read wait
+    # here; flushed right after reading it (SPEC-crash-isolation §5)
+    pre_initialize: list[tuple[str, JSON]] | None = []
+
     async def notify_client(method: str, payload: JSON):
         """Send a notification to the client (for use by logic layer)."""
         if shutting_down:
             debug(f"Skipping notification to client (shutting down): {method}")
+            return
+        if pre_initialize is not None:
+            debug(f"Holding {method} until the client's initialize")
+            pre_initialize.append((method, payload))
             return
         message = {
             "jsonrpc": "2.0",
@@ -1058,14 +1066,37 @@ async def run_multiplexer(
 
     async def cleanup_dead_server(proc: InferiorProcess) -> None:
         """The cleanup checklist of SPEC-crash-isolation §2."""
-        warn(f"[{proc.name}] died ({proc.server.death}); serving without it")
+        uptime = time.monotonic() - proc.started_at
         # Row 3: in-flight requests complete without it
         for ag in list(response_aggregations.values()):
             await drop_dead_target(ag, proc)
         # Row 2: the reaper; its stderr drain ends at EOF
         await _wait_exits([proc], EXIT_GRACE_S)
         await kill_groups([proc])
-        warn(await exit_report(proc))
+        report = await exit_report(proc)
+        # Row 13: signal (§5), after the drain so the tail is complete
+        await signal_death(proc, uptime)
+        warn(report)
+
+    async def signal_death(proc: InferiorProcess, uptime: float) -> None:
+        """Tell the user PROC, a secondary, died (SPEC-CI §5)."""
+        what = f"[rass] {proc.server.label} stopped ({proc.server.death})"
+        shown = (
+            f"{what}; other servers are unaffected. "
+            "Restart the language server to bring it back."
+        )
+        logged = (
+            f"{what} after {uptime:.1f} s and stays stopped for this session."
+        )
+        lines = [ln for ln in proc.ring.tail() if ln.strip()]
+        if lines and proc.stderr_mode != "inherit":
+            logged += f" Last stderr: {lines[-1][:200]}"
+        for method, text in (
+            ("window/showMessage", shown),
+            ("window/logMessage", logged),
+        ):
+            warn(text)
+            await notify_client(method, {"type": 2, "message": text})
 
     async def handle_client_response(msg: JSON) -> None:
         """Route a client response to whoever asked: rass or a server."""
@@ -1156,6 +1187,8 @@ async def run_multiplexer(
                 if kind == "response":
                     await handle_client_response(msg)
                     continue
+                if pre_initialize is not None and msg["method"] == "initialize":
+                    await flush_pre_initialize()
                 dispatch_q.put_nowait(msg)
         except FramingError as e:
             # Can't resynchronize: end as on EOF (§8.3)
@@ -1164,6 +1197,13 @@ async def run_multiplexer(
             error(f"Error reading client messages: {e}")
         finally:
             dispatch_q.put_nowait(None)
+
+    async def flush_pre_initialize() -> None:
+        """The client's 'initialize' was just read: send what waited."""
+        nonlocal pre_initialize
+        held, pre_initialize = pre_initialize or [], None
+        for method, payload in held:
+            await notify_client(method, payload)
 
     async def answer_invalid(msg: object) -> None:
         """Answer an invalid client message -32600 (§8.2)."""

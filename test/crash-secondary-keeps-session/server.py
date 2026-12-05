@@ -2,11 +2,13 @@
 """Toy server for crash-* scenarios: hover (toy default), a code
 action naming the server (after --action-delay MS), and with
 --definition a definition.  --die-in-action MS: codeAction exits 5
-after MS instead of answering.  Harness flags from toy_options."""
+after MS instead of answering.  --exit-at-start: exit 4 at once.
+Harness flags from toy_options."""
 
 import argparse
 import asyncio
 import os
+import sys
 
 from rassumfrassum.test2 import run_toy_server, toy_options
 
@@ -15,8 +17,11 @@ parser.add_argument('--name', required=True)
 parser.add_argument('--action-delay', metavar='MS', type=int, default=0)
 parser.add_argument('--definition', action='store_true')
 parser.add_argument('--die-in-action', metavar='MS', type=int)
+parser.add_argument('--exit-at-start', action='store_true')
 toy_options(parser)
 args = parser.parse_args()
+if args.exit_at_start:
+    sys.exit(4)
 
 
 async def code_action(_id, _params):
