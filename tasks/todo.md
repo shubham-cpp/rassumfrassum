@@ -2764,10 +2764,11 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 - (c) CI Testing table (`:194-226`): new row `crash-notify` (E-32): exact §5 texts for `showMessage` and `logMessage` with the uptime masked; the `Last stderr:` tail cut to 200 characters; the clause omitted when the server wrote no stderr line; each message logged once at `warn`. SC 7 cites it.
 - (d) `drop-tardy-response` timings: `--initialize-timeout-ms $(scaled_ms 500)` and s2 `--initialize-delay $(scaled_ms 2000)` replace 2500/3000 ms, which are less than 3× apart (G8). The asserted outcome (S2 row) is unchanged.
 **Acceptance criteria:**
-- [ ] Changes (a)–(d) are in `spec/` with an "amended" note and date; `git diff spec/` shows nothing else.
+- [x] Changes (a)–(d) are in `spec/` with an "amended" note and date; `git diff spec/` shows nothing else.
 - [ ] The user signs off at checkpoint CI-A (USER GATE). CI-6 and CI-21 wait for it. CI-3's `crash-notify` asserts texts already in §5, so it does not wait.
 **Verification:** `git diff --stat spec/`; manual: none.
 **Dependencies:** step-3 promote gate (or the user's waiver)
+**Started 2026-12-05 under the user's instruction to continue through all remaining tasks**, taken as the waiver; RA-13/15/16/18/21/28a/28b/30–32 stay open behind their sign-offs.
 **Files likely touched:** `spec/SPEC-crash-isolation.md`, `spec/capability-map.md`, `spec/SPEC-core-protocol.md`.
 **Scope:** XS
 

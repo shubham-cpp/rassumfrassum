@@ -302,7 +302,7 @@ Source for `capability-map.md` §Behaviour changes, the single sign-off list (R0
 **(b) Existing scenarios whose expectations change at this step.**
 - `test/rass-originated-request` (existing): `custom_logic.py` spawns a task for `request_server` instead of awaiting it inline in `on_client_notification` (R3). The client-side expectation (`dummy_server_notif` with `value: 42`) is unchanged.
 - No other existing or earlier-module scenario changes, except the additive `lifecycle-shutdown-exit` modes `slow-reply`, `never-replies` and `eof-while-held`. Checked: `lifecycle-shutdown-exit` (U1; record order, rc 0/0/1/0, pids dead all hold with held `exit` and `killpg`), `cancel-request` (U2; unchanged here), `file-watcher-filtering` (ty `**/*`, ruff `*.toml`: same result under `glob_matches`), `neighbour-diagnostics`, `log-file-signal-flush` (logging; rc 143 holds).
-- Later: `hung-server-fatal` changes at crash-isolation (a hung secondary becomes a death); listed there.
+- Later: at crash-isolation `hung-server-fatal` moves its stall to s1 (primary) and keeps rc 1; the hung secondary becomes a death, covered by `crash-hung-secondary` (amended 2026-12-05, CI-0 (b)).
 
 ## Testing Strategy
 
