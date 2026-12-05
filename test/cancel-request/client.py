@@ -10,6 +10,7 @@ import asyncio
 
 from rassumfrassum.test2 import LspTestEndpoint, log
 
+
 async def main():
     """Test that $/cancelRequest properly cancels requests."""
 
@@ -17,14 +18,20 @@ async def main():
 
     # Initialize
     response = await client.initialize()
-    log("client", f"Got initialize response: {response.get('result', {}).get('serverInfo', {})}")
+    log(
+        "client",
+        f"Got initialize response: {response.get('result', {}).get('serverInfo', {})}",
+    )
 
     # Send a completion request that will be delayed by the servers
     log("client", "Sending slow completion request...")
-    req_id = await client.request('textDocument/completion', {
-        'textDocument': {'uri': 'file:///tmp/test.py'},
-        'position': {'line': 0, 'character': 0}
-    })
+    req_id = await client.request(
+        'textDocument/completion',
+        {
+            'textDocument': {'uri': 'file:///tmp/test.py'},
+            'position': {'line': 0, 'character': 0},
+        },
+    )
 
     # Give rass time to forward the request to servers before cancelling
     await asyncio.sleep(0.1)
@@ -51,7 +58,9 @@ async def main():
             replies.append(msg)
 
     # Verify we got one from each server
-    assert servers == {'s1', 's2'}, f"Expected notifications from s1 and s2, got {servers}"
+    assert servers == {'s1', 's2'}, (
+        f"Expected notifications from s1 and s2, got {servers}"
+    )
     assert len(replies) == 1, f"Expected one reply, got {replies}"
     assert replies[0].get('error', {}).get('code') == -32800, replies[0]
 
@@ -62,13 +71,15 @@ async def main():
     try:
         msg = await client.read_message(timeout_sec=2.5)
         # If we get here, we got a message when we shouldn't have
-        raise AssertionError(f"Expected no response to cancelled request, but got: {msg}")
+        raise AssertionError(
+            f"Expected no response to cancelled request, but got: {msg}"
+        )
     except asyncio.TimeoutError:
         # This is what we expect - no message arrived
         log("client", "Cancelled request response was correctly blocked!")
-        pass
 
     await client.byebye()
+
 
 if __name__ == '__main__':
     asyncio.run(main())

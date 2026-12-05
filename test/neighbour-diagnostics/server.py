@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 """Server with pull diagnostics: an error while an open document has "boom"."""
+
 import argparse
 
 from rassumfrassum.test2 import make_diagnostic, run_toy_server
@@ -11,8 +12,10 @@ args = parser.parse_args()
 
 docs = {}
 
+
 def did_change(params):
     docs[params['textDocument']['uri']] = params['contentChanges'][-1]['text']
+
 
 def diagnostic(msg_id, params):
     uri = params['textDocument']['uri']
@@ -28,6 +31,7 @@ def diagnostic(msg_id, params):
         'resultId': result_id,
         'items': [make_diagnostic(0, 0, 1, 1, 'boom')] if boom else [],
     }
+
 
 run_toy_server(
     name=args.name,

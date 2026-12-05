@@ -18,6 +18,7 @@ args = parser.parse_args()
 
 CONFIG_REQ_ID = 999
 
+
 async def main():
     reader = await create_stdin_reader()
     writer = await create_stdout_writer()
@@ -36,26 +37,42 @@ async def main():
 
         if msg_id is not None and method:
             if method == 'initialize':
-                await send({'jsonrpc': '2.0', 'id': msg_id, 'result': {
-                    'capabilities': {},
-                    'serverInfo': {'name': args.name, 'version': '1.0'},
-                }})
+                await send(
+                    {
+                        'jsonrpc': '2.0',
+                        'id': msg_id,
+                        'result': {
+                            'capabilities': {},
+                            'serverInfo': {'name': args.name, 'version': '1.0'},
+                        },
+                    }
+                )
             elif method == 'shutdown':
                 await send({'jsonrpc': '2.0', 'id': msg_id, 'result': None})
                 break
         elif method and msg_id is None:
             if method == 'initialized':
                 log(args.name, "Sending workspace/configuration request")
-                await send({'jsonrpc': '2.0', 'id': CONFIG_REQ_ID,
-                            'method': 'workspace/configuration',
-                            'params': {'items': [{'section': 'myserver'}]}})
+                await send(
+                    {
+                        'jsonrpc': '2.0',
+                        'id': CONFIG_REQ_ID,
+                        'method': 'workspace/configuration',
+                        'params': {'items': [{'section': 'myserver'}]},
+                    }
+                )
         elif msg_id is not None and method is None:
             if msg_id == CONFIG_REQ_ID:
                 result = msg.get('result') or []
                 received = result[0] if result else None
                 log(args.name, f"Got config: {received}")
-                await send({'jsonrpc': '2.0',
-                            'method': 'rass-test/configReceived',
-                            'params': {'server': args.name, 'config': received}})
+                await send(
+                    {
+                        'jsonrpc': '2.0',
+                        'method': 'rass-test/configReceived',
+                        'params': {'server': args.name, 'config': received},
+                    }
+                )
+
 
 asyncio.run(main())

@@ -11,16 +11,16 @@ from . import __version__
 from .preset import load_preset
 from .rassum import run_multiplexer
 from .util import (
+    LOG_DEBUG,
+    LOG_EVENT,
+    LOG_INFO,
+    LOG_SILENT,
+    LOG_TRACE,
+    LOG_WARN,
     error,
     log,
     set_log_level,
     set_max_log_length,
-    LOG_SILENT,
-    LOG_WARN,
-    LOG_INFO,
-    LOG_DEBUG,
-    LOG_EVENT,
-    LOG_TRACE,
 )
 
 

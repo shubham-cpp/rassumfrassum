@@ -8,6 +8,7 @@ import asyncio
 
 from rassumfrassum.test2 import LspTestEndpoint, log
 
+
 async def main():
     """Test that tardy initialize responses are dropped."""
 
@@ -18,7 +19,10 @@ async def main():
     result = response['result']
     server_info = result.get('serverInfo', {})
 
-    log("client", f"Got initialize response from: {server_info.get('name', 'unknown')}")
+    log(
+        "client",
+        f"Got initialize response from: {server_info.get('name', 'unknown')}",
+    )
 
     # Wait for potential tardy response from S2
     # S2 delays 3000, aggregation timeout is 2500
@@ -31,6 +35,7 @@ async def main():
     log("client", "Tardy initialize response was correctly dropped!")
 
     await client.byebye()
+
 
 if __name__ == '__main__':
     asyncio.run(main())

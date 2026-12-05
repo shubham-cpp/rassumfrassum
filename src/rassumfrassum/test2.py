@@ -10,25 +10,39 @@ import os
 import signal
 import subprocess
 import sys
-from typing import Any, Callable, cast
+from collections.abc import Callable
+from typing import Any, cast
 
-from .json import JSON, read_message, write_message, read_message_sync, write_message_sync
+from .json import (
+    JSON,
+    read_message,
+    write_message,
+    write_message_sync,
+)
 from .stdio import create_stdin_reader, create_stdout_writer
+
 
 def log(who: str, msg: str) -> None:
     """Log to stderr."""
     print(f"[{who}] {msg}", file=sys.stderr, flush=True)
 
-def make_diagnostic(line: int, char_start: int, char_end: int,
-                    severity: int, message: str, source: str | None = None) -> JSON:
+
+def make_diagnostic(
+    line: int,
+    char_start: int,
+    char_end: int,
+    severity: int,
+    message: str,
+    source: str | None = None,
+) -> JSON:
     """Create a diagnostic object."""
     diag: JSON = {
         'range': {
             'start': {'line': line, 'character': char_start},
-            'end': {'line': line, 'character': char_end}
+            'end': {'line': line, 'character': char_end},
         },
         'severity': severity,
-        'message': message
+        'message': message,
     }
     if source:
         diag['source'] = source
@@ -38,7 +52,12 @@ def make_diagnostic(line: int, char_start: int, char_end: int,
 class LspTestEndpoint:
     """Async LSP test helper."""
 
-    def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, name: str):
+    def __init__(
+        self,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        name: str,
+    ):
         self.reader = reader
         self.writer = writer
         self.name = name
@@ -70,13 +89,17 @@ class LspTestEndpoint:
         asyncio.TimeoutError on timeout.
         """
         if self._inbox:
-            raise AssertionError(f"Expected EOF, but inbox has: {self._inbox[0]}")
-        msg = await asyncio.wait_for(read_message(self.reader), timeout=timeout_sec)
+            raise AssertionError(
+                f"Expected EOF, but inbox has: {self._inbox[0]}"
+            )
+        msg = await asyncio.wait_for(
+            read_message(self.reader), timeout=timeout_sec
+        )
         if msg is not None:
             raise AssertionError(f"Expected EOF, but got: {msg}")
 
     @staticmethod
-    async def create(name : str = "client") -> 'LspTestEndpoint':
+    async def create(name: str = "client") -> 'LspTestEndpoint':
         """Create an LSP test endpoint connected to stdin/stdout."""
         reader = await create_stdin_reader()
         writer = await create_stdout_writer()
@@ -120,8 +143,7 @@ class LspTestEndpoint:
         if self._inbox:
             return self._inbox.pop(0)
         msg = await asyncio.wait_for(
-            read_message(self.reader),
-            timeout=timeout_sec
+            read_message(self.reader), timeout=timeout_sec
         )
         if not msg:
             raise EOFError("EOF while waiting for message")
@@ -130,7 +152,8 @@ class LspTestEndpoint:
     async def read_notification(self, method: str) -> JSON:
         """Read messages until we get a notification with the given method."""
         kept = self._take_from_inbox(
-            lambda m: 'id' not in m and m.get('method') == method)
+            lambda m: 'id' not in m and m.get('method') == method
+        )
         if kept is not None:
             return kept['params']
         while True:
@@ -154,7 +177,8 @@ class LspTestEndpoint:
     async def read_request(self, method) -> tuple[int, JSON]:
         """Read messages until we get a request for the given method"""
         kept = self._take_from_inbox(
-            lambda m: 'id' in m and m.get('method') == method)
+            lambda m: 'id' in m and m.get('method') == method
+        )
         if kept is not None:
             return (kept["id"], cast(JSON, kept.get('params')))
         while True:
@@ -172,7 +196,7 @@ class LspTestEndpoint:
                 self._inbox.append(msg)
                 continue
 
-            if  msg["method"] == method:
+            if msg["method"] == method:
                 return (msg["id"], cast(JSON, msg.get('params')))
             log(self.name, f"Skipping uninteresting request: {msg}")
             self._inbox.append(msg)
@@ -180,7 +204,8 @@ class LspTestEndpoint:
     async def read_response(self, req_id: int) -> JSON:
         """Read messages until we get a response with the given id."""
         kept = self._take_from_inbox(
-            lambda m: 'method' not in m and m.get('id') == req_id)
+            lambda m: 'method' not in m and m.get('id') == req_id
+        )
         if kept is not None:
             return kept
         while True:
@@ -196,7 +221,10 @@ class LspTestEndpoint:
 
             # Skip server requests (have both 'id' and 'method')
             if 'method' in msg:
-                log(self.name, f"Skipping server request: {msg.get('method')} id={msg['id']}")
+                log(
+                    self.name,
+                    f"Skipping server request: {msg.get('method')} id={msg['id']}",
+                )
                 self._inbox.append(msg)
                 continue
 
@@ -292,11 +320,12 @@ class LspTestEndpoint:
         no skipped message is waiting in the inbox.
         """
         if self._inbox:
-            raise AssertionError(f"Expected no message, but inbox has: {self._inbox[0]}")
+            raise AssertionError(
+                f"Expected no message, but inbox has: {self._inbox[0]}"
+            )
         try:
             msg = await asyncio.wait_for(
-                read_message(self.reader),
-                timeout=timeout_sec
+                read_message(self.reader), timeout=timeout_sec
             )
             raise AssertionError(f"Expected no message, but got: {msg}")
         except asyncio.TimeoutError:
@@ -331,15 +360,13 @@ async def _run_toy_server_async(
         opts.record_msg('out', response, method)
         await write_message(writer, response)
 
-    async def handle_async_request(msg_id: int, method: str, params: JSON | None, handler):
+    async def handle_async_request(
+        msg_id: int, method: str, params: JSON | None, handler
+    ):
         """Handle a single async request."""
         try:
             result = await handler(msg_id, params)
-            response = {
-                'jsonrpc': '2.0',
-                'id': msg_id,
-                'result': result
-            }
+            response = {'jsonrpc': '2.0', 'id': msg_id, 'result': result}
             await reply(method, response)
         except Exception as e:
             log(name, f"Error in async handler for {method}: {e}")
@@ -370,10 +397,15 @@ async def _run_toy_server_async(
                 elif method in raw_request_handlers:
                     # Raw handler - it will send messages itself
                     handler = raw_request_handlers[method]
+
                     def send_msg(msg: JSON, method=method, msg_id=msg_id):
                         opts.record_msg(
-                            'out', msg, method if msg.get('id') == msg_id else None)
+                            'out',
+                            msg,
+                            method if msg.get('id') == msg_id else None,
+                        )
                         write_message_sync(msg)
+
                     handler(msg_id, params, send_msg)
                 elif method in request_handlers:
                     handler = request_handlers[method]
@@ -381,7 +413,11 @@ async def _run_toy_server_async(
                     # Check if handler is async
                     if inspect.iscoroutinefunction(handler):
                         # Spawn async handler as a task
-                        task = asyncio.create_task(handle_async_request(msg_id, method, params, handler))
+                        task = asyncio.create_task(
+                            handle_async_request(
+                                msg_id, method, params, handler
+                            )
+                        )
                         tasks.append(task)
                     else:
                         # Call sync handler directly
@@ -389,12 +425,14 @@ async def _run_toy_server_async(
                         response = {
                             'jsonrpc': '2.0',
                             'id': msg_id,
-                            'result': result
+                            'result': result,
                         }
                         if method == 'initialize':
                             opts.report_env()
                             if opts.initialize_delay:
-                                await asyncio.sleep(opts.initialize_delay / 1000)
+                                await asyncio.sleep(
+                                    opts.initialize_delay / 1000
+                                )
                         await reply(method, response)
                         if method == 'initialize':
                             initialized = True
@@ -417,7 +455,10 @@ async def _run_toy_server_async(
                     log(name, "Ignoring exit (--ignore-exit)")
                 elif method == 'exit' and opts.waits_for_exit:
                     rc = 0 if shutdown_seen else 1
-                    log(name, f"exit after {'' if shutdown_seen else 'no '}shutdown: rc={rc}")
+                    log(
+                        name,
+                        f"exit after {'' if shutdown_seen else 'no '}shutdown: rc={rc}",
+                    )
                     should_stop = True
                 elif method in notification_handlers:
                     notification_handlers[method](params)
@@ -426,18 +467,31 @@ async def _run_toy_server_async(
 
             # Handle responses from client (e.g., workspace/configuration response)
             elif msg_id == 999 and method is None:
-                log(name, f"Got response to workspace/configuration request: {message}")
+                log(
+                    name,
+                    f"Got response to workspace/configuration request: {message}",
+                )
                 # Validate response and send notification if correct
                 result = message.get('result')
-                if (isinstance(result, list) and len(result) == 1 and
-                    isinstance(result[0], dict) and result[0].get('pythonPath') == '/usr/bin/python3'):
+                if (
+                    isinstance(result, list)
+                    and len(result) == 1
+                    and isinstance(result[0], dict)
+                    and result[0].get('pythonPath') == '/usr/bin/python3'
+                ):
                     # Response is correct, send success notification
-                    await write_message(writer, {
-                        'jsonrpc': '2.0',
-                        'method': 'custom/requestResponseOk',
-                        'params': {'server': name}
-                    })
-                    log(name, "Response validation passed, sent success notification")
+                    await write_message(
+                        writer,
+                        {
+                            'jsonrpc': '2.0',
+                            'method': 'custom/requestResponseOk',
+                            'params': {'server': name},
+                        },
+                    )
+                    log(
+                        name,
+                        "Response validation passed, sent success notification",
+                    )
                 else:
                     log(name, f"Response validation FAILED: {result}")
 
@@ -460,31 +514,62 @@ def toy_options(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     namespace to run_toy_server(..., opts=args).
     """
     g = parser.add_argument_group('toy server options (test2.toy_options)')
-    g.add_argument('--record', metavar='FILE',
-                   help='append one JSON line per message in or out, '
-                   'and {"exit": rc} last')
-    g.add_argument('--pid-file', metavar='FILE',
-                   help="write this process's pid at start")
-    g.add_argument('--crash-on', metavar='METHOD',
-                   help='exit 3 at once when METHOD arrives')
-    g.add_argument('--stall-stdin', action='store_true',
-                   help='after answering initialize, stop reading stdin')
-    g.add_argument('--initialize-delay', metavar='MS', type=int, default=0,
-                   help='delay the initialize reply by MS milliseconds')
-    g.add_argument('--report-env', metavar='VAR', action='append', default=[],
-                   help='at initialize, record {"env": {VAR: value-or-null}} '
-                   '(repeatable; needs --record)')
-    g.add_argument('--lsp-exit', action='store_true',
-                   help='keep reading after shutdown; on exit, exit 0 if '
-                   'shutdown came first, else 1')
-    g.add_argument('--ignore-exit', action='store_true',
-                   help='ignore exit, EOF on stdin and SIGTERM')
-    g.add_argument('--silent', action='store_true',
-                   help='after initialize, answer no request but shutdown '
-                   '(implies --lsp-exit)')
-    g.add_argument('--spawn-grandchild', action='store_true',
-                   help='at start, spawn a 600 s sleeper and append its '
-                   'pid to --pid-file')
+    g.add_argument(
+        '--record',
+        metavar='FILE',
+        help='append one JSON line per message in or out, '
+        'and {"exit": rc} last',
+    )
+    g.add_argument(
+        '--pid-file', metavar='FILE', help="write this process's pid at start"
+    )
+    g.add_argument(
+        '--crash-on',
+        metavar='METHOD',
+        help='exit 3 at once when METHOD arrives',
+    )
+    g.add_argument(
+        '--stall-stdin',
+        action='store_true',
+        help='after answering initialize, stop reading stdin',
+    )
+    g.add_argument(
+        '--initialize-delay',
+        metavar='MS',
+        type=int,
+        default=0,
+        help='delay the initialize reply by MS milliseconds',
+    )
+    g.add_argument(
+        '--report-env',
+        metavar='VAR',
+        action='append',
+        default=[],
+        help='at initialize, record {"env": {VAR: value-or-null}} '
+        '(repeatable; needs --record)',
+    )
+    g.add_argument(
+        '--lsp-exit',
+        action='store_true',
+        help='keep reading after shutdown; on exit, exit 0 if '
+        'shutdown came first, else 1',
+    )
+    g.add_argument(
+        '--ignore-exit',
+        action='store_true',
+        help='ignore exit, EOF on stdin and SIGTERM',
+    )
+    g.add_argument(
+        '--silent',
+        action='store_true',
+        help='after initialize, answer no request but shutdown '
+        '(implies --lsp-exit)',
+    )
+    g.add_argument(
+        '--spawn-grandchild',
+        action='store_true',
+        help='at start, spawn a 600 s sleeper and append its pid to --pid-file',
+    )
     return parser
 
 
@@ -494,6 +579,7 @@ class _ToyOpts:
     def __init__(self, ns: Any = None):
         def get(attr: str, default: Any = None) -> Any:
             return getattr(ns, attr, default) if ns is not None else default
+
         self.record: str | None = get('record')
         self.pid_file: str | None = get('pid_file')
         self.crash_on: str | None = get('crash_on')
@@ -511,7 +597,9 @@ class _ToyOpts:
             with open(self.record, 'a', encoding='utf-8') as f:
                 f.write(json.dumps(obj) + '\n')
 
-    def record_msg(self, direction: str, msg: JSON, method: str | None = None) -> None:
+    def record_msg(
+        self, direction: str, msg: JSON, method: str | None = None
+    ) -> None:
         """Record MSG.  METHOD names the request a response answers."""
         if not self.record:
             return
@@ -530,7 +618,9 @@ class _ToyOpts:
 
     def report_env(self) -> None:
         if self.report_env_vars:
-            self._append({'env': {v: os.environ.get(v) for v in self.report_env_vars}})
+            self._append(
+                {'env': {v: os.environ.get(v) for v in self.report_env_vars}}
+            )
 
     def crash(self, rc: int) -> None:
         log('toy', f"crashing with exit status {rc}")
@@ -544,8 +634,10 @@ class _ToyOpts:
             # Holds none of our stdio, so it never keeps a pipe open
             child = subprocess.Popen(
                 [sys.executable, '-c', 'import time; time.sleep(600)'],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL)
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
             pids.append(child.pid)
         if self.pid_file:
             with open(self.pid_file, 'w', encoding='utf-8') as f:
@@ -564,8 +656,11 @@ def pid_alive(pid: int) -> bool:
     """True if process PID exists and is not a zombie."""
     if sys.platform == 'win32':
         import ctypes
+
         kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
-        handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+        handle = kernel32.OpenProcess(
+            0x1000, False, pid
+        )  # QUERY_LIMITED_INFORMATION
         if not handle:
             return False
         try:
@@ -622,19 +717,21 @@ def run_toy_server(
     capabilities = {'hoverProvider': True, **(capabilities or {})}
 
     # Default handlers
-    default_request_handlers: dict[str, 'Callable[[int, JSON | None], JSON | None]'] = {
+    default_request_handlers: dict[
+        str, Callable[[int, JSON | None], JSON | None]
+    ] = {
         'initialize': lambda msg_id, params: {
             'capabilities': capabilities,
-            'serverInfo': {'name': name, 'version': version}
+            'serverInfo': {'name': name, 'version': version},
         },
         'shutdown': lambda msg_id, params: None,
         'textDocument/hover': lambda msg_id, params: {
             "contents": {"kind": "markdown", "value": "oh yeah "},
             "range": {
                 "start": {"line": 0, "character": 5},
-                "end": {"line": 0, "character": 10}
-            }
-        }
+                "end": {"line": 0, "character": 10},
+            },
+        },
     }
 
     # Merge user handlers (user handlers override defaults)
@@ -649,11 +746,22 @@ def run_toy_server(
         raw_request_handlers = {}
 
     # Run the async implementation
-    rc = asyncio.run(_run_toy_server_async(name, version, capabilities, request_handlers, notification_handlers, raw_request_handlers, toy_opts))
+    rc = asyncio.run(
+        _run_toy_server_async(
+            name,
+            version,
+            capabilities,
+            request_handlers,
+            notification_handlers,
+            raw_request_handlers,
+            toy_opts,
+        )
+    )
     toy_opts.record_exit(rc)
     sys.exit(rc)
 
-def scaled_timeout(timeout: int | float) -> int | float:
+
+def scaled_timeout(timeout: float) -> int | float:
     """Scale timeout by TIMEOUT_SCALE environment variable (default 1.0)."""
     scale = float(os.environ.get('TIMEOUT_SCALE', '1.0'))
     return timeout * scale

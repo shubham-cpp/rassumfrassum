@@ -10,7 +10,7 @@ import os
 import sys
 import traceback
 from dataclasses import dataclass, field
-from typing import Optional, cast
+from typing import cast
 
 from .frassum import DirectResponse, PayloadItem, Server
 from .json import (
@@ -22,8 +22,8 @@ from .json import (
 from .json import (
     write_message as write_lsp_message,
 )
-from .util import event, log, warn, debug, error
 from .stdio import create_stdin_reader, create_stdout_writer
+from .util import debug, error, event, log, warn
 
 # JSONRPC request IDs can be strings or integers
 ReqId = str | int
@@ -32,19 +32,24 @@ ReqId = str | int
 SHUTDOWN_REPLY_TIMEOUT_S = 2.0
 
 # What a cancelled request gets.  Late server replies are dropped.
-REQUEST_CANCELLED_ERROR = {"code": -32800, "message": "[rass] request cancelled"}
+REQUEST_CANCELLED_ERROR = {
+    "code": -32800,
+    "message": "[rass] request cancelled",
+}
 
 # On cancel, these get the server's own reply, not -32800 (D6): the
 # server may have applied an edit or run a command anyway
-_NON_IDEMPOTENT = frozenset({
-    "workspace/executeCommand",
-    "textDocument/rename",
-    "workspace/willRenameFiles",
-    "workspace/willCreateFiles",
-    "workspace/willDeleteFiles",
-    "textDocument/willSaveWaitUntil",
-    "codeAction/resolve",
-})
+_NON_IDEMPOTENT = frozenset(
+    {
+        "workspace/executeCommand",
+        "textDocument/rename",
+        "workspace/willRenameFiles",
+        "workspace/willCreateFiles",
+        "workspace/willDeleteFiles",
+        "textDocument/willSaveWaitUntil",
+        "codeAction/resolve",
+    }
+)
 
 # After the client's 'exit' (or EOF), how long each reaping step
 # waits: servers get this long to exit, then SIGTERM, then SIGKILL
@@ -99,7 +104,7 @@ class AggregationState:
     method: str
     aggregate: dict[int, PayloadItem]
     dispatched: bool | str = False
-    timeout_task: Optional[asyncio.Task] = field(default=None)
+    timeout_task: asyncio.Task | None = field(default=None)
 
 
 def log_message(direction: str, message: JSON, method: str) -> None:
@@ -446,8 +451,9 @@ async def run_multiplexer(
             await _respond_to_client(ag.id, _reconstruct(ag), method)
             ag.dispatched = True
 
-    async def handle_client_request(req_id: ReqId, method: str,
-                                    params: JSON | None):
+    async def handle_client_request(
+        req_id: ReqId, method: str, params: JSON | None
+    ):
         """Handle a single client request (spawned task to avoid blocking)."""
         # Determine which servers to route to or get direct response
         result = await logic.on_client_request(
@@ -532,7 +538,7 @@ async def run_multiplexer(
             for proc, (is_error, payload) in zip(procs, replies):
                 if is_error:
                     warn(f"Server {proc.name} failed 'shutdown': {payload}")
-        except asyncio.TimeoutError:  # noqa: UP041 (Python 3.10)
+        except asyncio.TimeoutError:
             warn("Not all servers answered 'shutdown' in time")
         if req_id is not None:
             await _respond_to_client(req_id, {"result": None}, "shutdown")
@@ -555,7 +561,7 @@ async def run_multiplexer(
             waits = asyncio.gather(*(p.process.wait() for p in live))
             try:
                 await asyncio.wait_for(waits, EXIT_GRACE_S)
-            except asyncio.TimeoutError:  # noqa: UP041
+            except asyncio.TimeoutError:
                 pass
 
     async def reply_cancelled(req_id: ReqId, method: str) -> None:
@@ -609,7 +615,11 @@ async def run_multiplexer(
                                 p.stdin, {"jsonrpc": "2.0", "method": "exit"}
                             )
                             log_message(f"[{p.name}] -->", msg, method)
-                        except (BrokenPipeError, ConnectionResetError, RuntimeError):
+                        except (
+                            BrokenPipeError,
+                            ConnectionResetError,
+                            RuntimeError,
+                        ):
                             pass
                     break
 
@@ -641,7 +651,9 @@ async def run_multiplexer(
                             for p in target_procs:
                                 await write_lsp_message(p.stdin, msg)
                                 log_message(f"[{p.name}] -->", msg, method)
-                            await reply_cancelled(cancelled_id, cancelled_method)
+                            await reply_cancelled(
+                                cancelled_id, cancelled_method
+                            )
                     else:
                         await logic.on_client_notification(
                             method, msg.get("params", {})

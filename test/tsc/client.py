@@ -13,7 +13,9 @@ async def read_report(client, uri):
         method = message.get('method')
         if method == 'client/registerCapability':
             await client.respond(message['id'], None)
-        elif method == '$/streamDiagnostics' and message['params']['uri'] == uri:
+        elif (
+            method == '$/streamDiagnostics' and message['params']['uri'] == uri
+        ):
             return message['params']
         else:
             assert 'id' not in message, message
@@ -25,14 +27,17 @@ async def main():
     document = project / 'main.ts'
     uri = document.as_uri()
 
-    req_id = await client.request('initialize', {
-        'processId': None,
-        'rootUri': project.as_uri(),
-        'capabilities': {
-            'textDocument': {'$streamingDiagnostics': True},
-            'general': {'positionEncodings': ['utf-16']},
+    req_id = await client.request(
+        'initialize',
+        {
+            'processId': None,
+            'rootUri': project.as_uri(),
+            'capabilities': {
+                'textDocument': {'$streamingDiagnostics': True},
+                'general': {'positionEncodings': ['utf-16']},
+            },
         },
-    })
+    )
     response = await client.read_response(req_id)
     assert 'error' not in response, response
     assert response['result']['capabilities'], response
@@ -40,14 +45,17 @@ async def main():
 
     # The first internal pull has no previousResultId. Sending null
     # instead of omitting it makes tsc reject the request.
-    await client.notify('textDocument/didOpen', {
-        'textDocument': {
-            'uri': uri,
-            'languageId': 'typescript',
-            'version': 1,
-            'text': document.read_text(),
+    await client.notify(
+        'textDocument/didOpen',
+        {
+            'textDocument': {
+                'uri': uri,
+                'languageId': 'typescript',
+                'version': 1,
+                'text': document.read_text(),
+            },
         },
-    })
+    )
     report = await asyncio.wait_for(
         read_report(client, uri), scaled_timeout(10)
     )
@@ -60,10 +68,13 @@ async def main():
     assert diagnostics[0]['severity'] == 1, diagnostics
 
     # Fix the error in memory and check that subsequent pulls still work.
-    await client.notify('textDocument/didChange', {
-        'textDocument': {'uri': uri, 'version': 2},
-        'contentChanges': [{'text': 'const value: number = 42;\n'}],
-    })
+    await client.notify(
+        'textDocument/didChange',
+        {
+            'textDocument': {'uri': uri, 'version': 2},
+            'contentChanges': [{'text': 'const value: number = 42;\n'}],
+        },
+    )
     updated = await asyncio.wait_for(
         read_report(client, uri), scaled_timeout(10)
     )

@@ -6,8 +6,9 @@ Test client for TypeScript preset with ESLint.
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
 from rassumfrassum.json import write_message
+from rassumfrassum.test2 import LspTestEndpoint, log
+
 
 async def main():
     """Test ESLint diagnostics via TypeScript preset."""
@@ -54,8 +55,10 @@ async def main():
         'textDocument/didOpen',
         {
             'textDocument': {
-                'uri': file_uri, 'languageId': 'typescript',
-                'version': 1, 'text': file_content,
+                'uri': file_uri,
+                'languageId': 'typescript',
+                'version': 1,
+                'text': file_content,
             }
         },
     )
@@ -87,9 +90,9 @@ async def main():
     log(client.name, f"Sent null configuration response #{sreq_id2}")
 
     # Read pushed diagnostics (push notification)
-    push_diags = (await client.read_notification(
-        'textDocument/publishDiagnostics'
-    )).get('diagnostics', [])
+    push_diags = (
+        await client.read_notification('textDocument/publishDiagnostics')
+    ).get('diagnostics', [])
     log(client.name, f"Got {len(push_diags)} pushed diagnostics")
 
     # JT@2026-01-07: Use to check here that at least 1 diagnostic was

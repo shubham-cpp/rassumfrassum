@@ -7,6 +7,7 @@ import asyncio
 
 from rassumfrassum.test2 import LspTestEndpoint
 
+
 async def main():
     """Send initialize and shutdown to real servers."""
 
@@ -22,6 +23,7 @@ async def main():
 
     # Shutdown
     await client.byebye()
+
 
 if __name__ == '__main__':
     asyncio.run(main())

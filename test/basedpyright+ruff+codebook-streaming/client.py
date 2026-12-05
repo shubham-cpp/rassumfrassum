@@ -6,7 +6,8 @@ Tests three-server diagnostic streaming (no aggregation).
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, scaled_timeout, log
+from rassumfrassum.test2 import LspTestEndpoint, log, scaled_timeout
+
 
 async def main():
     """Test three-server diagnostics with tardy updates."""
@@ -21,36 +22,42 @@ async def main():
 
     # Open documents with errors
     log("client", "Opening test1.py")
-    await client.notify('textDocument/didOpen', {
-        'textDocument': {
-            'uri': 'file:///tmp/test1.py',
-            'version': 1,
-            'languageId': 'python',
-            'text': '''\
+    await client.notify(
+        'textDocument/didOpen',
+        {
+            'textDocument': {
+                'uri': 'file:///tmp/test1.py',
+                'version': 1,
+                'languageId': 'python',
+                'text': '''\
 # This is a tset comment
 def foo(x: int) -> int:
     return x;
 
 foo("wrong");  # Type error: passing str to int
-'''
-        }
-    })
+''',
+            }
+        },
+    )
 
     log("client", "Opening test2.py")
-    await client.notify('textDocument/didOpen', {
-        'textDocument': {
-            'uri': 'file:///tmp/test2.py',
-            'version': 1,
-            'languageId': 'python',
-            'text': '''\
+    await client.notify(
+        'textDocument/didOpen',
+        {
+            'textDocument': {
+                'uri': 'file:///tmp/test2.py',
+                'version': 1,
+                'languageId': 'python',
+                'text': '''\
 # Speling mistake here
 def bar(s: str) -> str:
     return s.upper();
 
 bar(42);  # Type error: passing int to str
-'''
-        }
-    })
+''',
+            }
+        },
+    )
 
     # Diagnostics sources each file settles on
     EXPECTED = {'Ruff': 2, 'Codebook': 1, 'basedpyright': 2}
@@ -60,7 +67,10 @@ bar(42);  # Type error: passing int to str
 
     def settled():
         return all(
-            {s: len(d) for s, d in diagnostics_by_uri_and_source.get(uri, {}).items()}
+            {
+                s: len(d)
+                for s, d in diagnostics_by_uri_and_source.get(uri, {}).items()
+            }
             == EXPECTED
             for uri in URIS
         )
@@ -74,8 +84,13 @@ bar(42);  # Type error: passing int to str
 
             if diags:
                 source = diags[0].get('source', 'unknown')
-                diagnostics_by_uri_and_source.setdefault(uri, {})[source] = diags
-                log("client", f"Got {len(diags)} diagnostic(s) from {source} for {uri}")
+                diagnostics_by_uri_and_source.setdefault(uri, {})[source] = (
+                    diags
+                )
+                log(
+                    "client",
+                    f"Got {len(diags)} diagnostic(s) from {source} for {uri}",
+                )
 
     # Servers can be slow to report under load, so wait for the
     # expected diagnostics instead of for a fixed time
@@ -99,12 +114,21 @@ bar(42);  # Type error: passing int to str
         log("client", f"  Sources: {sources_count}")
 
         # Assertions: expect exactly 5 diagnostics per file from all 3 servers
-        assert total_diags == 5, f"Expected 5 diagnostics for {uri}, got {total_diags}"
-        assert sources_count.get('Ruff', 0) == 2, f"Expected 2 Ruff diagnostics for {uri}, got {sources_count.get('Ruff', 0)}"
-        assert sources_count.get('Codebook', 0) == 1, f"Expected 1 Codebook diagnostic for {uri}, got {sources_count.get('Codebook', 0)}"
-        assert sources_count.get('basedpyright', 0) == 2, f"Expected 2 basedpyright diagnostics for {uri}, got {sources_count.get('basedpyright', 0)}"
+        assert total_diags == 5, (
+            f"Expected 5 diagnostics for {uri}, got {total_diags}"
+        )
+        assert sources_count.get('Ruff', 0) == 2, (
+            f"Expected 2 Ruff diagnostics for {uri}, got {sources_count.get('Ruff', 0)}"
+        )
+        assert sources_count.get('Codebook', 0) == 1, (
+            f"Expected 1 Codebook diagnostic for {uri}, got {sources_count.get('Codebook', 0)}"
+        )
+        assert sources_count.get('basedpyright', 0) == 2, (
+            f"Expected 2 basedpyright diagnostics for {uri}, got {sources_count.get('basedpyright', 0)}"
+        )
 
     await client.byebye()
+
 
 if __name__ == '__main__':
     asyncio.run(main())

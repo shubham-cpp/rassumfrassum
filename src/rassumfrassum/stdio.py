@@ -5,9 +5,7 @@ On Windows, this is unfortunately more complicated
 
 import asyncio
 import platform
-import socket
 import sys
-import threading
 
 
 async def create_stdin_reader() -> asyncio.StreamReader:
@@ -81,11 +79,9 @@ class _WindowsStdoutWriter:
 
     def close(self):
         """Close the writer."""
-        pass
 
     async def wait_closed(self):
         """Wait for close to complete."""
-        pass
 
 
 async def create_stdout_writer() -> asyncio.StreamWriter:

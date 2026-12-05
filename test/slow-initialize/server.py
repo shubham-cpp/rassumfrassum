@@ -6,7 +6,7 @@ Server that can delay its initialize response and provide definitions.
 import argparse
 import time
 
-from rassumfrassum.test2 import run_toy_server, log
+from rassumfrassum.test2 import log, run_toy_server
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', required=True)

@@ -10,6 +10,7 @@ import time
 
 from rassumfrassum.test2 import LspTestEndpoint, log
 
+
 async def main():
     """Send three textDocument/diagnostic requests back-to-back."""
 
@@ -19,14 +20,17 @@ async def main():
     await client.initialize()
 
     # Open a document
-    await client.notify('textDocument/didOpen', {
-        'textDocument': {
-            'uri': 'file:///tmp/test.py',
-            'languageId': 'python',
-            'version': 1,
-            'text': 'print("hello")\n'
-        }
-    })
+    await client.notify(
+        'textDocument/didOpen',
+        {
+            'textDocument': {
+                'uri': 'file:///tmp/test.py',
+                'languageId': 'python',
+                'version': 1,
+                'text': 'print("hello")\n',
+            }
+        },
+    )
 
     # Send three slow requests back-to-back
     log("client", "Sending 3 dummy/slowRequest requests")
@@ -60,15 +64,29 @@ async def main():
 
     # Allow some tolerance for timing
     if elapsed < 4:
-        log("client", f"ERROR: Took {elapsed:.2f}s - too fast, something's wrong!")
-        raise AssertionError(f"Expected ~5s (parallel), but took {elapsed:.2f}s")
+        log(
+            "client",
+            f"ERROR: Took {elapsed:.2f}s - too fast, something's wrong!",
+        )
+        raise AssertionError(
+            f"Expected ~5s (parallel), but took {elapsed:.2f}s"
+        )
     elif elapsed > 7:
-        log("client", f"ERROR: Took {elapsed:.2f}s - too slow, not parallel enough!")
-        raise AssertionError(f"Expected ~5s (parallel), but took {elapsed:.2f}s")
+        log(
+            "client",
+            f"ERROR: Took {elapsed:.2f}s - too slow, not parallel enough!",
+        )
+        raise AssertionError(
+            f"Expected ~5s (parallel), but took {elapsed:.2f}s"
+        )
     else:
-        log("client", f"SUCCESS: Took {elapsed:.2f}s - responses handled in parallel as expected")
+        log(
+            "client",
+            f"SUCCESS: Took {elapsed:.2f}s - responses handled in parallel as expected",
+        )
 
     await client.byebye()
+
 
 if __name__ == '__main__':
     asyncio.run(main())

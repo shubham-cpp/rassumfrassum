@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from functools import reduce
 from pathlib import PurePosixPath
-from typing import Any, Optional, cast
+from typing import Any, cast
 from urllib.parse import unquote, urlparse
 
 from .json import JSON
@@ -48,7 +48,7 @@ class LspDocument:
     inflight_pushes: dict[int, list] = field(
         default_factory=dict
     )  # server_id -> diagnostics
-    push_diags_timer: Optional[asyncio.Task] = None
+    push_diags_timer: asyncio.Task | None = None
     push_dispatched: bool = False
     inflight_pulls: dict[int, str | int] = field(
         default_factory=dict
@@ -185,7 +185,11 @@ class LspLogic:
 
         # Route codeAction to all supporting servers
         elif method == 'textDocument/codeAction':
-            return [s for s in servers if supported(s.caps.get('codeActionProvider'))]
+            return [
+                s
+                for s in servers
+                if supported(s.caps.get('codeActionProvider'))
+            ]
 
         # Route location-based requests to all supporting servers
         elif cap := {
@@ -203,7 +207,11 @@ class LspLogic:
 
         # Completions is special
         elif method == 'textDocument/completion':
-            cands = [s for s in servers if supported(s.caps.get('completionProvider'))]
+            cands = [
+                s
+                for s in servers
+                if supported(s.caps.get('completionProvider'))
+            ]
             if len(cands) <= 1:
                 return cands
             if k := params.get("context", {}).get("triggerCharacter"):
@@ -341,7 +349,9 @@ class LspLogic:
                     method,
                     {
                         **params,
-                        'settings': _rass_overlay(params.get('settings'), server),
+                        'settings': _rass_overlay(
+                            params.get('settings'), server
+                        ),
                     },
                 )
         elif method == 'workspace/didChangeWatchedFiles' and (
@@ -918,7 +928,7 @@ class LspLogic:
         """
 
         async def doit(server: Server, uri: str, state: LspDocument):
-            req = { 'textDocument': {'uri': uri} }
+            req = {'textDocument': {'uri': uri}}
             if (prev_id := state.inflight_pulls.get(id(server))) is not None:
                 req['previousResultId'] = prev_id
             is_error, pull_response = await self.request_server(

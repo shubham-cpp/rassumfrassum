@@ -17,8 +17,8 @@ Example:
 """
 
 import asyncio
-import sys
 import os
+import sys
 from pathlib import Path
 
 

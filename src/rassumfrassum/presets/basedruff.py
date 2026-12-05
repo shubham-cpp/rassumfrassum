@@ -1,9 +1,2 @@
 def servers():
-    return [
-        ['basedpyright-langserver', '--stdio'],
-        ['ruff', 'server']
-    ]
-
-
-
-
+    return [['basedpyright-langserver', '--stdio'], ['ruff', 'server']]

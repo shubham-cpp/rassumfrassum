@@ -10,6 +10,7 @@ import asyncio
 
 from rassumfrassum.test2 import LspTestEndpoint, log
 
+
 async def main():
     client = await LspTestEndpoint.create()
     await client.initialize()
@@ -22,14 +23,19 @@ async def main():
 
     # Respond with a config containing a 'rass' overlay for the second server
     for req_id in req_ids:
-        await client.respond(req_id, [
-            {
-                'commonOption': 'common',
-                'rass': {
-                    's2': {'extraOption': 'extra'},  # matches server-reported name 's2'
-                },
-            }
-        ])
+        await client.respond(
+            req_id,
+            [
+                {
+                    'commonOption': 'common',
+                    'rass': {
+                        's2': {
+                            'extraOption': 'extra'
+                        },  # matches server-reported name 's2'
+                    },
+                }
+            ],
+        )
 
     # Collect what each server actually received after rass filtering
     reports = {}
@@ -39,15 +45,19 @@ async def main():
         log('client', f"Got report from {notif['server']}: {notif['config']}")
 
     # s1 matched no regex: receives only generic options, no 'rass' key
-    assert reports['s1'] == {'commonOption': 'common'}, \
+    assert reports['s1'] == {'commonOption': 'common'}, (
         f"s1 expected common only, got: {reports['s1']}"
+    )
 
     # s2 matched '#1': receives generic options merged with overlay
-    assert reports['s2'] == {'commonOption': 'common', 'extraOption': 'extra'}, \
-        f"s2 expected merged opts, got: {reports['s2']}"
+    assert reports['s2'] == {
+        'commonOption': 'common',
+        'extraOption': 'extra',
+    }, f"s2 expected merged opts, got: {reports['s2']}"
 
     log('client', 'All assertions passed')
     await client.byebye()
+
 
 if __name__ == '__main__':
     asyncio.run(main())

@@ -31,24 +31,30 @@ async def main():
     )
 
     # Open file A with a typo
-    await client.notify('textDocument/didOpen', {
-        'textDocument': {
-            'uri': 'file:///tmp/fileA.py',
-            'version': 0,
-            'languageId': 'python',
-            'text': '# comment with typo: speling\nBLA=str;\n'
-        }
-    })
+    await client.notify(
+        'textDocument/didOpen',
+        {
+            'textDocument': {
+                'uri': 'file:///tmp/fileA.py',
+                'version': 0,
+                'languageId': 'python',
+                'text': '# comment with typo: speling\nBLA=str;\n',
+            }
+        },
+    )
 
     # Open file B with a typo
-    await client.notify('textDocument/didOpen', {
-        'textDocument': {
-            'uri': 'file:///tmp/fileB.py',
-            'version': 0,
-            'languageId': 'python',
-            'text': '# comment with typo: speling\n'
-        }
-    })
+    await client.notify(
+        'textDocument/didOpen',
+        {
+            'textDocument': {
+                'uri': 'file:///tmp/fileB.py',
+                'version': 0,
+                'languageId': 'python',
+                'text': '# comment with typo: speling\n',
+            }
+        },
+    )
 
     A = 'file:///tmp/fileA.py'
     B = 'file:///tmp/fileB.py'
@@ -76,34 +82,35 @@ async def main():
     # Servers can be slow to report under load, so wait for the
     # expected diagnostics instead of for a fixed time
     await asyncio.wait_for(
-        collect_diags(lambda: all(sources(u) == e for u, e in EXPECTED.items())),
+        collect_diags(
+            lambda: all(sources(u) == e for u, e in EXPECTED.items())
+        ),
         timeout=scaled_timeout(10),
     )
     a_before = diagnostics_by_uri[A]
     b_before = diagnostics_by_uri[B]
 
     # Now change fileA
-    await client.notify('textDocument/didChange', {
-        'textDocument': {
-            'uri': 'file:///tmp/fileA.py',
-            'version': 1
+    await client.notify(
+        'textDocument/didChange',
+        {
+            'textDocument': {'uri': 'file:///tmp/fileA.py', 'version': 1},
+            'contentChanges': [
+                {
+                    'text': '# changed comment, still has typo: speling\nBLA=str;\n'
+                }
+            ],
         },
-        'contentChanges': [{'text': '# changed comment, still has typo: speling\nBLA=str;\n'}]
-    })
-    await client.notify('workspace/didChangeWatchedFiles', {
-        "changes": [
-            {
-                "uri": 'file:///tmp/fileA.py',
-                "type": 2
-            }
-        ]
-    })
+    )
+    await client.notify(
+        'workspace/didChangeWatchedFiles',
+        {"changes": [{"uri": 'file:///tmp/fileA.py', "type": 2}]},
+    )
     # Save fileA
-    await client.notify('textDocument/didSave', {
-        'textDocument': {
-            'uri': 'file:///tmp/fileA.py'
-        }
-    })
+    await client.notify(
+        'textDocument/didSave',
+        {'textDocument': {'uri': 'file:///tmp/fileA.py'}},
+    )
 
     # Wait for fileA's complete re-report, then keep listening a bit,
     # since a wrongly cleared fileB could be published after it
@@ -117,12 +124,15 @@ async def main():
     except asyncio.TimeoutError:
         pass
 
-    assert diagnostics_by_uri[B] == b_before, "fileB should have kept diagnostics!"
+    assert diagnostics_by_uri[B] == b_before, (
+        "fileB should have kept diagnostics!"
+    )
     assert sources(A) == sorted(d['source'] for d in a_before), (
         "fileA should have kept diagnostics!"
     )
 
     await client.byebye()
+
 
 if __name__ == '__main__':
     asyncio.run(main())

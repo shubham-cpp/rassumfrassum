@@ -100,7 +100,10 @@ async def main():
 
         # Handle server requests (have both 'method' and 'id').
         if method and msg_id is not None and 'result' not in msg:
-            if method in ['client/unregisterCapability', 'client/registerCapability']:
+            if method in [
+                'client/unregisterCapability',
+                'client/registerCapability',
+            ]:
                 log(client.name, f"Responding to {method} #{msg_id}")
                 await client.respond(msg_id, None)
             elif method == 'workspace/configuration':

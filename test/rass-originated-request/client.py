@@ -9,6 +9,7 @@ import asyncio
 
 from rassumfrassum.test2 import LspTestEndpoint, log
 
+
 async def main():
     """Test rass-originated requests."""
 
@@ -28,11 +29,17 @@ async def main():
 
     # Verify the response
     assert 'value' in response, f"Expected 'value' in response: {response}"
-    assert response['value'] == 42, f"Expected value=42, got {response['value']}"
+    assert response['value'] == 42, (
+        f"Expected value=42, got {response['value']}"
+    )
 
-    log("client", "SUCCESS: Received correct response from rass-originated request")
+    log(
+        "client",
+        "SUCCESS: Received correct response from rass-originated request",
+    )
 
     await client.byebye()
+
 
 if __name__ == '__main__':
     asyncio.run(main())

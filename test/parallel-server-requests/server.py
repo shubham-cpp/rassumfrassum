@@ -3,7 +3,8 @@
 
 import asyncio
 
-from rassumfrassum.test2 import run_toy_server, log
+from rassumfrassum.test2 import log, run_toy_server
+
 
 async def handle_slow_request(msg_id, params):
     """Handle dummy/slowRequest with a 5-second delay."""
@@ -12,7 +13,8 @@ async def handle_slow_request(msg_id, params):
     log('async-server', f"Finished handling dummy/slowRequest id={msg_id}")
     return {'result': 'done'}
 
+
 run_toy_server(
     name='async-server',
-    request_handlers={'dummy/slowRequest': handle_slow_request}
+    request_handlers={'dummy/slowRequest': handle_slow_request},
 )

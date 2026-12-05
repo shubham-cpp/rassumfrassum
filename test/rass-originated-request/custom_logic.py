@@ -20,10 +20,16 @@ class CustomLogic(LspLogic):
             # Verify the response
             if not is_error and response == 42:
                 # Send notification back to client
-                await self.notify_client('dummy_server_notif', {'value': response})
+                await self.notify_client(
+                    'dummy_server_notif', {'value': response}
+                )
             else:
                 # Send error notification
                 await self.notify_client(
                     'dummy_server_notif',
-                    {'error': 'Unexpected response', 'is_error': is_error, 'response': response}
+                    {
+                        'error': 'Unexpected response',
+                        'is_error': is_error,
+                        'response': response,
+                    },
                 )

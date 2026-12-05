@@ -1,5 +1,5 @@
-from datetime import datetime
 import sys
+from datetime import datetime
 
 # Type aliases for presets
 ServerCommand = list[str]
@@ -18,25 +18,30 @@ LOG_TRACE = 5
 _current_log_level = LOG_EVENT
 _max_log_length = 4000
 
+
 def set_log_level(level: int) -> None:
     """Set the global log level."""
     global _current_log_level
     _current_log_level = level
 
+
 def get_log_level() -> int:
     """Get the current log level."""
     return _current_log_level
+
 
 def set_max_log_length(max_len: int) -> None:
     """Set the maximum log message length (0 = unlimited)."""
     global _max_log_length
     _max_log_length = max_len
 
+
 def _truncate(s: str) -> str:
     """Internal: truncate string if needed."""
     if _max_log_length <= 0 or len(s) <= _max_log_length:
         return s
     return f"{s[:_max_log_length]}... (truncated, {len(s)} bytes total)"
+
 
 def _log(prefix: str, s: str, min_level: int) -> None:
     """Internal: common logging implementation."""
@@ -46,32 +51,40 @@ def _log(prefix: str, s: str, min_level: int) -> None:
     timestamp = now.strftime("%H:%M:%S.%f")[:-3]
     print(f"{prefix}[{timestamp}] {_truncate(s)}", file=sys.stderr)
 
+
 def info(s: str):
     """Log info-level message (high-level events, lifecycle)."""
     _log("i", s, LOG_INFO)
+
 
 def debug(s: str):
     """Log debug-level message (method names, routing decisions)."""
     _log("d", s, LOG_DEBUG)
 
+
 def trace(s: str):
     """Log trace-level message (full protocol details)."""
     _log("t", s, LOG_TRACE)
+
 
 def warn(s: str):
     """Log warning message."""
     _log("W", "WARN: " + s, LOG_WARN)
 
+
 def error(s: str):
     """Log error message."""
     _log("E", "ERROR: " + s, LOG_WARN)
+
 
 def event(s: str):
     """Log JSONRPC protocol event."""
     _log("e", s, LOG_EVENT)
 
+
 # Alias for backward compatibility
 log = info
+
 
 def is_scalar(v):
     return not isinstance(v, (dict, list, set, tuple))
@@ -83,6 +96,7 @@ def supported(value) -> bool:
     LSP capabilities are absent, `false`, `true` or an options object.
     An empty options object `{}` still means support."""
     return value is not None and value is not False
+
 
 def dmerge(d1: dict, d2: dict):
     """Merge d2 into d1 destructively.

@@ -2,11 +2,11 @@
 
 import os
 import shutil
+from typing import Any, cast
 
 from rassumfrassum.frassum import LspLogic, Server
 from rassumfrassum.json import JSON
 from rassumfrassum.util import dmerge, info
-from typing import cast, Any
 
 
 def _find_workspace_folder(scope_uri: str) -> dict | None:
@@ -40,8 +40,11 @@ def _eslint_config(workspace_folder: dict | None = None) -> dict:
         'nodePath': None,
         'experimental': {},
         'codeAction': {
-            'disableRuleComment': { 'enable': True, 'location': 'separateLine', },
-            'showDocumentation': { 'enable': True },
+            'disableRuleComment': {
+                'enable': True,
+                'location': 'separateLine',
+            },
+            'showDocumentation': {'enable': True},
         },
     }
     if workspace_folder:

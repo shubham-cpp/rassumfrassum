@@ -7,6 +7,7 @@ import asyncio
 
 from rassumfrassum.test2 import LspTestEndpoint, log
 
+
 async def main():
     """Send a sequence of LSP messages and handle server requests."""
 
@@ -28,9 +29,10 @@ async def main():
 
     for i in range(2):
         _msg = await client.read_notification('custom/requestResponseOk')
-        log("client", f"Got success notification {i+1}")
+        log("client", f"Got success notification {i + 1}")
 
     await client.byebye()
+
 
 if __name__ == '__main__':
     asyncio.run(main())

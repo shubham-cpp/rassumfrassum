@@ -71,10 +71,12 @@ async def main():
         capabilities=capabilities, rootUri=f"file://{test_project}"
     )
     server_caps = init_response.get('result', {}).get('capabilities', {})
-    assert server_caps.get('documentSymbolProvider'), \
+    assert server_caps.get('documentSymbolProvider'), (
         "Expected documentSymbolProvider in merged capabilities"
-    assert server_caps.get('hoverProvider'), \
+    )
+    assert server_caps.get('hoverProvider'), (
         "Expected hoverProvider in merged capabilities"
+    )
 
     # Open the .vue single-file component
     file_path = os.path.join(test_project, "src/App.vue")
@@ -87,8 +89,10 @@ async def main():
         'textDocument/didOpen',
         {
             'textDocument': {
-                'uri': file_uri, 'languageId': 'vue',
-                'version': 1, 'text': file_content,
+                'uri': file_uri,
+                'languageId': 'vue',
+                'version': 1,
+                'text': file_content,
             }
         },
     )
@@ -102,8 +106,9 @@ async def main():
     response = await pump_until_response(client, req_id)
     names = symbol_names(response.get('result'))
     log(client.name, f"Got symbols: {names}")
-    assert 'greeting' in names and 'shout' in names, \
+    assert 'greeting' in names and 'shout' in names, (
         f"Expected 'greeting' and 'shout' symbols, got {names}"
+    )
 
     # Hover over 'greeting' in the <script> part.  In the v3
     # architecture this type information can only come out of
@@ -119,8 +124,9 @@ async def main():
     response = await pump_until_response(client, req_id)
     contents = json.dumps(response.get('result') or {})
     log(client.name, f"Got hover: {contents}")
-    assert 'string' in contents, \
+    assert 'string' in contents, (
         f"Expected hover mentioning 'string', got {contents}"
+    )
 
     log(client.name, "OK! vue-language-server v3 is alive and typed!")
 
