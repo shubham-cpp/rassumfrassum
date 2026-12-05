@@ -1542,6 +1542,7 @@ async def run_multiplexer(
 
     async def handle_server_messages(proc: InferiorProcess):
         """Read from a server and route back to client."""
+        framing: str | None = None
         try:
             while True:
                 try:
@@ -1549,6 +1550,7 @@ async def run_multiplexer(
                 except FramingError as e:
                     # Can't resynchronize: handle it as the server's death
                     error(f"[{proc.name}] framing error: {e}")
+                    framing = f"framing error: {e}"
                     msg = None
                 except ParseError as e:
                     # The frame was whole: drop it and read on
@@ -1570,7 +1572,9 @@ async def run_multiplexer(
                             error(await exit_report(proc))
                             raise crashed
                         # A secondary: the session goes on (SPEC-CI §1)
-                        on_server_death(proc, death_cause(crashed.returncode))
+                        on_server_death(
+                            proc, framing or death_cause(crashed.returncode)
+                        )
                     break
                 if not isinstance(msg, dict):
                     warn(

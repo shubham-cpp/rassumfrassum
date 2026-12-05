@@ -93,6 +93,7 @@ Steps marked **USER GATE:** need Kate, the real servers, `lspprobe` against the 
 | `--stall-stdin` | toy | UF-4 | SS-11 |
 | `--exit-after METHOD` (replies, writes `{"exit":0}`, then `os._exit(0)`) | toy | CI-4 | CI-4 |
 | `--close-stdin-on METHOD` (replaces fd 0 with `/dev/null`, then waits forever) | toy | CI-5 | CI-5 |
+| `--bad-frame-on METHOD` (answers with `Content-Length: nope`, keeps running) | toy | CI-7 | CI-7 |
 | `--initialize-delay MS` | toy | UF-4 | CK-5, CK-10, CI-21 |
 | `--report-env VAR` (repeatable; writes `{"env": {VAR: value-or-null}}` to the record at `initialize`) | toy | UF-4 | TP-8 |
 | `read_record(path)`, `pid_alive(pid)` | test2 | UF-4 | UF-16, UF-17 |
@@ -2862,7 +2863,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §1 framing rule, §6 framing row
 **Description:** A framing error on a server's stdout (no `Content-Length`, bad length, undecodable header) is `on_server_death(server, 'framing error: <detail>')`; no resync. Add toy-server `--bad-frame-on METHOD` and its harness flags table row (G10). Lands after CI-8 (E-43).
 **Acceptance criteria:**
-- [ ] New scenario `crash-framing-error` (servers from `toys.py`): s2 `--bad-frame-on textDocument/hover`, s1 answers hover → Warning with `framing error` naming `s2`; the hover reply holds s1's answer; a later hover works; rc 0.
+- [x] New scenario `crash-framing-error` (servers from `toys.py`): s2 `--bad-frame-on textDocument/hover`, s1 answers hover → Warning with `framing error` naming `s2`; the hover reply holds s1's answer; a later hover works; rc 0.
 **Verification:** `bash test/crash-framing-error/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-3, CI-8 (the hover in flight to s2 must complete from s1)
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/json.py` (framing error type), `src/rassumfrassum/test2.py`, harness flags table (UF module notes), `test/crash-framing-error/` (new).

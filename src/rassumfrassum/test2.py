@@ -398,6 +398,11 @@ async def _run_toy_server_async(
             opts.record_msg('in', message)
             if method is not None and method == opts.crash_on:
                 opts.crash(3)
+            if method is not None and method == opts.bad_frame_on:
+                log(name, f"answering {method} with a bad frame")
+                writer.write(b'Content-Length: nope\r\n\r\n{}')
+                await writer.drain()
+                continue
             if method is not None and method == opts.close_stdin_on:
                 # Our end of the pipe goes: the writer gets EPIPE
                 log(name, f"closing stdin on {method}")
@@ -557,6 +562,12 @@ def toy_options(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         help='when METHOD arrives, close stdin and wait forever',
     )
     g.add_argument(
+        '--bad-frame-on',
+        metavar='METHOD',
+        help="answer METHOD with a frame whose Content-Length is 'nope', "
+        'then keep running',
+    )
+    g.add_argument(
         '--stall-stdin',
         action='store_true',
         help='after answering initialize, stop reading stdin',
@@ -613,6 +624,7 @@ class _ToyOpts:
         self.crash_on: str | None = get('crash_on')
         self.exit_after: str | None = get('exit_after')
         self.close_stdin_on: str | None = get('close_stdin_on')
+        self.bad_frame_on: str | None = get('bad_frame_on')
         self.stall_stdin: bool = bool(get('stall_stdin', False))
         self.initialize_delay: int = get('initialize_delay', 0) or 0
         self.report_env_vars: list[str] = list(get('report_env', []) or [])
