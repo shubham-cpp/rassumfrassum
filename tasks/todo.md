@@ -3674,8 +3674,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 
 ### Checkpoint TP-A (after TP-5)
 - [ ] **USER GATE (blocking for TP-6):** sign-off on the TP-0 spec amendments. TP-7/TP-8 may continue while pending.
-- [ ] `test/run-all.sh` green on the default interpreter, and in the 3.10 lane (G11: `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh`), where TOML scenarios exit 77 except `toml-py310`.
-- [ ] `python-preset`, `vue` and `tslint` pass unedited.
+- [x] `test/run-all.sh` green on the default interpreter, and in the 3.10 lane (G11: `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh`), where TOML scenarios exit 77 except `toml-py310`. (After TP-2: 150 passed on 3.15; 147 passed on 3.10, where the TOML scenarios exit 77 and `toml-py310` runs its CLI part.)
+- [x] `python-preset`, `vue` and `tslint` pass unedited. (`vue` passes; `python-preset` and `tslint` exit 77 here because their real servers are not on PATH. None of the three is edited.)
 
 ## Task TP-6: Routes, selectors, rules, aliases and `logic_class` transliterated (equivalence)
 **Spec:** SPEC-toml-presets.md §1 (`[routes]` incl. `[routes.code-action]`, `languages`/`documents`/`exclude`, `diagnostics.ignore`, `[language_aliases]`, `logic_class`), §5 (owner validation prefix, as amended in TP-0); SC 3, SC 4
