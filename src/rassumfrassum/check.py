@@ -30,6 +30,7 @@ from .rassum import (
     DEATH_GRACE_S,
     EXIT_GRACE_S,
     SHUTDOWN_REPLY_TIMEOUT_S,
+    SIGNAL_GRACE_S,
     TERM_GRACE_S,
     InferiorProcess,
     kill_groups,
@@ -825,15 +826,19 @@ class Session:
         self.report.add('error', 'LAUNCH_ERROR', e.label, e.reason_text)
 
     async def cleanup(self) -> None:
-        """Steps (2)-(3) of §6: kill the groups still alive, then reap."""
+        """Steps (2)-(3) of §6.  If rass still runs, set stop: its
+        signal schedule sends 'exit', then SIGTERM and SIGKILL to the
+        groups (not cancel(), which would leave its tasks unreaped).
+        Then kill what is left of the groups ourselves, and reap."""
         assert self.rass_task is not None
+        if not self.rass_task.done():
+            self.stop.set()
+            await asyncio.wait(
+                [self.rass_task], timeout=2 * SIGNAL_GRACE_S + TERM_GRACE_S
+            )
         await kill_groups(self.procs)
         for p in self.procs:
             await _wait_proc(p, TERM_GRACE_S)
-        if not self.rass_task.done():
-            # Not cancel(): stop lets rass end its tasks cleanly
-            self.stop.set()
-            await asyncio.wait([self.rass_task], timeout=EXIT_GRACE_S)
         if not self.rass_task.done():
             self.rass_task.cancel()
         await asyncio.gather(self.rass_task, return_exceptions=True)

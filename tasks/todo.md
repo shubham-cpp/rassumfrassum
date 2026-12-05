@@ -1899,7 +1899,7 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - `check.main` installs SIGINT/SIGTERM handlers on POSIX. They record the signum and set the `stop` event passed to `run_multiplexer(..., stop=...)`, which runs core-protocol's collapsed schedule.
 - Then run cleanup steps (2)–(3), print **nothing** to stdout (human or `--json`), and return `128 + signum`.
 **Acceptance criteria:**
-- [ ] New `test/check-sigint` passes (POSIX; `exit 77` on Windows). s1 runs with `--spawn-grandchild --pid-file P`. At this step the session is held open with harness H's `--initialize-delay 60000` (UF-4, G10) and `--timeout-ms 120000`. Once CK-11b lands, switch to the spec's `--settle-ms 60000` plus one FILE; this is an additive edit of the new scenario.
+- [x] New `test/check-sigint` passes (POSIX; `exit 77` on Windows). s1 runs with `--spawn-grandchild --pid-file P`. At this step the session is held open with harness H's `--initialize-delay 60000` (UF-4, G10) and `--timeout-ms 120000`. Once CK-11b lands, switch to the spec's `--settle-ms 60000` plus one FILE; this is an additive edit of the new scenario.
   - `run.sh` sends SIGINT to check once P holds 2 pids: exit 130, stdout empty, no pid alive within one scaled bound.
   - Run 2 sends SIGTERM: exit 143, with the same checks.
 **Verification:** std with `bash test/check-sigint/run.sh`. USER GATE (work may continue): `rass check kate-python some.py --settle-ms 60000` in a terminal, then Ctrl-C. The prompt returns with no output, and `pgrep -fa "pyrefly|ruff"` is empty.
