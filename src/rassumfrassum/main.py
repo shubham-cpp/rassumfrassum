@@ -105,7 +105,7 @@ def main(argv=None) -> None:
         '--stream-diagnostics',
         action=argparse.BooleanOptionalAction,
         default=False,
-        help='Stream diagnostics as they arrive (default: enabled).',
+        help='Stream diagnostics as they arrive (default: disabled).',
     )
     parser.add_argument(
         '--logic-class',
