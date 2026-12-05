@@ -113,6 +113,7 @@ Spec: `…/#messageOrdering`, `…/#textDocument_didChange`.
    - At the deadline, if the request is still inflight:
      - read-only methods: reply with what has arrived, merged as the aggregation would merge it, or `null` if nothing arrived (`EMPTY[method]` once response-aggregation lands);
      - D6 non-idempotent methods: reply `-32803` with message `"[rass] no reply from <label>"` (the first silent target in launch order).
+   - `initialize` is included and counts as non-idempotent (amended 2026-12-05, S1).
    - Then `cancel_stragglers` (§3.2) sends `$/cancelRequest` to every target that has not answered. The server is **not** declared dead.
    - The per-method aggregation timer (response-aggregation §10) is unchanged in kind: it starts at the first arrival and bounds stragglers after that. The deadline covers the case where nothing arrives. Whichever fires first answers; the other finds the id gone (§3.4).
    - rass-originated `request_server` calls get the same deadline (§1.5 backstop). The lifecycle `shutdown` keeps `SHUTDOWN_REPLY_TIMEOUT_S`.
@@ -125,7 +126,7 @@ Spec: `…/#shutdown`, `…/#exit`.
 
 **Required (deltas).**
 1. **In the dispatcher.** `shutdown` and `exit` are handled by the dispatcher (§1), in client order; `shutdown` enqueues each server's `shutdown` request. Hooks never see either (B-m11; Behaviour changes).
-2. **After `shutdown`.** Client requests get `-32600 InvalidRequest` (`"[rass] request after shutdown"`) and are not forwarded. Notifications other than `exit` are dropped (debug log). An id-less `shutdown` with no `exit` gets **no timer**: rass stays in `shutting_down` until `exit`, stdin EOF or a signal (D2, A-Q1).
+2. **After `shutdown`.** Client requests get `-32600 InvalidRequest` (`"[rass] request after shutdown"`) and are not forwarded. `$/cancelRequest` for an id that is still inflight is handled as before (§3.1); other notifications except `exit` are dropped (debug log). An id-less `shutdown` with no `exit` gets **no timer**: rass stays in `shutting_down` until `exit`, stdin EOF or a signal (D2, A-Q1).
 3. **`exit` is held per server** (D2). Server S gets `exit` once S has answered `shutdown`, or `SHUTDOWN_REPLY_TIMEOUT_S` after S's `shutdown` was enqueued, whichever is first, independently of other servers. `exit` without `shutdown` is forwarded at once. Each server's reply time is kept as `Server.shutdown_ms` (from its `shutdown` enqueued to its reply; `None` if it did not answer), which `rass check` reports (R2).
    - **Closing never waits on a pipe** (R2, C-2). After the last `exit` is enqueued, rass stops reading the client. Each server's stdin is closed with `close()` (or `transport.abort()` when its queue still holds bytes); the exit path never awaits `stdin.wait_closed()` or `drain()`. `wait_for(wait_closed())` is not a substitute: it cancels the shared close future.
    - **The reap clock** starts when the last `exit` is enqueued, or at client EOF, or at a signal, whether the queues drained or not.
@@ -272,7 +273,7 @@ Spec: `…/#errorCodes`, JSON-RPC 2.0 §5.1.
 
 **Required.**
 1. **Bad body** [emacs]. After consuming exactly `Content-Length` bytes, a body that fails with `UnicodeDecodeError`/`JSONDecodeError` raises `json.ParseError`. The reader replies `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"[rass] parse error: …"}}` and keeps reading.
-2. **Invalid message** gets `-32600 InvalidRequest` (`id` echoed if valid, else `null`): a non-object value, batch arrays included (disallowed since 3.18); an object with neither `method` nor `id`; an `id` that is not `str`/`int`.
+2. **Invalid message** gets `-32600 InvalidRequest` (`id` echoed if valid, else `null`): a non-object value, batch arrays included (disallowed since 3.18); an object with neither `method` nor `id`; an `id` that is not `str`/`int`. A client message with `id: null` that carries `result` or `error` is a response to nothing. It is logged at warn and dropped; it is not answered `-32600`.
 3. **Framing errors stay fatal** (no `Content-Length`, non-integer length, undecodable headers): rass logs at error and proceeds as on stdin EOF, since it cannot resynchronize.
 4. **Per-message isolation in the dispatcher.** If one client message raises (a hook bug, or `didOpen` without `textDocument`, `KeyError` at `frassum.py:290`), rass logs it at error with the traceback; a request gets `-32603 InternalError`, a notification is dropped, and the dispatcher continues.
 5. `read_message_sync` (`json.py:55-77`), used by test servers, is unchanged.
@@ -299,7 +300,7 @@ Source for `capability-map.md` §Behaviour changes, the single sign-off list (R0
 
 **(b) Existing scenarios whose expectations change at this step.**
 - `test/rass-originated-request` (existing): `custom_logic.py` spawns a task for `request_server` instead of awaiting it inline in `on_client_notification` (R3). The client-side expectation (`dummy_server_notif` with `value: 42`) is unchanged.
-- No other existing or earlier-module scenario changes. Checked: `lifecycle-shutdown-exit` (U1; record order, rc 0/0/1/0, pids dead all hold with held `exit` and `killpg`), `cancel-request` (U2; unchanged here), `file-watcher-filtering` (ty `**/*`, ruff `*.toml`: same result under `glob_matches`), `neighbour-diagnostics`, `log-file-signal-flush` (logging; rc 143 holds).
+- No other existing or earlier-module scenario changes, except the additive `lifecycle-shutdown-exit` modes `slow-reply`, `never-replies` and `eof-while-held`. Checked: `lifecycle-shutdown-exit` (U1; record order, rc 0/0/1/0, pids dead all hold with held `exit` and `killpg`), `cancel-request` (U2; unchanged here), `file-watcher-filtering` (ty `**/*`, ruff `*.toml`: same result under `glob_matches`), `neighbour-diagnostics`, `log-file-signal-flush` (logging; rc 143 holds).
 - Later: `hung-server-fatal` changes at crash-isolation (a hung secondary becomes a death); listed there.
 
 ## Testing Strategy
@@ -314,15 +315,16 @@ Harness H (upstream-fixes) supplies the inbox, `send_raw`, `wait_eof`, `read_rec
 |---|---|---|
 | `pipelined-hover-didchange` | s1, s2 `--record`; hover replies with the number of didChanges seen | hover, didChange v2 and a fan-out definition written back to back, 20 iterations: hover always reports 0; each record reads hover < didChange < definition |
 | `hung-server-does-not-block` | s2 `--stall-stdin --pid-file`, hover routed to s1 | after 1 MiB of didChanges, s1 still answers hover; the id'd `shutdown` gets `null`; then `exit`: rass rc 0 and s2's pid is not alive (one bound: `SHUTDOWN_REPLY_TIMEOUT_S + EXIT_GRACE_S + TERM_GRACE_S`, scaled) (R2, C-2) |
-| `silent-targets` (R1) | s1 and s2 `--silent`; `--request-timeout-ms 300` | single-target hover and fan-out definition both get `null` after the deadline (`EMPTY[method]` once response-aggregation lands, also `null` for both); each server's record has `$/cancelRequest` after the request; then `shutdown`/`exit` complete with rc 0 (one scaled bound for the whole run) |
-| `request-server-deadline` (R3 backstop) | s1 `--silent`; test logic awaits `request_server(s1, …)` inline in a notification hook (breaking the rule on purpose); `--request-timeout-ms 300` | the hook sees `asyncio.TimeoutError`; a hover sent after the notification is answered (`null` from the deadline), so the dispatcher resumed |
+| `silent-targets` (R1) | s1 and s2 `--silent`; `--request-timeout-ms $(scaled_ms 2000)` | single-target hover and fan-out definition both get `null` after the deadline (`EMPTY[method]` once response-aggregation lands, also `null` for both); each server's record has `$/cancelRequest` after the request; then `shutdown`/`exit` complete with rc 0 (one scaled bound for the whole run) |
+| `request-server-deadline` (R3 backstop) | s1 `--silent`; test logic awaits `request_server(s1, …)` inline in a notification hook (breaking the rule on purpose); `--request-timeout-ms $(scaled_ms 2000)` | the hook sees `asyncio.TimeoutError`; a hover sent after the notification is answered (`null` from the deadline), so the dispatcher resumed |
 | `hung-server-fatal` | s2 `--stall-stdin` | after `HUNG_QUEUE_BYTES` + 1 MiB of didChanges: rass rc 1, stderr names s2 and "stopped reading", no pid alive |
 | `server-handler-exception` | test logic raises in `on_server_notification` for `boom` | s1 sends `boom`, then hover is answered by s1; stderr has the error and label; `byebye` gives rc 0 |
 | `lifecycle-shutdown-exit` (extends U1) | adds modes `slow-reply` (s2 answers `shutdown` 1 s late) and `never-replies` | slow-reply: s2's record has `out shutdown` before `in exit`. never-replies: the client gets `null`, s2 still receives `exit`, and rass rc 0 |
 | `request-after-shutdown` | `--record` | hover after the `shutdown` reply gets `-32600`; no record contains it |
 | `sigterm-reaps-groups` | s1 `--spawn-grandchild --pid-file`, s2 `--ignore-exit` | `run.sh` sends SIGTERM to rass: rc 143, then all three pids are dead (one scaled wait). Same with SIGINT: rc 130. `exit 77` on Windows |
 | `exit-reaps-grandchildren` | s1 `--spawn-grandchild --lsp-exit` | Kate sequence: rc 0, grandchild dead |
-| `kate-profile-sigterm` (R2, D-21) | s1 `--spawn-grandchild --pid-file --lsp-exit`, s2 `--pid-file --ignore-exit`; POSIX only | client `send_raw`s id-less `shutdown` + `exit`, and `run.sh` sends SIGTERM to rass 200 ms later, as Kate does: rc is 0 or 143; after one scaled bound no recorded pid (servers and grandchild) is alive |
+| `kate-profile-sigterm` run 1 (R2, D-21, F-14) | s1 `--spawn-grandchild --pid-file --lsp-exit`, s2 `--pid-file`; POSIX only | client `send_raw`s id-less `shutdown` + `exit` and no signal is sent: rc 0; after one scaled bound no recorded pid (servers and grandchild) is alive |
+| `kate-profile-sigterm` run 2 (R2, D-21, F-14) | s1 `--spawn-grandchild --pid-file --lsp-exit`, s2 `--pid-file --ignore-exit`; POSIX only | client `send_raw`s id-less `shutdown` + `exit`, and `run.sh` sends SIGTERM to rass during the reap, as Kate does at 200 ms: rc 143; after one scaled bound no recorded pid (servers and grandchild) is alive |
 | `cancel-ordered` | s1 `--record` | definition and its cancel written back to back: record shows the request then the cancel; one `-32800` |
 | `aggregation-timeout-cancels-stragglers` | s2 never answers definition | the client gets s1's result; s2's record has `$/cancelRequest` with that id after the request |
 | `error-precedence` | `raw_request_handlers` scripted errors | wiring only (all cases are in `protocol-helpers`): fan-out definition: (b) `-32802 {data}`+`-32803` → `-32802` with data; (d) both `-32803` → s1's, prefixed `[s1]` |
@@ -332,6 +334,8 @@ Harness H (upstream-fixes) supplies the inbox, `send_raw`, `wait_eof`, `read_rec
 | `server-cancel-request-remap` | s1 sends `workspace/configuration`, then cancels it | the client's cancel carries the remapped id it saw |
 | `client-string-id-rass0` [emacs] | default | id `"rass0"` is answered while a streaming pull is in flight |
 | `dynamic-registration-stripped` [emacs] | records `initialize` params | `textDocument.*` all `false`; `didChangeWatchedFiles` still `true` |
+| `initialize-never-answered` | servers from `toys.py`, silent ones with `--initialize-delay 600000`; `--request-timeout-ms $(scaled_ms 2000)`; three cases: a single silent `s1`; a silent primary `s1` with a healthy `s2`; both silent | in each case the client's `initialize` gets `-32803` naming `s1` within one bound of `$(scaled_ms 8000)`; the client then closes stdin: rc 0 and no recorded pid alive within one scaled bound |
+| `shutdown-ms-reported` | in-process `driver.py` runs `run_multiplexer` with in-memory client streams; s1 answers `shutdown`, s2 never does | after `run_multiplexer` returns, s1's `Server.shutdown_ms` is a `float` ≥ 0 and s2's is `None` |
 | `initialize-processid` | server checks `processId == os.getppid()` | true |
 | `streaming-pull-retrigger-bounded` | modes: `-32802` without data, `-32802` with `data: null`, `{retriggerRequest:false}`, `-32803 {retriggerRequest:true}` | pulls per didOpen 4, 4, 1, 1; hover still answered |
 | `client-parse-error` [emacs for `-32700`] | `send_frame` | body `{bad` gets `-32700` with `id: null`; `[1]` gets `-32600`; then hover succeeds and `byebye` gives rc 0 |

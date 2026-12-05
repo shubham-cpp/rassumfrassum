@@ -1244,8 +1244,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
   - Behaviour changes (b): "No other existing or earlier-module scenario changes" gains "except the additive `lifecycle-shutdown-exit` modes `slow-reply`, `never-replies` and `eof-while-held`".
 - Sign-off happens at Checkpoint A, before CP-6 (which depends on the `initialize` sentence) and CP-8 (which depends on the §2.2 sentence) land.
 **Acceptance criteria:**
-- [ ] `git diff -- spec/` touches only `spec/SPEC-core-protocol.md`, and only the lines listed above.
-- [ ] `grep -n "initialize-never-answered\|shutdown-ms-reported" spec/SPEC-core-protocol.md` shows the two new rows.
+- [x] `git diff -- spec/` touches only `spec/SPEC-core-protocol.md`, and only the lines listed above.
+- [x] `grep -n "initialize-never-answered\|shutdown-ms-reported" spec/SPEC-core-protocol.md` shows the two new rows.
 **Verification:** Read the diff against this list. No std run needed (docs only), but `test/run-all.sh` must still be green.
 **Dependencies:** none (UF/SS/LG done).
 **Files likely touched:** `spec/SPEC-core-protocol.md`.
