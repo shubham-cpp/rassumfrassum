@@ -85,11 +85,19 @@ def log_message(direction: str, message: JSON, method: str) -> None:
     event(f"{direction} {prefix} {json.dumps(message, ensure_ascii=False)}")
 
 
-async def forward_server_stderr(proc: InferiorProcess) -> None:
+async def forward_server_stderr(
+    proc: InferiorProcess, quiet: bool = False
+) -> None:
     """
     Forward server's stderr to our stderr, with appropriate prefixing.
+    If QUIET, read and discard it, so the server never blocks on a
+    full pipe.
     """
     try:
+        if quiet:
+            while await proc.stderr.read(65536):
+                pass
+            return
         while True:
             line = await proc.stderr.readline()
             if not line:
@@ -708,9 +716,8 @@ async def run_multiplexer(
     for p in procs:
         tasks.append(handle_server_messages(p))
 
-        # Forward stderr
-        if not opts.quiet_server:
-            tasks.append(forward_server_stderr(p))
+        # Forward stderr, or just drain it
+        tasks.append(forward_server_stderr(p, opts.quiet_server))
 
     try:
         await asyncio.gather(*tasks)
