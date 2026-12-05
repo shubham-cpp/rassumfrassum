@@ -2897,7 +2897,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §2 #6; RA §7 miss rule
 **Description:** `cleanup_dead_server` calls `ResolveStash.drop_server(server)`; a later resolve with the dead server's token follows RA's miss rule.
 **Acceptance criteria:**
-- [ ] New scenario `crash-stash-dropped`: s2 returns completion items with `data`, then crashes; `completionItem/resolve` of an s2 item is answered once (miss rule); s1's record has no resolve carrying s2's `data`.
+- [x] New scenario `crash-stash-dropped`: s2 returns completion items with `data`, then crashes; `completionItem/resolve` of an s2 item is answered once (miss rule); s1's record has no resolve carrying s2's `data`.
 **Verification:** `bash test/crash-stash-dropped/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-2
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/crash-stash-dropped/` (new).
