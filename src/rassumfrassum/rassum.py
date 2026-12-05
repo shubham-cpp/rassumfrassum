@@ -4,6 +4,7 @@ rassumfrassum - A simple LSP multiplexer that forwards JSONRPC messages.
 
 import argparse
 import asyncio
+import codecs
 import importlib
 import json
 import os
@@ -30,6 +31,9 @@ ReqId = str | int
 
 # How long the client's 'shutdown' waits for the servers' replies
 SHUTDOWN_REPLY_TIMEOUT_S = 2.0
+# Server stderr is read in pieces of this size; a longer line is
+# logged in pieces.
+STDERR_PIECE_BYTES = 65536
 
 # What a cancelled request gets.  Late server replies are dropped.
 REQUEST_CANCELLED_ERROR = {
@@ -134,14 +138,22 @@ async def forward_server_stderr(
             while await proc.stderr.read(65536):
                 pass
             return
-        while True:
-            line = await proc.stderr.readline()
-            if not line:
-                break
-
-            # Decode and strip only the trailing newline (preserve other whitespace)
-            line_str = line.decode("utf-8", errors="replace").rstrip("\n\r")
-            log(f"[{proc.name}] {line_str}")
+        # Split lines ourselves: StreamReader.readline gives up on a
+        # line longer than its 64 KiB limit, and then nothing would
+        # drain the pipe.  A longer line is logged in pieces.
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        pending = b""
+        while chunk := await proc.stderr.read(STDERR_PIECE_BYTES):
+            *lines, pending = (pending + chunk).split(b"\n")
+            for line in lines:
+                # Strip only the line ending (preserve other whitespace)
+                text = decoder.decode(line, final=True).rstrip("\r")
+                log(f"[{proc.name}] {text}")
+            if len(pending) >= STDERR_PIECE_BYTES:
+                log(f"[{proc.name}] {decoder.decode(pending)}")
+                pending = b""
+        if tail := decoder.decode(pending, final=True).rstrip("\r"):
+            log(f"[{proc.name}] {tail}")
     except Exception as e:  # noqa: BLE001 (stderr is only logged)
         log(f"[{proc.name}] Error reading stderr: {e}")
 
