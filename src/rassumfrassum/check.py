@@ -15,6 +15,7 @@ import shutil
 import signal
 import sys
 import time
+import traceback
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -323,7 +324,9 @@ def human_report(report: Report) -> str:
     lines.append('FINDINGS')
     for f in report.findings:
         who = f' [{f.server}]' if f.server else ''
-        lines.append(f'  {f.level.upper()} {f.code}{who}: {f.message}')
+        first, *more = f.message.splitlines() or ['']
+        lines.append(f'  {f.level.upper()} {f.code}{who}: {first}')
+        lines += [f'    {line}' for line in more]
         if f.hint:
             lines.append(f'    hint: {f.hint}')
     if not report.findings:
@@ -374,6 +377,14 @@ async def run(report: Report, commands: list[list[str]]) -> int:
     opts = report.opts
     if opts.path is not None:
         os.environ['PATH'] = opts.path  # before the preset import (§2)
+    path_before = _path_dirs()
+    report.env = {
+        'source': 'inherit',
+        'path_override': opts.path is not None,
+        'path_before_preset': path_before,
+        'path_added_by_preset': [],
+        'path_removed_by_preset': [],
+    }
     entries: list = []
     origins: list[str] = []
     if opts.preset is not None:
@@ -383,7 +394,23 @@ async def run(report: Report, commands: list[list[str]]) -> int:
             report.add('error', 'PRESET_NOT_FOUND', None, str(e))
             report.exit_code = 2
             return 0
-        preset = load_preset(path)
+        try:
+            preset = load_preset(path)
+        except Exception as e:  # noqa: BLE001 (the preset's own code)
+            report.add(
+                'error',
+                'PRESET_IMPORT_ERROR',
+                None,
+                f'preset {path} failed to load:\n{_traceback_tail(e)}',
+            )
+            return 0
+        path_after = _path_dirs()
+        report.env['path_added_by_preset'] = [
+            d for d in path_after if d not in path_before
+        ]
+        report.env['path_removed_by_preset'] = [
+            d for d in path_before if d not in path_after
+        ]
         base = preset.logic_class or LspLogic
         report.preset = {
             'name': opts.preset,
@@ -406,7 +433,11 @@ async def run(report: Report, commands: list[list[str]]) -> int:
         print('rass check: error: no servers', file=sys.stderr)
         report.exit_code = 2
         return 0
-    specs = normalize_servers(entries, origins=origins)
+    try:
+        specs = normalize_servers(entries, origins=origins)
+    except SpecError as e:
+        report.add('error', 'PRESET_IMPORT_ERROR', None, str(e))
+        return 0
     report.servers = [_new_record(i, s) for i, s in enumerate(specs)]
     passed = [
         s for s, rec in zip(specs, report.servers) if preflight(report, s, rec)
@@ -416,6 +447,30 @@ async def run(report: Report, commands: list[list[str]]) -> int:
         return 0
     session = Session(report, passed, base)
     return await session.run()
+
+
+def _path_dirs() -> list[str]:
+    return [d for d in os.environ.get('PATH', '').split(os.pathsep) if d]
+
+
+# Lines of a preset's traceback in its PRESET_IMPORT_ERROR (§2)
+TRACEBACK_LINES = 10
+
+
+def _traceback_tail(e: BaseException) -> str:
+    """The last lines of E's traceback, without rass's and importlib's
+    own frames: what the preset's author needs."""
+    tb = traceback.TracebackException.from_exception(e)
+    pkg = os.path.dirname(os.path.abspath(__file__))
+    tb.stack = traceback.StackSummary.from_list(
+        [
+            f
+            for f in tb.stack
+            if not f.filename.startswith(('<frozen', pkg + os.sep))
+        ]
+    )
+    lines = ''.join(tb.format()).rstrip('\n').splitlines()
+    return '\n'.join(lines[-TRACEBACK_LINES:])
 
 
 # Where servers are often installed but not always on PATH (§3)

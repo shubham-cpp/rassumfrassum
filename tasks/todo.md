@@ -1967,12 +1967,12 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Children get the effective env explicitly through `ServerSpec.env`.
 - Fill JSON `env.source = "inherit"`, `path_override`, `path_before_preset` and `path_added_by_preset`.
 **Acceptance criteria:**
-- [ ] New `test/check-env-path` passes: `preset.py` prepends `$TESTDIR/bin`, and `--path /usr/bin:/bin` is set. The asserts are:
+- [x] New `test/check-env-path` passes: `preset.py` prepends `$TESTDIR/bin`, and `--path /usr/bin:/bin` is set. The asserts are:
   - exit 0;
   - `path_added_by_preset == [bin]`;
   - `path_before_preset == ["/usr/bin","/bin"]`;
   - `resolved` is under `bin/`.
-- [ ] A preset that raises at import gives exit 1 with `PRESET_IMPORT_ERROR` (extra run in the same scenario).
+- [x] A preset that raises at import gives exit 1 with `PRESET_IMPORT_ERROR` (extra run in the same scenario).
 **Verification:** std with `bash test/check-env-path/run.sh`.
 **Dependencies:** CK-7
 **Files likely touched:** `src/rassumfrassum/check.py`, `test/check-env-path/{run.sh,assert.py,preset.py,bad_preset.py,bin/…}`.

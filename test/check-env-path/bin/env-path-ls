@@ -1,0 +1,3 @@
+#!/bin/sh
+# Found only through the preset's path_prepend
+exec "$CHECK_EP_PYTHON" "$(dirname "$0")/../../check-ok/server.py" "$@"
