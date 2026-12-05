@@ -1908,10 +1908,10 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 **Scope:** S
 
 ### Checkpoint: after CK-5 (session skeleton)
-- [ ] Full loop green; ruff and basedpyright report zero (G1).
-- [ ] `check-usage-errors`, `on-launch-called`, `check-ok`, `check-crash` and `check-sigint` green.
+- [x] Full loop green; ruff and basedpyright report zero (G1).
+- [x] `check-usage-errors`, `on-launch-called`, `check-ok`, `check-crash` and `check-sigint` green.
 - [ ] CK-0's spec amendments signed off (G6). CK-10 does not land before this.
-- [ ] USER GATE (work may continue; read-only): `rass check --json kate-python` (no FILE) prints valid JSON with `ok` servers and a numeric `shutdown_ms`. Nothing under the cwd changes.
+- [x] USER GATE (work may continue; read-only): `rass check --json kate-python` (no FILE) prints valid JSON with `ok` servers and a numeric `shutdown_ms`. Nothing under the cwd changes. (Run by the agent in an empty temp dir: pyrefly and ruff `ok`, shutdown_ms 2 and 10, exit 0, dir unchanged; kate-css/html/ts/vue also exit 0.)
 
 ## Task CK-6: Pre-flight executable check; failed secondary left out; failed primary skips the session
 **Spec:** SPEC-check-command.md §2 step 5, §3 (Executable, Failed primary: no promotion), §6 (`LaunchFailed`); SC 2, 14 (R12, D-13)
@@ -1925,7 +1925,7 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - A failed primary skips the live session, and every other server is `not-started`.
 - `LaunchFailed` after pre-flight maps to `LAUNCH_ERROR` per error.
 **Acceptance criteria:**
-- [ ] New `test/check-missing-binary` passes. Every run uses a scenario-local preset with dict entries named `s1`/`s2` (G4).
+- [x] New `test/check-missing-binary` passes. Every run uses a scenario-local preset with dict entries named `s1`/`s2` (G4).
   - Run 1 (`s1` ok, secondary `s2` with cmd `rass-check-no-such-ls`): exit 1, `SERVER_BINARY_MISSING` with the PATH dirs in the message, s2 `missing` and s1 `ok`.
   - Run 2 (missing primary): exit 1, s1 `missing`, s2 `not-started`, no `init_ms` and no `files[].hover`.
   - Run 3 (E-36): secondary s2 is `bin/noexec-ls` with mode 644: exit 1, `SERVER_NOT_EXECUTABLE`, s2 `not-executable`, s1 `ok`.

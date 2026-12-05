@@ -42,6 +42,7 @@ from .serverspec import (
     ServerLaunchError,
     ServerSpec,
     SpecError,
+    check_launchable,
     normalize_servers,
     supported,
 )
@@ -403,8 +404,62 @@ async def run(report: Report, commands: list[list[str]]) -> int:
         return 0
     specs = normalize_servers(entries, origins=origins)
     report.servers = [_new_record(i, s) for i, s in enumerate(specs)]
-    session = Session(report, specs, base)
+    passed = [
+        s for s, rec in zip(specs, report.servers) if preflight(report, s, rec)
+    ]
+    if not passed or passed[0] is not specs[0]:
+        # No promotion (§3): logic classes bind servers by position
+        return 0
+    session = Session(report, passed, base)
     return await session.run()
+
+
+# Where servers are often installed but not always on PATH (§3)
+WELL_KNOWN_DIRS = (
+    '~/.local/share/nvim/mason/bin',
+    '~/.local/bin',
+    '~/.npm-global/bin',
+    '~/.cargo/bin',
+    '~/go/bin',
+)
+
+PREFLIGHT_STATUS = {
+    'not-found': ('missing', 'SERVER_BINARY_MISSING'),
+    'not-executable': ('not-executable', 'SERVER_NOT_EXECUTABLE'),
+}
+
+
+def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
+    """Check SPEC can launch, without starting it (§3).  On failure,
+    record a finding and mark REC; an optional server's is a warning."""
+    try:
+        rec['resolved'] = check_launchable(spec)
+        return True
+    except ServerLaunchError as e:
+        status, code = PREFLIGHT_STATUS.get(
+            e.reason, ('launch-error', 'LAUNCH_ERROR')
+        )
+        rec['status'] = status
+        message, hint = e.reason_text, None
+        if e.reason == 'not-found':
+            dirs = (e.path or '').split(os.pathsep)
+            message = f"'{e.cmd[0]}' not found on PATH: {', '.join(dirs)}"
+            hint = _off_path_hint(e.cmd[0], dirs)
+        level = 'warn' if spec.optional else 'error'
+        report.add(level, code, spec.label, message, hint)
+        return False
+
+
+def _off_path_hint(name: str, path_dirs: list[str]) -> str | None:
+    on_path = {os.path.realpath(d) for d in path_dirs if d}
+    for d in WELL_KNOWN_DIRS:
+        full = os.path.expanduser(d)
+        if os.path.realpath(full) in on_path:
+            continue
+        exe = os.path.join(full, name)
+        if os.path.isfile(exe) and os.access(exe, os.X_OK):
+            return f'{exe} exists, but {d} is not on PATH'
+    return None
 
 
 def capability_summary(caps: Any) -> dict[str, Any] | None:
