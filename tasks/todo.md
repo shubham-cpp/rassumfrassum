@@ -1841,12 +1841,12 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Exit 0 when there are no error findings.
 - Answer server→client requests with the generic profile's `null`/MethodNotFound table, the minimal set needed for a clean session.
 **Acceptance criteria:**
-- [ ] New `test/check-ok` passes. It runs `rass check --json "$TESTDIR/toys.py"`, where `toys.py` has dict entries `s1` and `s2` around two toy servers with different `serverInfo` (G4), and checks with `assert.py`:
+- [x] New `test/check-ok` passes. It runs `rass check --json "$TESTDIR/toys.py"`, where `toys.py` has dict entries `s1` and `s2` around two toy servers with different `serverInfo` (G4), and checks with `assert.py`:
   - exit 0;
   - both servers `ok`, with labels `s1` and `s2` (`Server.label`);
   - no error findings;
   - `routes == null`.
-- [ ] stdout is exactly one JSON document.
+- [x] stdout is exactly one JSON document.
 **Verification:** std with `bash test/check-ok/run.sh`.
 **Dependencies:** CK-2
 **Files likely touched:** `src/rassumfrassum/check.py`, `test/check-ok/{run.sh,assert.py,server.py,toys.py}`.

@@ -8,19 +8,49 @@ test/check-unit can import them.
 """
 
 import argparse
+import asyncio
 import json
 import os
+import signal
 import sys
+import time
+from copy import deepcopy
 from dataclasses import dataclass, field
-from typing import Any, BinaryIO
+from pathlib import Path
+from typing import Any, BinaryIO, cast
 
 from . import __version__
+from .frassum import LspLogic
+from .json import encode_message, read_message
 from .logsetup import protect_stdout
-from .main import parse_server_commands
+from .main import build_parser as main_parser
+from .main import parse_server_commands, resolve_logic_class
 from .preset import _find_preset, _get_config_dirs, load_preset
-from .serverspec import SpecError
+from .rassum import (
+    DEATH_GRACE_S,
+    EXIT_GRACE_S,
+    SHUTDOWN_REPLY_TIMEOUT_S,
+    TERM_GRACE_S,
+    InferiorProcess,
+    kill_groups,
+    run_multiplexer,
+)
+from .serverspec import (
+    LaunchFailed,
+    ServerCrashed,
+    ServerLaunchError,
+    ServerSpec,
+    SpecError,
+    normalize_servers,
+    supported,
+)
+from .util import LOG_INFO, LOG_SILENT, set_log_level
 
 SCHEMA = 'rass-check/1'
+
+# stderr lines kept per server in JSON, and shown in the report
+STDERR_TAIL_JSON = 50
+STDERR_TAIL_REPORT = 5
 
 # The closed set of finding codes (§7)
 FINDING_CODES = frozenset(
@@ -282,34 +312,498 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
     opts, commands = parse_args(argv)
+    set_log_level(LOG_INFO if opts.verbose else LOG_SILENT)
     out = protect_stdout()
     report = Report(opts)
-    run(report, commands)
+    signum = asyncio.run(run(report, commands))
+    if signum:
+        return 128 + signum  # no report after a signal (§6)
     emit_report(out, report)
     return report.code()
 
 
-def run(report: Report, commands: list[list[str]]) -> None:
-    """Fill REPORT.  The session lands in later steps."""
+def _new_record(index: int, spec: ServerSpec) -> dict[str, Any]:
+    return {
+        'index': index,
+        'label': spec.label,
+        'cmd': list(spec.cmd),
+        'resolved': None,
+        'interpreter': None,
+        'status': 'not-started',
+        'init_ms': None,
+        'returncode': None,
+        'server_info': None,
+        'capabilities': None,
+        'config_sections': [],
+        'log': [],
+        'shutdown_ms': None,
+        'stderr_tail': [],
+    }
+
+
+async def run(report: Report, commands: list[list[str]]) -> int:
+    """Fill REPORT.  Return the signal number if one stopped check."""
     opts = report.opts
     entries: list = []
+    origins: list[str] = []
     if opts.preset is not None:
         try:
             path = _find_preset(opts.preset)
         except SpecError as e:
             report.add('error', 'PRESET_NOT_FOUND', None, str(e))
             report.exit_code = 2
-            return
+            return 0
         preset = load_preset(path)
+        base = preset.logic_class or LspLogic
         report.preset = {
             'name': opts.preset,
             'path': preset.path,
-            'logic_class': (preset.logic_class.__name__)
-            if preset.logic_class
-            else 'LspLogic',
+            'logic_class': base.__name__,
         }
         entries = list(preset.servers)
+        where = os.path.basename(preset.path)
+        origins = [
+            f'preset {where} servers()[{i}]' for i in range(len(entries))
+        ]
+    else:
+        base = LspLogic
+    if opts.logic_class is not None:
+        base = resolve_logic_class(opts.logic_class)
+        report.preset['logic_class'] = base.__name__
     entries += commands
+    origins += [f'CLI server {i}' for i in range(len(commands))]
     if not entries:
         print('rass check: error: no servers', file=sys.stderr)
         report.exit_code = 2
+        return 0
+    specs = normalize_servers(entries, origins=origins)
+    report.servers = [_new_record(i, s) for i, s in enumerate(specs)]
+    session = Session(report, specs, base)
+    return await session.run()
+
+
+def capability_summary(caps: Any) -> dict[str, Any] | None:
+    """Truthy provider keys, trigger characters, the executeCommand
+    count and the position encoding of an initialize result (§5.2)."""
+    if not isinstance(caps, dict):
+        return None
+    triggers = {}
+    for key in ('completionProvider', 'signatureHelpProvider'):
+        opts = caps.get(key)
+        if isinstance(opts, dict) and opts.get('triggerCharacters'):
+            triggers[key] = list(opts['triggerCharacters'])
+    cmds = caps.get('executeCommandProvider')
+    return {
+        'providers': sorted(
+            k
+            for k, v in caps.items()
+            if k.endswith('Provider') and supported(v)
+        ),
+        'trigger_characters': triggers,
+        'execute_commands': len(cmds.get('commands') or [])
+        if isinstance(cmds, dict)
+        else 0,
+        'position_encoding': caps.get('positionEncoding'),
+    }
+
+
+def _ms(t0: float) -> int:
+    return round((time.monotonic() - t0) * 1000)
+
+
+class Recorder:
+    """What the recording logic saw, per server label (§5.1)."""
+
+    def __init__(self, report: Report) -> None:
+        self.report = report
+        self.by_label = {s['label']: s for s in report.servers}
+        self.init_sent: float | None = None
+        self.init_seen: set[str] = set()
+
+    def response(
+        self, label: str, method: str | None, payload: Any, is_error: bool
+    ) -> None:
+        rec = self.by_label.get(label)
+        if rec is None or method != 'initialize':
+            return
+        self.init_seen.add(label)
+        if self.init_sent is not None:
+            rec['init_ms'] = _ms(self.init_sent)
+        if is_error:
+            rec['status'] = 'init-error'
+            msg = payload.get('message') if isinstance(payload, dict) else None
+            self.report.add(
+                'error',
+                'INIT_ERROR',
+                label,
+                f'initialize failed: {msg or payload!r}',
+            )
+            return
+        rec['status'] = 'ok'
+        if isinstance(payload, dict):
+            rec['server_info'] = payload.get('serverInfo')
+            rec['capabilities'] = capability_summary(
+                payload.get('capabilities')
+            )
+        if rec['server_info'] is None:
+            self.report.add(
+                'info', 'NO_SERVER_INFO', label, 'initialize gave no serverInfo'
+            )
+
+
+def make_recording_logic(base: type[LspLogic], rec: Recorder) -> type[LspLogic]:
+    class RecordingLogic(base):  # observe only; SPEC-check-command §5
+        async def on_server_response(
+            self, method, request_params, payload, is_error, server
+        ):
+            # Before super(): pristine
+            rec.response(server.label, method, deepcopy(payload), is_error)
+            return await super().on_server_response(
+                method, request_params, payload, is_error, server
+            )
+
+    RecordingLogic.__name__ = base.__name__
+    RecordingLogic.__qualname__ = f'Recording[{base.__qualname__}]'
+    return RecordingLogic
+
+
+class _PipeWriter:
+    """A StreamWriter look-alike that feeds a StreamReader."""
+
+    def __init__(self, sink: asyncio.StreamReader) -> None:
+        self.sink = sink
+        self.closed = False
+
+    def write(self, data: bytes) -> None:
+        if not self.closed:
+            self.sink.feed_data(data)
+
+    async def drain(self) -> None:
+        await asyncio.sleep(0)
+
+    def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            self.sink.feed_eof()
+
+    def is_closing(self) -> bool:
+        return self.closed
+
+    async def wait_closed(self) -> None:
+        return None
+
+
+class SessionEnded(Exception):
+    """rass ended (or a signal came) while check waited for a reply."""
+
+
+class Session:
+    """One live session: the real run_multiplexer and a fake client."""
+
+    def __init__(
+        self, report: Report, specs: list[ServerSpec], base: type[LspLogic]
+    ) -> None:
+        self.report = report
+        self.opts = report.opts
+        self.specs = specs
+        self.rec = Recorder(report)
+        self.logic_class = make_recording_logic(base, self.rec)
+        self.procs: list[InferiorProcess] = []
+        self.to_rass = asyncio.StreamReader()
+        self.from_rass = asyncio.StreamReader()
+        self.client = _PipeWriter(self.to_rass)
+        self.pending: dict[int, asyncio.Future] = {}
+        self.next_id = 0
+        self.stop = asyncio.Event()
+        self.signums: list[int] = []
+        self.rass_task: asyncio.Task | None = None
+        self.initialized = False
+
+    # -- the fake client --------------------------------------------
+
+    def send(self, msg: dict[str, Any]) -> None:
+        self.client.write(encode_message({'jsonrpc': '2.0', **msg}))
+
+    async def request(
+        self, method: str, params: Any, timeout: float | None = None
+    ) -> dict[str, Any] | None:
+        """Send a request; its reply, or None on TIMEOUT.  Raise
+        SessionEnded if rass ends or a signal comes first."""
+        self.next_id += 1
+        req_id = self.next_id
+        fut: asyncio.Future = asyncio.get_running_loop().create_future()
+        self.pending[req_id] = fut
+        msg: dict[str, Any] = {'id': req_id, 'method': method}
+        if params is not None:
+            msg['params'] = params
+        self.send(msg)
+        try:
+            return await self.wait_for(fut, timeout)
+        finally:
+            self.pending.pop(req_id, None)
+
+    async def wait_for(self, fut: asyncio.Future, timeout: float | None) -> Any:
+        assert self.rass_task is not None
+        stopped = asyncio.ensure_future(self.stop.wait())
+        try:
+            await asyncio.wait(
+                [fut, self.rass_task, stopped],
+                timeout=timeout,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+        finally:
+            stopped.cancel()
+        if fut.done():
+            return fut.result()
+        if self.rass_task.done() or self.stop.is_set():
+            raise SessionEnded
+        return None
+
+    def answer(self, msg: dict[str, Any]) -> None:
+        """Answer a server->client request locally (§4)."""
+        method = msg['method']
+        kate = self.opts.client == 'kate'
+        result: Any = None
+        error: dict[str, Any] | None = None
+        if method == 'workspace/configuration':
+            items = (msg.get('params') or {}).get('items') or []
+            result = [None for _ in items]
+        elif method in (
+            'window/workDoneProgress/create',
+            'client/registerCapability',
+        ) or (
+            method == 'workspace/semanticTokens/refresh'
+            if kate
+            else method == 'client/unregisterCapability'
+            or method.endswith('/refresh')
+        ):
+            result = None
+        elif method == 'workspace/applyEdit':
+            result = {
+                'applied': False,
+                'failureReason': 'rass check is read-only',
+            }
+        elif method == 'window/showDocument':
+            result = {'success': False}
+        elif method == 'window/showMessageRequest':
+            result = {} if kate else None
+        elif method == 'workspace/workspaceFolders':
+            result = None if kate else [self.folder()]
+        else:
+            error = {'code': -32601, 'message': f'{method} not supported'}
+        reply: dict[str, Any] = {'id': msg['id']}
+        if error is not None:
+            reply['error'] = error
+        else:
+            reply['result'] = result
+        self.send(reply)
+
+    async def read_loop(self) -> None:
+        while True:
+            try:
+                msg = await read_message(self.from_rass)
+            except ValueError:
+                continue
+            if msg is None:
+                return
+            if 'method' not in msg:
+                fut = self.pending.get(msg.get('id'))  # type: ignore[arg-type]
+                if fut is not None and not fut.done():
+                    fut.set_result(msg)
+            elif 'id' in msg:
+                self.answer(msg)
+
+    def folder(self) -> dict[str, str]:
+        root = self.opts.root
+        return {'uri': Path(root).as_uri(), 'name': os.path.basename(root)}
+
+    def initialize_params(self) -> dict[str, Any]:
+        root = self.opts.root
+        caps: dict[str, Any] = {
+            'workspace': {
+                'configuration': True,
+                'workspaceFolders': True,
+                'applyEdit': True,
+                'didChangeConfiguration': {'dynamicRegistration': False},
+            },
+            'textDocument': {
+                'synchronization': {'didSave': True},
+                'hover': {'contentFormat': ['markdown', 'plaintext']},
+                'publishDiagnostics': {'relatedInformation': True},
+            },
+            'window': {
+                'workDoneProgress': True,
+                'showDocument': {'support': True},
+            },
+        }
+        params: dict[str, Any] = {
+            'processId': os.getpid(),
+            'rootUri': Path(root).as_uri(),
+            'rootPath': root,
+            'capabilities': caps,
+        }
+        if self.opts.client == 'generic':
+            params['clientInfo'] = {
+                'name': 'rass-check',
+                'version': __version__,
+            }
+            params['workspaceFolders'] = [self.folder()]
+            caps['general'] = {'positionEncodings': ['utf-16']}
+        return params
+
+    # -- the session --------------------------------------------------
+
+    def rass_opts(self) -> argparse.Namespace:
+        args = ['--initialize-timeout-ms', str(self.opts.timeout_ms)]
+        if self.opts.drop_tardy:
+            args.append('--drop-tardy')
+        if self.opts.stream_diagnostics:
+            args.append('--stream-diagnostics')
+        return main_parser().parse_args(args)
+
+    def on_signal(self, signum: int) -> None:
+        if not self.stop.is_set():
+            self.signums.append(signum)
+            self.stop.set()
+
+    async def run(self) -> int:
+        loop = asyncio.get_running_loop()
+        if os.name == 'posix':
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                loop.add_signal_handler(sig, self.on_signal, sig)
+        reader = asyncio.ensure_future(self.read_loop())
+        self.rass_task = asyncio.ensure_future(
+            run_multiplexer(
+                self.specs,
+                self.logic_class,
+                opts=self.rass_opts(),
+                client_reader=self.to_rass,
+                client_writer=cast(
+                    asyncio.StreamWriter, _PipeWriter(self.from_rass)
+                ),
+                on_launch=self.procs.append,
+                stop=self.stop,
+            )
+        )
+        try:
+            try:
+                await self.flow()
+            except SessionEnded:
+                pass
+            await self.finish()
+        finally:
+            await self.cleanup()
+            reader.cancel()
+            for p in self.procs:
+                self.rec.by_label[p.name]['returncode'] = p.process.returncode
+            if os.name == 'posix':
+                for sig in (signal.SIGTERM, signal.SIGINT):
+                    loop.remove_signal_handler(sig)
+        return self.signums[0] if self.signums else 0
+
+    async def flow(self) -> None:
+        self.rec.init_sent = time.monotonic()
+        reply = await self.request(
+            'initialize', self.initialize_params(), self.opts.timeout_ms / 1000
+        )
+        self.mark_init_timeouts()
+        if reply is None or 'result' not in reply:
+            return
+        self.send({'method': 'initialized', 'params': {}})
+        self.initialized = True
+        await self.shutdown()
+
+    def mark_init_timeouts(self) -> None:
+        for rec in self.report.servers:
+            label = rec['label']
+            if (
+                rec['status'] == 'not-started'
+                and self.launched(label)
+                and label not in self.rec.init_seen
+            ):
+                rec['status'] = 'timeout'
+                self.report.add(
+                    'error',
+                    'INIT_TIMEOUT',
+                    label,
+                    f'no initialize reply in {self.opts.timeout_ms} ms',
+                )
+
+    def launched(self, label: str) -> InferiorProcess | None:
+        return next((p for p in self.procs if p.name == label), None)
+
+    async def shutdown(self) -> None:
+        """The profile's shutdown and exit (§4)."""
+        if self.opts.client == 'kate':
+            self.send({'method': 'shutdown'})
+        else:
+            await self.request('shutdown', None, SHUTDOWN_REPLY_TIMEOUT_S)
+        self.send({'method': 'exit'})
+
+    async def finish(self) -> None:
+        """Wait for rass to end; record crashes and shutdown times."""
+        assert self.rass_task is not None
+        if not self.stop.is_set():
+            await asyncio.wait(
+                [self.rass_task], timeout=EXIT_GRACE_S + TERM_GRACE_S
+            )
+        exc = None
+        if self.rass_task.done() and not self.rass_task.cancelled():
+            exc = self.rass_task.exception()
+        if isinstance(exc, ServerCrashed):
+            await self.crashed(exc.label, exc.returncode)
+        elif isinstance(exc, LaunchFailed):
+            for e in exc.errors:
+                self.launch_error(e)
+        elif exc is not None:
+            raise exc
+        for p in self.procs:
+            rec = self.rec.by_label[p.name]
+            if p.server.shutdown_ms is not None:
+                rec['shutdown_ms'] = round(p.server.shutdown_ms)
+            rec['stderr_tail'] = p.ring.tail(STDERR_TAIL_JSON)
+
+    async def crashed(self, label: str, returncode: int | None) -> None:
+        rec = self.rec.by_label[label]
+        proc = self.launched(label)
+        if proc is not None:
+            if returncode is None:
+                await _wait_proc(proc, DEATH_GRACE_S)
+                returncode = proc.process.returncode
+            if proc.stderr_task is not None and not proc.stderr_task.done():
+                await asyncio.wait([proc.stderr_task], timeout=1.0)
+        rec['status'] = 'crashed'
+        rec['returncode'] = returncode
+        self.report.add(
+            'error',
+            'SERVER_CRASHED',
+            label,
+            f'server exited during the session (returncode {returncode})',
+        )
+
+    def launch_error(self, e: ServerLaunchError) -> None:
+        rec = self.rec.by_label.get(e.label)
+        if rec is not None:
+            rec['status'] = 'launch-error'
+        self.report.add('error', 'LAUNCH_ERROR', e.label, e.reason_text)
+
+    async def cleanup(self) -> None:
+        """Steps (2)-(3) of §6: kill the groups still alive, then reap."""
+        assert self.rass_task is not None
+        await kill_groups(self.procs)
+        for p in self.procs:
+            await _wait_proc(p, TERM_GRACE_S)
+        if not self.rass_task.done():
+            # Not cancel(): stop lets rass end its tasks cleanly
+            self.stop.set()
+            await asyncio.wait([self.rass_task], timeout=EXIT_GRACE_S)
+        if not self.rass_task.done():
+            self.rass_task.cancel()
+        await asyncio.gather(self.rass_task, return_exceptions=True)
+
+
+async def _wait_proc(p: InferiorProcess, timeout: float) -> None:
+    if p.process.returncode is None:
+        await asyncio.wait(
+            [asyncio.ensure_future(p.process.wait())], timeout=timeout
+        )
