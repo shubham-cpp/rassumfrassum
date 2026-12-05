@@ -1,10 +1,18 @@
 """Unit tests for rass check's pure helpers."""
 
+import json
+import os
+import tempfile
+
 from rassumfrassum.check import (
     FILE_MAX_BYTES,
+    UsageError,
+    answer_kind,
+    config_section,
     file_skip_reason,
     hover_position,
     language_id,
+    load_settings,
     parse_shebang,
     parse_show_environment,
 )
@@ -129,3 +137,82 @@ for data, want in SKIP_CASES:
     got = file_skip_reason(data)
     assert got == want, (data[:20], got, want)
 print(f'file_skip_reason: {len(SKIP_CASES)} cases ok')
+
+SETTINGS = {'a': {'b': 7, 'c': None}, 'd': [1, 2], 'e': 'x'}
+CONFIG_CASES = [
+    (SETTINGS, '', SETTINGS),
+    (SETTINGS, None, SETTINGS),
+    (SETTINGS, 'a', {'b': 7, 'c': None}),
+    (SETTINGS, 'a.b', 7),
+    (SETTINGS, 'a.c', None),
+    (SETTINGS, 'a.zz', None),
+    (SETTINGS, 'a.b.c', None),
+    (SETTINGS, 'zz', None),
+    (SETTINGS, 'd', [1, 2]),
+    (SETTINGS, 'd.0', None),
+    (None, '', None),
+    (None, 'a.b', None),
+]
+for settings, section, want in CONFIG_CASES:
+    got = config_section(settings, section)
+    assert got == want, (section, got, want)
+KIND_CASES = [
+    (None, ('null', 0)),
+    ({'a': 1, 'b': 2}, ('object', 2)),
+    ([1], ('array', 1)),
+    ('s', ('scalar', 0)),
+    (0, ('scalar', 0)),
+    (False, ('scalar', 0)),
+]
+for value, want in KIND_CASES:
+    assert answer_kind(value) == want, (value, want)
+print(f'config_section: {len(CONFIG_CASES) + len(KIND_CASES)} cases ok')
+
+with tempfile.TemporaryDirectory() as tmp:
+
+    def put(name, text):
+        path = os.path.join(tmp, name)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(text)
+        return path
+
+    kate = put(
+        'kate.json',
+        json.dumps(
+            {
+                'servers': {
+                    'python': {'settings': {'p': 1}},
+                    'bash': {'settings': {'b': 1}},
+                    'css': {'command': ['x']},
+                }
+            }
+        ),
+    )
+    plain = put('plain.json', json.dumps({'p': 2}))
+    LOAD_CASES = [
+        ((kate, 'python', []), ({'p': 1}, 'servers.python')),
+        ((kate, None, ['x.py']), ({'p': 1}, 'servers.python')),
+        ((kate, None, ['x.sh', 'y.py']), ({'b': 1}, 'servers.bash')),
+        ((kate, 'css', []), (None, 'servers.css')),
+        ((plain, None, ['x.py']), ({'p': 2}, plain)),
+    ]
+    for args, (want, where) in LOAD_CASES:
+        got, src = load_settings(*args)
+        assert got == want and where in src, (args, got, src)
+    for args in (
+        (kate, None, []),  # key not inferable
+        (kate, 'rust', []),  # no such block
+        (kate, None, ['x.rs']),
+        (plain, 'python', []),  # --settings-key, not Kate format
+        (put('bad.json', '{'), None, []),
+        (put('list.json', '[1]'), None, []),
+        (put('empty.json', ''), None, []),
+        (os.path.join(tmp, 'missing.json'), None, []),
+    ):
+        try:
+            load_settings(*args)
+        except UsageError:
+            pass
+        else:
+            raise AssertionError(args)
+print(f'load_settings: {len(LOAD_CASES) + 8} cases ok')

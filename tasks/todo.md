@@ -2092,12 +2092,12 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Record `answer_kind` and `answer_keys` after the overlay. Values are never printed.
 - `CONFIG_ANSWERED_NULL` (warn) is raised when a `null` answer is followed, within `--settle-ms`, by an error-level `logMessage` from the same server.
 **Acceptance criteria:**
-- [ ] New `test/check-config-sections` passes. The server asks for `['', 'a.b', 'c']`.
+- [x] New `test/check-config-sections` passes. The server asks for `['', 'a.b', 'c']`.
   - Run 1: all answers are `null`, and `CONFIG_ANSWERED_NULL` is raised.
   - Run 2 (`--settings kate-settings.json --settings-key python`): the kinds are `object`, `scalar` and `null`.
   - `SECRET-123` is in neither stdout nor stderr.
   - Run 3 (E-36): `--settings not-json.txt` gives exit 2; run 4: a Kate-format file with no FILE and no `--settings-key` gives exit 2.
-- [ ] `check-unit` covers the config walk.
+- [x] `check-unit` covers the config walk.
 **Verification:** std with `bash test/check-config-sections/run.sh` and `bash test/check-unit/run.sh`.
 **Dependencies:** CK-12
 **Files likely touched:** `src/rassumfrassum/check.py`, `test/check-unit/unit.py`, `test/check-config-sections/{run.sh,assert.py,server.py,kate-settings.json,not-json.txt}`.

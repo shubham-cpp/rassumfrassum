@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "python": {
+      "command": ["pylsp"],
+      "settings": {
+        "a": {"b": 7},
+        "token": "SECRET-123",
+        "rass": {"^s1$": {"x": 1, "y": 2}}
+      }
+    },
+    "css": {"command": ["css-ls"]}
+  }
+}

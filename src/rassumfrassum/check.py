@@ -271,12 +271,16 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[list[str]]]:
             )
             sys.exit(2)
         opts.position = (int(line), int(col))
-    if opts.settings is not None and not os.path.isfile(opts.settings):
-        print(
-            f'rass check: error: --settings {opts.settings}: no such file',
-            file=sys.stderr,
-        )
-        sys.exit(2)
+    opts.settings_obj = None
+    opts.settings_from = None
+    if opts.settings is not None:
+        try:
+            opts.settings_obj, opts.settings_from = load_settings(
+                opts.settings, opts.settings_key, opts.files
+            )
+        except UsageError as e:
+            print(f'rass check: error: --settings {e}', file=sys.stderr)
+            sys.exit(2)
     if opts.preset is None and not commands:
         print(
             f'usage: {USAGE}\nrass check: error: no servers: give a '
@@ -341,6 +345,21 @@ def human_report(report: Report) -> str:
         lines.append('SERVERS')
         for s in report.servers:
             lines.extend(_server_lines(s))
+    if asked := [s for s in report.servers if s['config_sections']]:
+        lines.append('CONFIGURATION')
+        lines.append(f'  settings: {report.opts.settings_from or "none"}')
+        for s in asked:
+            lines.append(f"  {s['label']} asked:")
+            for c in s['config_sections']:
+                n = c['answer_keys']
+                keys = (
+                    f" ({n} key{'s' if n != 1 else ''})"
+                    if c['answer_kind'] in ('object', 'array')
+                    else ''
+                )
+                lines.append(
+                    f"    {c['section'] or '(whole)'!s}: {c['answer_kind']}{keys}"
+                )
     if report.files:
         lines.append('FILES')
         for f in report.files:
@@ -725,6 +744,82 @@ def language_id(path: str) -> str:
     return LANGUAGE_IDS.get(ext, 'plaintext')
 
 
+# Kate's servers.LANG keys, where they differ from the languageId
+KATE_SETTINGS_KEYS = {
+    'shellscript': 'bash',
+    'typescriptreact': 'typescript',
+    'javascriptreact': 'javascript',
+}
+
+
+def load_settings(
+    path: str, key: str | None, files: list[str]
+) -> tuple[Any, str]:
+    """The settings object in PATH, and where it came from.  PATH is
+    Kate's lspclient/settings.json (use servers.KEY.settings; KEY
+    defaults from the first of FILES) or a plain object.  Raise
+    UsageError (exit 2).  Messages never quote values."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+    except OSError as e:
+        raise UsageError(f'{path}: {e.strerror or e}') from None
+    except (ValueError, UnicodeDecodeError) as e:
+        where = (
+            f'line {e.lineno}' if isinstance(e, json.JSONDecodeError) else ''
+        )
+        raise UsageError(f'{path}: not JSON {where}'.rstrip()) from None
+    if not isinstance(data, dict):
+        raise UsageError(f'{path}: want a JSON object')
+    servers = data.get('servers')
+    if not isinstance(servers, dict) or (
+        key is None and not all(isinstance(v, dict) for v in servers.values())
+    ):
+        if key is not None:
+            raise UsageError(f'{path}: no servers object for --settings-key')
+        return data, path  # a plain object
+    if key is None:
+        if not files:
+            raise UsageError(
+                f"{path}: Kate format: give --settings-key LANG or a FILE "
+                f"(it has: {', '.join(sorted(servers)) or 'nothing'})"
+            )
+        lang = language_id(files[0])
+        key = KATE_SETTINGS_KEYS.get(lang, lang)
+    block = servers.get(key)
+    if not isinstance(block, dict):
+        raise UsageError(
+            f"{path}: no servers.{key} "
+            f"(it has: {', '.join(sorted(servers)) or 'nothing'})"
+        )
+    return block.get('settings'), f'{path} [servers.{key}.settings]'
+
+
+def config_section(settings: Any, section: Any) -> Any:
+    """Kate's answer for one workspace/configuration item: the whole
+    object for no section or '', else walk the dotted path; null for a
+    missing key or no settings (§4)."""
+    if settings is None or not section:
+        return settings
+    node = settings
+    for part in str(section).split('.'):
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node
+
+
+def answer_kind(value: Any) -> tuple[str, int]:
+    """(answer_kind, answer_keys) for a configuration answer."""
+    if value is None:
+        return 'null', 0
+    if isinstance(value, dict):
+        return 'object', len(value)
+    if isinstance(value, list):
+        return 'array', len(value)
+    return 'scalar', 0
+
+
 # A FILE over this size is not opened (FILE_SKIPPED)
 FILE_MAX_BYTES = 1 << 20
 
@@ -871,6 +966,32 @@ class Recorder:
         # label -> type (1, 2) -> messages; label -> uri -> items
         self.levels: dict[str, dict[int, list[str]]] = {}
         self.diags: dict[str, dict[str, int]] = {}
+        # label -> (when, null sections) of the last null answer;
+        # label -> the error message logged after it
+        self.null_answer: dict[str, tuple[float, list[Any]]] = {}
+        self.null_then_error: dict[str, tuple[list[Any], str]] = {}
+
+    def configuration(self, label: str, params: Any, answers: Any) -> None:
+        """Record the sections a server asked and the kind of each
+        answer, after rass's overlay; never the values (§4)."""
+        rec = self.by_label.get(label)
+        if rec is None or not isinstance(answers, list):
+            return
+        items = params.get('items') if isinstance(params, dict) else None
+        nulls = []
+        for i, value in enumerate(answers):
+            item = (
+                items[i] if isinstance(items, list) and i < len(items) else None
+            )
+            section = item.get('section') if isinstance(item, dict) else None
+            kind, keys = answer_kind(value)
+            rec['config_sections'].append(
+                {'section': section, 'answer_kind': kind, 'answer_keys': keys}
+            )
+            if kind == 'null':
+                nulls.append(section)
+        if nulls:
+            self.null_answer[label] = (time.monotonic(), nulls)
 
     def notification(self, label: str, method: str, params: Any) -> None:
         """Record a server's logMessage/showMessage and
@@ -888,6 +1009,16 @@ class Recorder:
                 self.levels.setdefault(label, {}).setdefault(kind, []).append(
                     msg
                 )
+            null = self.null_answer.get(label)
+            if (
+                kind == 1
+                and method == 'window/logMessage'
+                and null is not None
+                and label not in self.null_then_error
+                and time.monotonic() - null[0]
+                <= self.report.opts.settle_ms / 1000
+            ):
+                self.null_then_error[label] = (null[1], msg)
         elif method == 'textDocument/publishDiagnostics':
             d = rec['diagnostics']
             d['publishes'] += 1
@@ -904,7 +1035,20 @@ class Recorder:
 
     def log_findings(self) -> None:
         """SERVER_LOG_ERROR (warn) and SERVER_LOG_WARN (info), one per
-        server and level, quoting the first few messages (§5.2)."""
+        server and level, quoting the first few messages (§5.2); and
+        CONFIG_ANSWERED_NULL (§4)."""
+        for label, (sections, msg) in self.null_then_error.items():
+            names = ', '.join(
+                repr(s if s is not None else '') for s in sections
+            )
+            self.report.add(
+                'warn',
+                'CONFIG_ANSWERED_NULL',
+                label,
+                f'workspace/configuration got null for {names}, then the '
+                f'server logged an error: {_cut(msg)}',
+                hint='pass --settings with the settings your editor sends',
+            )
         for label, levels in self.levels.items():
             for kind, code, level, word in (
                 (1, 'SERVER_LOG_ERROR', 'warn', 'error'),
@@ -970,6 +1114,18 @@ def make_recording_logic(base: type[LspLogic], rec: Recorder) -> type[LspLogic]:
                 targets = out if isinstance(out, list) else []
                 rec.hover.targets = [s.label for s in targets]
             return out
+
+        async def on_client_response(
+            self, method, request_params, response_payload, is_error, server
+        ):
+            await super().on_client_response(
+                method, request_params, response_payload, is_error, server
+            )
+            if method == 'workspace/configuration' and not is_error:
+                # After super(): the rass overlay has applied (§4)
+                rec.configuration(
+                    server.label, request_params, response_payload
+                )
 
         async def on_server_response(
             self, method, request_params, payload, is_error, server
@@ -1095,7 +1251,14 @@ class Session:
         error: dict[str, Any] | None = None
         if method == 'workspace/configuration':
             items = (msg.get('params') or {}).get('items') or []
-            result = [None for _ in items]
+            settings = self.opts.settings_obj
+            result = [
+                config_section(
+                    settings,
+                    item.get('section') if isinstance(item, dict) else None,
+                )
+                for item in items
+            ]
         elif method in (
             'window/workDoneProgress/create',
             'client/registerCapability',
@@ -1246,6 +1409,13 @@ class Session:
             return
         self.send({'method': 'initialized', 'params': {}})
         self.initialized = True
+        if self.opts.settings is not None:
+            self.send(
+                {
+                    'method': 'workspace/didChangeConfiguration',
+                    'params': {'settings': self.opts.settings_obj},
+                }
+            )
         for path in self.opts.files:
             await self.sample_file(path)
         await self.shutdown()
