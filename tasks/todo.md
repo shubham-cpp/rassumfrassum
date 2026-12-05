@@ -2907,7 +2907,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §2 #7; RA §9 (+ D-23)
 **Description:** Move the dead server's `commands_map` entries into RA's tombstone map (`command → label`); `workspace/executeCommand` for one replies `-32803` and reaches no other server.
 **Acceptance criteria:**
-- [ ] New scenario `crash-command-owner-dead` (servers from `toys.py`): s2 owns `x.fix`, crashes on `didSave` → `executeCommand x.fix` gets `-32803` naming `s2`; s1 never receives it.
+- [x] New scenario `crash-command-owner-dead` (servers from `toys.py`): s2 owns `x.fix`, crashes on `didSave` → `executeCommand x.fix` gets `-32803` naming `s2`; s1 never receives it.
 **Verification:** `bash test/crash-command-owner-dead/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-2
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/crash-command-owner-dead/` (new: run.sh, client.py, toys.py).

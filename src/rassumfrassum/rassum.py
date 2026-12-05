@@ -1069,6 +1069,8 @@ async def run_multiplexer(
         proc.outq.put_nowait(None)
         # Row 6: its resolve tokens become misses (SPEC-RA §7)
         logic.resolve_stash.drop_server(server)
+        # Row 7: its commands fail, reaching nobody
+        logic.bury_commands(server)
         # Row 4: rass's own requests to it fail now, not at the timeout
         for rid, info in list(rass_request_mapping.items()):
             if info[0] is proc:

@@ -326,6 +326,13 @@ class LspLogic:
         # ns registration id -> its watchers
         self.file_watchers: dict[str, list[Watch]] = {}
 
+    def bury_commands(self, server: Server) -> None:
+        """SERVER died: its commands become tombstones (SPEC-RA §9)."""
+        for cmd, owner in list(self.commands_map.items()):
+            if owner is server:
+                del self.commands_map[cmd]
+                self.command_tombstones[cmd] = server.label
+
     def registrations_of(self, server: Server) -> list[str]:
         """SERVER's live registration ids, namespaced (CONVENTIONS)."""
         return [r for r, (s, *_) in self.registrations.items() if s is server]

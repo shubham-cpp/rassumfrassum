@@ -4,6 +4,7 @@ action naming the server (after --action-delay MS), and with
 --definition a definition.  --die-in-action MS: codeAction exits 5
 after MS instead of answering.  --exit-at-start: exit 4 at once.
 --hold-stdout: start a sleeper that keeps our stdout open.
+--command NAME: own executeCommand NAME (answered with our name).
 --ask-then-die: on hover, send workspace/configuration and exit 6
 without answering either.
 Harness flags from toy_options."""
@@ -24,6 +25,7 @@ parser.add_argument('--die-in-action', metavar='MS', type=int)
 parser.add_argument('--exit-at-start', action='store_true')
 parser.add_argument('--hold-stdout', action='store_true')
 parser.add_argument('--ask-then-die', action='store_true')
+parser.add_argument('--command', metavar='NAME')
 toy_options(parser)
 args = parser.parse_args()
 if args.exit_at_start:
@@ -61,6 +63,9 @@ if args.definition:
             },
         }
     ]
+if args.command:
+    capabilities['executeCommandProvider'] = {'commands': [args.command]}
+    handlers['workspace/executeCommand'] = lambda i, p: args.name
 
 
 def ask_then_die(_id, _params, send):
