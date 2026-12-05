@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fake systemctl for check-env: no user manager
+echo 'Failed to connect to bus: No medium found' >&2
+exit 1

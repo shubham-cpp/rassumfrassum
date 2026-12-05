@@ -1987,8 +1987,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - JSON `env.source = "systemd"`.
 - Add the parser cases to `check-unit`.
 **Acceptance criteria:**
-- [ ] `check-unit` covers the parser, including `$'…'` escapes.
-- [ ] New `test/check-env` passes. A fake `bin/systemctl` printing `PATH=/rass-check-marker` is first on PATH, and servers are given by absolute path.
+- [x] `check-unit` covers the parser, including `$'…'` escapes.
+- [x] New `test/check-env` passes. A fake `bin/systemctl` printing `PATH=/rass-check-marker` is first on PATH, and servers are given by absolute path.
   - Run 1: `source == "systemd"`, `path_before_preset == ["/rass-check-marker"]`, servers `ok`.
   - Run 2 (`--path /usr/bin:/bin`): `path_override` true.
   - Run 3 (`systemctl` exits 1): exit 2.

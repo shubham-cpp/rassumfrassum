@@ -1,0 +1,6 @@
+#!/bin/sh
+# Fake systemctl for check-env: a systemd env with only a marker PATH
+[ "$1 $2" = "--user show-environment" ] || exit 64
+echo 'PATH=/rass-check-marker'
+echo "PYTHONPATH=$PYTHONPATH"  # this tree's rass, for the toys
+echo "CHECK_ENV_NOTE=\$'two\\nlines'"

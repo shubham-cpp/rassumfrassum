@@ -1,6 +1,6 @@
 """Unit tests for rass check's pure helpers."""
 
-from rassumfrassum.check import parse_shebang
+from rassumfrassum.check import parse_shebang, parse_show_environment
 
 ELF = b'\x7fELF\x02\x01\x01\x00' + bytes(64)
 MACHO = b'\xcf\xfa\xed\xfe' + bytes(64)
@@ -28,3 +28,21 @@ for head, want in CASES:
     got = parse_shebang(head)
     assert got == want, (head[:40], got, want)
 print(f'parse_shebang: {len(CASES)} cases ok')
+
+ENV_CASES = [
+    ('A=1\nB=two words\n', {'A': '1', 'B': 'two words'}),
+    ('PATH=/a:/b\n', {'PATH': '/a:/b'}),
+    ('EMPTY=\n', {'EMPTY': ''}),
+    ('EQ=a=b\n', {'EQ': 'a=b'}),
+    ("NL=$'line1\\nline2'\n", {'NL': 'line1\nline2'}),
+    ("Q=$'it\\'s \\\\ \\t'\n", {'Q': "it's \\ \t"}),
+    ("HEX=$'\\x41\\033'\n", {'HEX': 'A\x1b'}),
+    ("U=$'caf\\303\\251'\n", {'U': 'caf\u00e9'}),
+    ('U8=caf\u00e9\n', {'U8': 'caf\u00e9'}),
+    ('\nnot a line\n=orphan\nX=1\r\n', {'X': '1'}),
+]
+
+for text, want in ENV_CASES:
+    got = parse_show_environment(text)
+    assert got == want, (text, got, want)
+print(f'parse_show_environment: {len(ENV_CASES)} cases ok')

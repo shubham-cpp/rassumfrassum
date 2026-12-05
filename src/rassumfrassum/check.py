@@ -13,6 +13,8 @@ import json
 import os
 import shutil
 import signal
+import string
+import subprocess
 import sys
 import time
 import traceback
@@ -375,11 +377,20 @@ def _new_record(index: int, spec: ServerSpec) -> dict[str, Any]:
 async def run(report: Report, commands: list[list[str]]) -> int:
     """Fill REPORT.  Return the signal number if one stopped check."""
     opts = report.opts
+    if opts.env_from_systemd:
+        try:
+            systemd_env = read_systemd_env()
+        except OSError as e:
+            print(f'rass check: error: {e}', file=sys.stderr)
+            report.exit_code = 2
+            return 0
+        os.environ.clear()
+        os.environ.update(systemd_env)
     if opts.path is not None:
         os.environ['PATH'] = opts.path  # before the preset import (§2)
     path_before = _path_dirs()
     report.env = {
-        'source': 'inherit',
+        'source': 'systemd' if opts.env_from_systemd else 'inherit',
         'path_override': opts.path is not None,
         'path_before_preset': path_before,
         'path_added_by_preset': [],
@@ -447,6 +458,90 @@ async def run(report: Report, commands: list[list[str]]) -> int:
         return 0
     session = Session(report, passed, base)
     return await session.run()
+
+
+SYSTEMCTL_TIMEOUT_S = 10.0
+
+
+def read_systemd_env() -> dict[str, str]:
+    """The user manager's env, from `systemctl --user show-environment`.
+    Raise OSError if systemctl is missing, fails or hangs."""
+    cmd = ['systemctl', '--user', 'show-environment']
+    try:
+        p = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            errors='surrogateescape',
+            timeout=SYSTEMCTL_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise OSError(f'--env-from-systemd: {" ".join(cmd)}: {e}') from e
+    if p.returncode != 0:
+        why = p.stderr.strip() or f'exit {p.returncode}'
+        raise OSError(f'--env-from-systemd: {" ".join(cmd)}: {why}')
+    return parse_show_environment(p.stdout)
+
+
+# One-letter escapes in a $'...' value (bash ANSI-C quoting)
+_C_ESCAPES = {
+    'a': 7, 'b': 8, 'e': 27, 'E': 27, 'f': 12, 'n': 10, 'r': 13,
+    't': 9, 'v': 11, '\\': 92, "'": 39, '"': 34, '?': 63,
+}  # fmt: skip
+
+
+def _unescape_ansi_c(body: str) -> str:
+    """Undo the $'...' quoting that systemd uses for unusual values.
+    Octal and hex escapes are bytes, decoded as UTF-8 at the end."""
+    out = bytearray()
+    i, n = 0, len(body)
+    while i < n:
+        c = body[i]
+        i += 1
+        if c != '\\' or i == n:
+            out += c.encode('utf-8', 'surrogateescape')
+            continue
+        c = body[i]
+        i += 1
+        if c in _C_ESCAPES:
+            out.append(_C_ESCAPES[c])
+        elif c in '01234567':
+            j = i - 1
+            while i < n and i - j < 3 and body[i] in '01234567':
+                i += 1
+            out.append(int(body[j:i], 8) & 0xFF)
+        elif c == 'x':
+            j = i
+            while i < n and i - j < 2 and body[i] in string.hexdigits:
+                i += 1
+            out += bytes([int(body[j:i], 16)]) if i > j else b'\\x'
+        elif c in 'uU':
+            j = i
+            width = 4 if c == 'u' else 8
+            while i < n and i - j < width and body[i] in string.hexdigits:
+                i += 1
+            if i > j:
+                out += chr(int(body[j:i], 16)).encode('utf-8')
+            else:
+                out += b'\\' + c.encode()
+        else:
+            out += b'\\' + c.encode('utf-8', 'surrogateescape')
+    return out.decode('utf-8', 'surrogateescape')
+
+
+def parse_show_environment(text: str) -> dict[str, str]:
+    """Parse `systemctl show-environment` output: KEY=VALUE lines, where
+    a VALUE may be $'...' quoted.  Lines without '=' are ignored."""
+    env: dict[str, str] = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition('=')
+        if not sep or not key:
+            continue
+        if len(value) >= 3 and value.startswith("$'") and value.endswith("'"):
+            value = _unescape_ansi_c(value[2:-1])
+        env[key] = value
+    return env
 
 
 def _path_dirs() -> list[str]:
