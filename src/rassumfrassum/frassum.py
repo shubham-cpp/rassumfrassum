@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlparse
 
 from .json import JSON
 from .logsetup import attribute_message
-from .protocol import ns, pick_error
+from .protocol import SERVER_CANCELLED, ns, pick_error
 from .serverspec import ServerSpec, default_label, supported
 from .util import (
     debug,
@@ -24,6 +24,20 @@ from .util import (
     is_scalar,
     warn,
 )
+
+# Delays before re-pulling diagnostics a server cancelled (§7.2)
+RETRIGGER_DELAYS_S = (0.1, 0.2, 0.4)
+
+
+def _retrigger(error: object) -> bool:
+    """Whether a pull ERROR asks to be retried: ServerCancelled, with
+    data missing, null, or not {retriggerRequest: false}."""
+    if not isinstance(error, dict) or error.get('code') != SERVER_CANCELLED:
+        return False
+    data = error.get('data')
+    return not (
+        isinstance(data, dict) and data.get('retriggerRequest') is False
+    )
 
 
 def _stream_token(server: 'Server') -> str:
@@ -1052,19 +1066,40 @@ class LspLogic:
         """
 
         async def doit(server: Server, uri: str, state: LspDocument):
-            req: dict[str, Any] = {'textDocument': {'uri': uri}}
-            if (prev_id := state.inflight_pulls.get(id(server))) is not None:
-                req['previousResultId'] = prev_id
-            is_error, pull_response = await self.request_server(
-                server,
-                'textDocument/diagnostic',
-                req,
-            )
+            docver = state.docver
+            # The first pull, then a bounded retrigger (§7.2)
+            for delay in (None, *RETRIGGER_DELAYS_S):
+                if delay is not None:
+                    await asyncio.sleep(delay)
+                    if self.documents.get(uri) is not state or (
+                        state.docver != docver
+                    ):
+                        debug(f'[{server.label}] not re-pulling {uri}: changed')
+                        return
+                req: dict[str, Any] = {'textDocument': {'uri': uri}}
+                # Only a server's resultId; never the int sentinel
+                prev_id = state.inflight_pulls.get(id(server))
+                if isinstance(prev_id, str):
+                    req['previousResultId'] = prev_id
+                try:
+                    is_error, pull_response = await self.request_server(
+                        server, 'textDocument/diagnostic', req
+                    )
+                except asyncio.TimeoutError:
+                    debug(f'[{server.label}] pull of {uri} timed out')
+                    return
+                if not is_error:
+                    break
+                if not _retrigger(pull_response):
+                    return
+            else:
+                debug(
+                    f'[{server.label}] giving up pulling {uri} after '
+                    f'{len(RETRIGGER_DELAYS_S)} retries'
+                )
+                return
 
-            if is_error:
-                if pull_response.get('data', {}).get('retriggerRequest'):
-                    await doit(server, uri, state)
-            elif pull_response:
+            if pull_response:
                 resultId = pull_response.get("resultId")
                 state.inflight_pulls[id(server)] = cast(str | int, resultId)
                 kind = pull_response.get('kind')

@@ -1622,8 +1622,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Abort if the doc is closed or `docver` changed. Giving up is logged at debug.
 - Fixes the `AttributeError` on `data: null`.
 **Acceptance criteria:**
-- [ ] New `test/streaming-pull-retrigger-bounded` passes. The modes are `-32802` with no data, `-32802` with `data: null`, `{retriggerRequest:false}` and `-32803 {retriggerRequest:true}`. Pulls per `didOpen` are 4, 4, 1, 1, counted after a wait of `$(scaled_ms 3000)` (more than 3× the 0.7 s retry total), and hover is still answered.
-- [ ] `neighbour-diagnostics` and `late-diagnostics-from-s2` are green.
+- [x] New `test/streaming-pull-retrigger-bounded` passes. The modes are `-32802` with no data, `-32802` with `data: null`, `{retriggerRequest:false}` and `-32803 {retriggerRequest:true}`. Pulls per `didOpen` are 4, 4, 1, 1, counted after a wait of `$(scaled_ms 3000)` (more than 3× the 0.7 s retry total), and hover is still answered.
+- [x] `neighbour-diagnostics` and `late-diagnostics-from-s2` are green.
 **Verification:** std with `bash test/streaming-pull-retrigger-bounded/run.sh`.
 **Dependencies:** CP-14
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/streaming-pull-retrigger-bounded/*`.
