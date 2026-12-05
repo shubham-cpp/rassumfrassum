@@ -2017,9 +2017,10 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 **Scope:** S
 
 ### Checkpoint: after CK-10 (pre-flight and env)
-- [ ] Full loop green; ruff and basedpyright report zero (G1); `check-unit` green.
-- [ ] SC 2, 3, 5, 14 verified.
+- [x] Full loop green; ruff and basedpyright report zero (G1); `check-unit` green.
+- [x] SC 2, 3, 5, 14 verified.
 - [ ] USER GATE (work may continue; read-only): `rass check --env-from-systemd kate-css` on this machine reports `INTERPRETER_MISSING node` while node is off the systemd PATH (US1). Report the output.
+  - Agent ran it: node is already on the systemd PATH here (`/home/linuxbrew/.linuxbrew/bin/node`), so the result is the "then is clean" case: both servers `ok`, exit 0, 0.46 s. The "off PATH" half is covered by `check-bad-shebang` run 2. User to confirm.
 
 ## Task CK-11a: Pure session helpers: languageId table, position heuristic, `FILE_SKIPPED` rule
 **Spec:** SPEC-check-command.md §5.4 (position heuristic), §2 step 6 (languageId, `FILE_SKIPPED`); split from CK-11 (F-21)
