@@ -1120,6 +1120,14 @@ async def run_multiplexer(
         # Row 13: signal (§5), after the drain so the tail is complete
         await signal_death(proc, uptime)
         warn(report)
+        # Row 8: only where the client registers dynamically
+        if unregs := logic.drop_registrations(proc.server):
+            try:
+                await request_client(
+                    "client/unregisterCapability", {"unregisterations": unregs}
+                )
+            except asyncio.TimeoutError:
+                pass  # request_client warned
 
     async def signal_death(proc: InferiorProcess, uptime: float) -> None:
         """Tell the user PROC, a secondary, died (SPEC-CI §5)."""

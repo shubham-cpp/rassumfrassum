@@ -333,6 +333,30 @@ class LspLogic:
                 del self.commands_map[cmd]
                 self.command_tombstones[cmd] = server.label
 
+    def drop_registrations(self, server: Server) -> list[JSON]:
+        """SERVER died: forget its registrations and watchers.  The
+        unregisterations to send: those whose method the client
+        registers dynamically (never Kate's)."""
+        unregs: list[JSON] = []
+        for reg_id in self.registrations_of(server):
+            _, _, method, _ = self.registrations.pop(reg_id)
+            self.file_watchers.pop(reg_id, None)
+            if self._client_registers(method):
+                unregs.append({'id': reg_id, 'method': method})
+        return unregs
+
+    def _client_registers(self, method: str) -> bool:
+        """Whether the client advertised dynamicRegistration for
+        METHOD, in the capabilities it sent."""
+        area, _, name = method.partition('/')
+        if area == 'textDocument' and name in _SYNC_METHODS:
+            name = 'synchronization'
+        node = (self.client_caps or {}).get(area)
+        node = node.get(name) if isinstance(node, dict) else None
+        return (
+            isinstance(node, dict) and node.get('dynamicRegistration') is True
+        )
+
     def registrations_of(self, server: Server) -> list[str]:
         """SERVER's live registration ids, namespaced (CONVENTIONS)."""
         return [r for r, (s, *_) in self.registrations.items() if s is server]
@@ -1596,6 +1620,18 @@ def _add_source_attribution(diags, server):
 
 # Notification features rass forwards or filters itself, so servers
 # may register them dynamically (SPEC-core-protocol §6)
+# Registered under textDocument.synchronization
+_SYNC_METHODS = frozenset(
+    {
+        'didOpen',
+        'didChange',
+        'didClose',
+        'didSave',
+        'willSave',
+        'willSaveWaitUntil',
+    }
+)
+
 _KEEP_DYNAMIC = frozenset(
     {
         ('workspace', 'didChangeWatchedFiles'),

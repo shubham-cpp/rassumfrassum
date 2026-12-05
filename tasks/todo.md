@@ -2917,7 +2917,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §2 #8 (+ Boundaries "Never")
 **Description:** For each id in `registrations_of(server)` send `client/unregisterCapability` only if the client advertised `dynamicRegistration` for that registration's method; drop the server's `file_watchers` entries.
 **Acceptance criteria:**
-- [ ] New scenario `crash-unregister`: run 1 (client advertises watcher `dynamicRegistration`) → unregister with the id the client saw; run 2 (Kate shape) → none.
+- [x] New scenario `crash-unregister`: run 1 (client advertises watcher `dynamicRegistration`) → unregister with the id the client saw; run 2 (Kate shape) → none.
 **Verification:** `bash test/crash-unregister/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-2
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/crash-unregister/` (new).
