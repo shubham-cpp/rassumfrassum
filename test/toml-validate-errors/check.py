@@ -78,4 +78,116 @@ expect(
     'version = 1\nlogic = "a.B"\n',
     "logic: unknown key (did you mean 'logic_class'?)",
 )
+
+# servers[] and [env] shapes (TP-3): key path, no line.
+S = 'version = 1\n[[servers]]\ncmd = ["a"]\n'
+expect(
+    'comand.toml',
+    S + '[[servers]]\ncomand = ["b"]\n',
+    "servers[1].comand: unknown key (did you mean 'cmd'?)",
+)
+expect(
+    'command.toml',
+    'version = 1\n[[servers]]\ncommand = ["b"]\n',
+    "servers[0].command: unknown key (did you mean 'cmd'?)",
+)
+expect(
+    'cmdstr.toml',
+    'version = 1\n[[servers]]\ncmd = "pyrefly lsp"\n',
+    'servers[0].cmd: expected a list of strings, got a string (use a list)',
+)
+expect(
+    'cmdint.toml',
+    'version = 1\n[[servers]]\ncmd = ["a", 1]\n',
+    'servers[0].cmd[1]: expected a string, got an integer',
+)
+expect(
+    'cmdtable.toml',
+    'version = 1\n[[servers]]\ncmd = { a = "b" }\n',
+    'servers[0].cmd: expected a list of strings, got a table',
+)
+expect(
+    'name.toml',
+    S + 'name = 3\n',
+    'servers[0].name: expected a string, got an integer',
+)
+expect(
+    'cwd.toml',
+    S + 'cwd = ["x"]\n',
+    'servers[0].cwd: expected a string, got a list',
+)
+expect(
+    'optional.toml',
+    S + 'optional = "yes"\n',
+    'servers[0].optional: expected a boolean, got a string',
+)
+expect(
+    'envstr.toml',
+    S + 'env = "A=1"\n',
+    'servers[0].env: expected a table, got a string',
+)
+expect(
+    'envval.toml',
+    S + 'env = { FOO = 1 }\n',
+    'servers[0].env.FOO: expected a string, got an integer',
+)
+expect(
+    'envbool.toml',
+    S + 'env.FOO = false\n',
+    'servers[0].env.FOO: expected a string, got a boolean',
+)
+expect(
+    'serverslist.toml',
+    'version = 1\nservers = [["pyrefly", "lsp"]]\n',
+    'servers[0]: expected a table, got a list (use { cmd = [...] })',
+)
+expect(
+    'serversstr.toml',
+    'version = 1\nservers = "x"\n',
+    'servers: expected a list of tables, got a string',
+)
+expect(
+    'pathappend.toml',
+    'version = 1\n[env]\nPATH.append = ["/x"]\n',
+    "env.PATH.append: unknown key (did you mean 'prepend'?)",
+)
+expect(
+    'envfoo.toml',
+    'version = 1\n[env]\nFOO = "1"\n',
+    'env.FOO: unknown key; [env] only holds PATH (use servers[].env for a '
+    "server's environment)",
+)
+expect(
+    'pathstr.toml',
+    'version = 1\n[env]\nPATH = "/x"\n',
+    'env.PATH: expected a table, got a string (use PATH.prepend = [...])',
+)
+expect(
+    'prependstr.toml',
+    'version = 1\n[env]\nPATH.prepend = "/x"\n',
+    'env.PATH.prepend: expected a list of strings, got a string (use a list)',
+)
+expect(
+    'prependint.toml',
+    'version = 1\n[env]\nPATH.prepend = ["/x", 2]\n',
+    'env.PATH.prepend[1]: expected a string, got an integer',
+)
+expect(
+    'logicint.toml',
+    'version = 1\nlogic_class = 1\n',
+    'logic_class: expected a string (a dotted name), got an integer',
+)
+
+# Keys owned by doc-filters pass through the shape check (their owner
+# validates them), and a well-formed file loads.
+good = tmp / 'good.toml'
+good.write_text(
+    'version = 1\nlogic_class = "a.B"\n[env]\nPATH.prepend = ["/x"]\n'
+    '[[servers]]\nname = "s"\ncmd = ["a", "b"]\ncwd = "/"\noptional = true\n'
+    'env = { A = "1" }\nlanguages = ["python"]\ndocuments = []\n'
+    'exclude = []\ndiagnostics.ignore = []\n'
+)
+data = load_toml(str(good))
+assert data['servers'][0]['languages'] == ['python'], data
+print('ok good.toml')
 print('all ok')

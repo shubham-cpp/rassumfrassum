@@ -3645,7 +3645,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-toml-presets.md §1 (server keys, `[env] PATH.prepend`, `cmd` only), §5 (unknown key, wrong type)
 **Description:** Extend `toml-validate-errors` first: `servers[1].comand: unknown key (did you mean 'cmd'?)`, `servers[0].cmd: expected a list of strings, got a string (use a list)`, an `env` value that is not a string, `PATH.append` → unknown key, and `[env] FOO` → only `PATH`. Implement per-key type checks for `servers[]` (`name`, `cmd`, `env`, `cwd`, `optional`) and `[env]`. Keys owned by PR or DF are passed through unchecked for now (TP-6).
 **Acceptance criteria:**
-- [ ] Every listed message matches exactly and carries the key path and no line.
+- [x] Every listed message matches exactly and carries the key path and no line.
 **Verification:** `bash test/toml-validate-errors/run.sh`; std checks.
 **Dependencies:** TP-1.
 **Files likely touched:** `src/rassumfrassum/tomlpreset.py`, `test/toml-validate-errors/check.py`.

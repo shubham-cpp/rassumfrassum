@@ -7,7 +7,7 @@ preset-routing, doc-filters), whose validators run on the result."""
 
 import difflib
 import re
-from typing import Any
+from typing import Any, TypeVar
 
 from .serverspec import SpecError
 
@@ -23,6 +23,12 @@ TOP_KEYS = (
     'language_aliases',
 )
 
+# Keys of one `[[servers]]` table, and their checkers' expected types.
+SERVER_KEYS = ('name', 'cmd', 'env', 'cwd', 'optional')
+# Owned by doc-filters; passed through to its validators (or to
+# server-spec's "not available yet" error until it lands).
+SERVER_OWNER_KEYS = ('languages', 'documents', 'exclude', 'diagnostics')
+
 _POSITION = re.compile(
     r'\s*\(at (?:line (\d+), column (\d+)|end of document)\)$'
 )
@@ -34,6 +40,78 @@ def unknown_key(where: str, key: str, allowed) -> SpecError:
     if hint := difflib.get_close_matches(key, list(allowed), n=1, cutoff=0.6):
         msg += f' (did you mean {hint[0]!r}?)'
     return SpecError(msg)
+
+
+def _kind(value: Any) -> str:
+    """VALUE's TOML type, with an article."""
+    if isinstance(value, bool):
+        return 'a boolean'
+    if isinstance(value, int):
+        return 'an integer'
+    if isinstance(value, float):
+        return 'a float'
+    if isinstance(value, str):
+        return 'a string'
+    if isinstance(value, list):
+        return 'a list'
+    if isinstance(value, dict):
+        return 'a table'
+    return 'a date/time'
+
+
+_T = TypeVar('_T')
+
+
+def _expect(
+    where: str, value: Any, want: type[_T], what: str, hint: str = ''
+) -> _T:
+    """VALUE if it is a WANT (described as WHAT), else raise at WHERE."""
+    if not isinstance(value, want):
+        raise SpecError(f'{where}: expected {what}, got {_kind(value)}{hint}')
+    return value
+
+
+def _expect_strings(where: str, value: Any) -> None:
+    """Raise unless VALUE is a list of strings."""
+    hint = ' (use a list)' if isinstance(value, str) else ''
+    items = _expect(where, value, list, 'a list of strings', hint)
+    for i, item in enumerate(items):
+        _expect(f'{where}[{i}]', item, str, 'a string')
+
+
+def _check_server(where: str, entry: Any) -> None:
+    hint = ' (use { cmd = [...] })' if isinstance(entry, list) else ''
+    table = _expect(where, entry, dict, 'a table', hint)
+    for key, value in table.items():
+        at = f'{where}.{key}'
+        if key == 'cmd':
+            _expect_strings(at, value)
+        elif key in ('name', 'cwd'):
+            _expect(at, value, str, 'a string')
+        elif key == 'optional':
+            _expect(at, value, bool, 'a boolean')
+        elif key == 'env':
+            env = _expect(at, value, dict, 'a table')
+            for k, v in env.items():
+                _expect(f'{at}.{k}', v, str, 'a string')
+        elif key not in SERVER_OWNER_KEYS:
+            raise unknown_key(at, key, SERVER_KEYS)
+
+
+def _check_env(env: Any) -> None:
+    table = _expect('env', env, dict, 'a table')
+    for key, value in table.items():
+        if key != 'PATH':
+            raise SpecError(
+                f'env.{key}: unknown key; [env] only holds PATH '
+                "(use servers[].env for a server's environment)"
+            )
+        hint = ' (use PATH.prepend = [...])' if isinstance(value, str) else ''
+        path = _expect('env.PATH', value, dict, 'a table', hint)
+        for k, v in path.items():
+            if k != 'prepend':
+                raise unknown_key(f'env.PATH.{k}', k, ['prepend'])
+            _expect_strings('env.PATH.prepend', v)
 
 
 def _syntax_error(path: str, text: str, e: Exception) -> SpecError:
@@ -90,6 +168,17 @@ def _check_top(data: dict[str, Any]) -> None:
     for key in data:
         if key not in TOP_KEYS:
             raise unknown_key(key, key, TOP_KEYS)
+    if 'servers' in data:
+        servers = data['servers']
+        _expect('servers', servers, list, 'a list of tables')
+        for i, entry in enumerate(servers):
+            _check_server(f'servers[{i}]', entry)
+    if 'env' in data:
+        _check_env(data['env'])
+    if 'logic_class' in data:
+        _expect(
+            'logic_class', data['logic_class'], str, 'a string (a dotted name)'
+        )
 
 
 def load_toml(path: str) -> dict[str, Any]:
