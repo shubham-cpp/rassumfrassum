@@ -33,15 +33,13 @@ from .serverspec import (
     launch,
 )
 from .srvstderr import StderrMode, StderrRing, drain_stderr, exit_report
-from .util import debug, error, event, log, warn
+from .util import debug, error, event, fatal, log, warn
 
 # JSONRPC request IDs can be strings or integers
 ReqId = str | int
 
 # How long the client's 'shutdown' waits for the servers' replies
 SHUTDOWN_REPLY_TIMEOUT_S = 2.0
-# Server stderr is read in pieces of this size; a longer line is
-# logged in pieces.
 
 # What a cancelled request gets.  Late server replies are dropped.
 REQUEST_CANCELLED_ERROR = {
@@ -66,6 +64,11 @@ _NON_IDEMPOTENT = frozenset(
 # After the client's 'exit' (or EOF), how long each reaping step
 # waits: servers get this long to exit, then SIGTERM, then SIGKILL
 EXIT_GRACE_S = 1.0
+
+
+# A server whose input queue grows past this has stopped reading
+# (SPEC-core-protocol §1.4)
+HUNG_QUEUE_BYTES = 16 * 1024 * 1024
 
 
 # After a server's stdout hits EOF, how long to wait for its exit status
@@ -104,6 +107,9 @@ class InferiorProcess:
         self.queued_bytes = 0
         self.writer_task: asyncio.Task | None = None
         self.writer_done = False
+        # Set past HUNG_QUEUE_BYTES; nothing more is queued then
+        self.hung = False
+        self.on_hung: Callable[[InferiorProcess], None] | None = None
 
     def __repr__(self):
         return f"InferiorProcess({self.name})"
@@ -134,11 +140,15 @@ def enqueue(proc: InferiorProcess, message: JSON) -> bool:
     """Queue MESSAGE for PROC's writer, serialized now.  Never blocks:
     a server that stopped reading only grows its own queue.  False if
     the writer has stopped (PROC's stdin is closed or broken)."""
-    if proc.writer_done:
+    if proc.writer_done or proc.hung:
         return False
     data = encode_message(message)
     proc.queued_bytes += len(data)
     proc.outq.put_nowait(data)
+    if proc.queued_bytes > HUNG_QUEUE_BYTES:
+        proc.hung = True
+        if proc.on_hung:
+            proc.on_hung(proc)
     return True
 
 
@@ -337,6 +347,10 @@ async def run_multiplexer(
 
     # Track shutdown state
     shutting_down = False
+    # Set when rass ends the session itself (a hung server): the client
+    # reader is cancelled and leaves through its normal cleanup
+    quitting = False
+    client_task: asyncio.Future | None = None
     # Exit status: 1 if the client sends 'exit' without 'shutdown'
     exit_rc = 0
 
@@ -701,6 +715,23 @@ async def run_multiplexer(
             warn(f"No reply to cancelled {method} {req_id}; replying -32800")
             await reply_cancelled(req_id, method)
 
+    def _on_hung(proc: InferiorProcess) -> None:
+        """PROC stopped reading its input: end the session, rc 1.
+        crash-isolation turns this into the death of PROC alone."""
+        nonlocal shutting_down, exit_rc, quitting
+        fatal(
+            f"server {proc.name} stopped reading its input "
+            f"({proc.queued_bytes} bytes queued)"
+        )
+        exit_rc = 1
+        shutting_down = True
+        if not quitting and client_task is not None:
+            quitting = True
+            client_task.cancel()
+
+    for p in procs:
+        p.on_hung = _on_hung
+
     async def handle_client_messages():
         """Read from client and route to appropriate servers."""
         nonlocal shutting_down, exit_rc
@@ -833,6 +864,9 @@ async def run_multiplexer(
                         # Unknown response, log error
                         warn(f"Unknown request for response with id={id}!")
 
+        except asyncio.CancelledError:
+            if not quitting:
+                raise
         except Exception as e:  # noqa: BLE001 (log it, then clean up)
             error(f"Error handling client messages: {e}")
         finally:
@@ -977,6 +1011,7 @@ async def run_multiplexer(
         tasks.append(handle_server_messages(p))
 
     running = [asyncio.ensure_future(t) for t in tasks]
+    client_task = running[0]
     writers = []
     for p in procs:
         p.writer_task = asyncio.ensure_future(server_writer(p))

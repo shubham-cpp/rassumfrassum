@@ -1285,11 +1285,11 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - `run_multiplexer` returns 1, so there is no `sys.exit` and no exception escapes.
 - crash-isolation later turns this into a death. Leave one clearly named hook point (`_on_hung(proc)`) for it.
 **Acceptance criteria:**
-- [ ] New `test/hung-server-fatal` passes, run as `yoyo.py --expect-rass-rc 1` (G3). Servers come from a scenario-local `toys.py` with entries `s1` and `s2` (G4); s2 is started with `--stall-stdin --pid-file`.
+- [x] New `test/hung-server-fatal` passes, run as `yoyo.py --expect-rass-rc 1` (G3). Servers come from a scenario-local `toys.py` with entries `s1` and `s2` (G4); s2 is started with `--stall-stdin --pid-file`.
   - The client writes `HUNG_QUEUE_BYTES` + 1 MiB of `didChange`s from a **background task**, and its main flow waits for EOF from rass, so it never blocks on a full pipe after rass exits (F-6; yoyo also keeps draining the client after a write error, UF-5).
   - rass rc is 1, and stderr contains the label `s2` and `stopped reading`.
   - No recorded pid is alive within one scaled bound.
-- [ ] `hung-server-does-not-block` is still green, because 1 MiB is below the threshold.
+- [x] `hung-server-does-not-block` is still green, because 1 MiB is below the threshold.
 **Verification:** Red phase: `timeout 30 bash test/hung-server-fatal/run.sh`. Then std with `bash test/hung-server-fatal/run.sh`, and once with `TIMEOUT_SCALE=2` to check the wall time, since 17 MiB goes through yoyo.
 **Dependencies:** CP-1
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/hung-server-fatal/{run.sh,client.py,toys.py}` (reuses CP-1's `server.py` via toy flags).
