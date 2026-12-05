@@ -1606,8 +1606,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Keep a reverse index `(proc, orig_id) → remapped_id` next to `server_request_mapping`, and maintain it on remap and on the client's response.
 - `handle_server_messages` intercepts a server `$/cancelRequest`. It forwards the cancel with the remapped id, or drops it when there is no entry.
 **Acceptance criteria:**
-- [ ] New `test/server-cancel-request-remap` passes: s1 sends `workspace/configuration` and then cancels it, and the client's cancel carries the id it saw.
-- [ ] `server-request` and `parallel-server-requests` are green.
+- [x] New `test/server-cancel-request-remap` passes: s1 sends `workspace/configuration` and then cancels it, and the client's cancel carries the id it saw.
+- [x] `server-request` and `parallel-server-requests` are green.
 **Verification:** std with `bash test/server-cancel-request-remap/run.sh`.
 **Dependencies:** CP-14
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/server-cancel-request-remap/*`.

@@ -439,6 +439,9 @@ async def run_multiplexer(
     server_request_mapping: dict[
         ReqId, tuple[ReqId, InferiorProcess, str, JSON]
     ] = {}
+    # (server, original_server_id) -> remapped_id, for a server's
+    # $/cancelRequest (SPEC-core-protocol §4.3)
+    server_request_remapped: dict[tuple[Server, ReqId], ReqId] = {}
     next_remapped_id = 0
 
     # Track rass-originated requests to servers
@@ -984,6 +987,7 @@ async def run_multiplexer(
             # This is a response to a server request - remap ID and route to correct server
             original_id, target_proc, req_method, req_params = info
             del server_request_mapping[id]
+            server_request_remapped.pop((target_proc.server, original_id), None)
 
             # Inform LspLogic
             is_error = "error" in msg
@@ -1196,11 +1200,35 @@ async def run_multiplexer(
                 method,
                 cast(JSON, params),
             )
+            server_request_remapped[(proc.server, req_id)] = remapped_id
 
             # Forward to client with remapped ID
             remapped_msg = msg.copy()
             remapped_msg["id"] = remapped_id
             await _send_to_client(remapped_msg, method, "<-s")
+            return
+
+        if method == "$/cancelRequest" and req_id is None:
+            # The server cancels its own request: use the client's id
+            params = msg.get("params")
+            params = params if isinstance(params, dict) else {}
+            orig = params.get("id")
+            key = (proc.server, cast(ReqId, orig))
+            if (
+                isinstance(orig, (int, str))
+                and (remapped := server_request_remapped.get(key)) is not None
+            ):
+                log_message(f"[{proc.name}] <--", msg, method)
+                await _send_to_client(
+                    {
+                        "jsonrpc": "2.0",
+                        "method": method,
+                        "params": {**params, "id": remapped},
+                    },
+                    method,
+                )
+            else:
+                debug(f"[{proc.name}] dropping $/cancelRequest for {orig!r}")
             return
 
         if method is None:
