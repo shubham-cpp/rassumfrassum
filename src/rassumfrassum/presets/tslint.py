@@ -67,7 +67,7 @@ class TypeScriptLogic(LspLogic):
         if (
             method == 'workspace/configuration'
             and not is_error
-            and 'eslint' in server.name.lower()
+            and server.matches('(?i)eslint')
         ):
             info("Enriching workspace/configuration ESLint specifically")
             req_items = request_params.get('items', [])

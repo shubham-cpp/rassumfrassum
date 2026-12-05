@@ -1,10 +1,12 @@
 """Pure checks of Server identity: label, name, display_name, matches,
 supports, and LspLogic.by_label / server()."""
 
+import asyncio
 import sys
 from types import SimpleNamespace
 
 from rassumfrassum.frassum import LspLogic, Server
+from rassumfrassum.presets.tslint import TypeScriptLogic
 from rassumfrassum.rassum import InferiorProcess
 from rassumfrassum.serverspec import normalize_servers
 
@@ -112,6 +114,48 @@ check(logic.primary is py0, 'positional primary kept')
 # identity, not equality: two servers with equal fields are distinct keys
 a, b = Server(spec=specs[0]), Server(spec=specs[0])
 check(a != b and len({a, b}) == 2, 'eq=False: identity semantics')
+
+# TypeScriptLogic's ESLint enrichment of workspace/configuration is
+# decided by identity: label/basename or serverInfo.name, not the
+# current display name alone.
+
+
+def enriched(server: Server) -> bool:
+    tlogic = TypeScriptLogic([server], _noop, _noop, _noop, _noop, opts)  # type: ignore[arg-type]
+    res: list = [None]
+    asyncio.run(
+        tlogic.on_client_response(
+            'workspace/configuration',
+            {'items': [{'section': ''}]},
+            res,
+            False,
+            server,
+        )  # type: ignore[arg-type]
+    )
+    return isinstance(res[0], dict) and res[0].get('validate') == 'probe'
+
+
+ts_specs = normalize_servers(
+    [
+        ['/opt/bin/vscode-eslint-language-server', '--stdio'],
+        ['/usr/bin/node', 'eslint.js'],
+        ['vtsls', '--stdio'],
+    ]
+)
+by_label = Server(spec=ts_specs[0])
+by_label.server_info = {
+    'name': 'vscode-langservers-extracted'
+}  # no 'eslint' in it
+by_info = Server(spec=ts_specs[1])
+by_info.server_info = {'name': 'eslint'}
+vtsls = Server(spec=ts_specs[2])
+vtsls.server_info = {'name': 'vtsls'}
+check(
+    enriched(by_label),
+    'eslint enrichment for the vscode-eslint-language-server label',
+)
+check(enriched(by_info), 'eslint enrichment for serverInfo.name eslint')
+check(not enriched(vtsls), 'no eslint enrichment for vtsls')
 
 if failures:
     print(f'{len(failures)} failure(s)', file=sys.stderr)

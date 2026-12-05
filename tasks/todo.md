@@ -732,10 +732,10 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   - `frassum.py:365` becomes `any(server.matches(f'^{re.escape(n)}$') ...)`.
   - `presets/tslint.py:67` becomes `server.matches('(?i)eslint')`.
 **Acceptance criteria:**
-- [ ] `server-label-dict-entries` fails before the change (the `^alpha$` overlay is lost after `initialize`) and passes after.
-- [ ] In `server-identity`, the `vscode-eslint-language-server` label case fails before the change and passes after. The `eslint` serverInfo case already passes before (`tslint.py:67` reads `server.name`, which is `serverInfo.name` by then); it is a regression pin (E-34).
-- [ ] `grep -n 'server.name' src/rassumfrassum/frassum.py src/rassumfrassum/presets/tslint.py` shows no identity comparisons.
-- [ ] `textdocumentsync-mixed` and `tslint` (or exit 77) green.
+- [x] `server-label-dict-entries` fails before the change (the `^alpha$` overlay is lost after `initialize`) and passes after.
+- [x] In `server-identity`, the `vscode-eslint-language-server` label case fails before the change and passes after. The `eslint` serverInfo case already passes before (`tslint.py:67` reads `server.name`, which is `serverInfo.name` by then); it is a regression pin (E-34).
+- [x] `grep -n 'server.name' src/rassumfrassum/frassum.py src/rassumfrassum/presets/tslint.py` shows no identity comparisons.
+- [x] `textdocumentsync-mixed` and `tslint` (or exit 77) green.
 **Verification:** `bash test/server-label-dict-entries/run.sh`; `bash test/server-identity/run.sh`; std checks 1–3.
 **Dependencies:** SS-3.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/presets/tslint.py`, `test/server-label-dict-entries/{run.sh,client.py,server.py,preset.py}`, `test/server-identity/check.py`.

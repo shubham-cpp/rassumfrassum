@@ -123,15 +123,16 @@ def _rass_overlay(obj: Any, server: Server) -> Any:
     """Strip the 'rass' key from OBJ and merge in SERVER's overlay.
 
     The 'rass' value maps regexps to overlays; the first regexp matching
-    the server's name selects the overlay, which wins over OBJ's own
-    settings.  OBJ is returned as is if it has no 'rass' key."""
+    one of the server's names (Server.matches) selects the overlay,
+    which wins over OBJ's own settings.  OBJ is returned as is if it
+    has no 'rass' key."""
     if not isinstance(obj, dict) or 'rass' not in obj:
         return obj
     rass = obj['rass']
     generic = {k: v for k, v in obj.items() if k != 'rass'}
     if isinstance(rass, dict):
         for pattern, overlay in rass.items():
-            if re.search(pattern, server.name) and isinstance(overlay, dict):
+            if server.matches(pattern) and isinstance(overlay, dict):
                 return dmerge(overlay, generic)
     return generic
 
@@ -458,7 +459,10 @@ class LspLogic:
         for server in self.servers.values():
             if server.sync_kind == 1:
                 params = full_params
-            elif rangeless and server.name in _RANGED_ONLY_SERVERS:
+            elif rangeless and any(
+                server.matches(f'^{re.escape(n)}$')
+                for n in _RANGED_ONLY_SERVERS
+            ):
                 await self.notify_server(
                     server,
                     'textDocument/didClose',
