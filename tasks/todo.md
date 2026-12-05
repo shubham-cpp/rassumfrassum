@@ -2402,9 +2402,9 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Scope:** S
 
 ### Checkpoint RA-A (after RA-6)
-- [ ] `test/run-all.sh` green; ruff + basedpyright report zero findings.
-- [ ] Every request goes through the pipeline; routing visibly unchanged apart from `EMPTY` replies.
-- [ ] Review `merge-unit` coverage before the capability work starts.
+- [x] `test/run-all.sh` green; ruff + basedpyright report zero findings.
+- [x] Every request goes through the pipeline; routing visibly unchanged apart from `EMPTY` replies.
+- [x] Review `merge-unit` coverage before the capability work starts.
 - [ ] USER GATE (blocking for RA-13, RA-15, RA-21, RA-28a, RA-28b): the user reads `git diff <RA-0 commit>^ <RA-0 commit> -- spec/` and signs off amendments (a)–(e). Other RA tasks may continue meanwhile.
 
 ## Task RA-7: Capability-merge rules (pure)
