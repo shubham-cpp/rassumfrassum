@@ -324,8 +324,12 @@ def _own_group(pid: int) -> int | None:
     return pgid if pgid != os.getpgrp() else None
 
 
-def _drop_optional(e: ServerLaunchError) -> None:
+def _drop_optional(
+    e: ServerLaunchError, skipped: list[ServerLaunchError] | None
+) -> None:
     warn(f"optional server '{e.label}' not started: {e.reason_text}")
+    if skipped is not None:
+        skipped.append(e)
 
 
 def _group_alive(p: InferiorProcess) -> bool:
@@ -396,11 +400,13 @@ async def launch_servers(
     specs: list[ServerSpec],
     on_launch: 'Callable[[InferiorProcess], None] | None' = None,
     stderr_mode: StderrMode = 'log',
+    skipped: list[ServerLaunchError] | None = None,
 ) -> list[InferiorProcess]:
     """Launch SPECS in order (the launch-failure policy, D7).
 
     Every cwd and executable is checked before anything is spawned.
-    Optional servers that cannot start are dropped with a warning.
+    Optional servers that cannot start are dropped with a warning, and
+    their errors appended to SKIPPED.
     Raise LaunchFailed with every non-optional error; if a spawn fails,
     the servers already started are terminated first."""
     errors: list[ServerLaunchError] = []
@@ -410,7 +416,7 @@ async def launch_servers(
             check_launchable(spec)
         except ServerLaunchError as e:
             if spec.optional:
-                _drop_optional(e)
+                _drop_optional(e, skipped)
             else:
                 errors.append(e)
             continue
@@ -424,7 +430,7 @@ async def launch_servers(
             p = await launch_server(spec, stderr_mode)
         except ServerLaunchError as e:
             if spec.optional:
-                _drop_optional(e)
+                _drop_optional(e, skipped)
                 continue
             await abort_started(procs)
             raise LaunchFailed([e]) from e
@@ -460,7 +466,8 @@ async def run_multiplexer(
     and return; the caller picks the exit code then.
     """
     stderr_mode = stderr_mode_of(opts)
-    procs = await launch_servers(specs, on_launch, stderr_mode)
+    skipped: list[ServerLaunchError] = []
+    procs = await launch_servers(specs, on_launch, stderr_mode, skipped)
 
     log(f"Logic class: {logic_class}")
 
@@ -566,7 +573,16 @@ async def run_multiplexer(
 
     # Messages produced before the client's 'initialize' is read wait
     # here; flushed right after reading it (SPEC-crash-isolation §5)
-    pre_initialize: list[tuple[str, JSON]] | None = []
+    pre_initialize: list[tuple[str, JSON]] | None = [
+        (
+            "window/showMessage",
+            {
+                "type": 2,
+                "message": f"[rass] {e.label} (optional) was not started: {e.brief}",
+            },
+        )
+        for e in skipped
+    ]
 
     async def notify_client(method: str, payload: JSON):
         """Send a notification to the client (for use by logic layer)."""

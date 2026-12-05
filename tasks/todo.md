@@ -2993,8 +2993,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §5 optional row, user story "Optional server missing" (+ D7)
 **Description:** server-spec's launch-failure policy reports skipped optional servers; queue one Warning `[rass] <label> (optional) was not started: <str(ServerLaunchError)>` through CI-3's pre-initialize queue.
 **Acceptance criteria:**
-- [ ] New scenario `optional-skip-message`: preset with s1 plus a missing optional binary; client waits `scaled_ms 500` before `initialize` → nothing received during the delay, then the Warning naming the label and `not found`; hover works; rc 0.
-- [ ] `optional-server-missing` (server-spec) unchanged and green.
+- [x] New scenario `optional-skip-message`: preset with s1 plus a missing optional binary; client waits `scaled_ms 500` before `initialize` → nothing received during the delay, then the Warning naming the label and `not found`; hover works; rc 0.
+- [x] `optional-server-missing` (server-spec) unchanged and green.
 **Verification:** `bash test/optional-skip-message/run.sh`; `bash test/optional-server-missing/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-3
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/optional-skip-message/` (run.sh, client.py, preset file).

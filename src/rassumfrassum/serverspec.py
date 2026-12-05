@@ -107,6 +107,13 @@ class ServerLaunchError(Exception):
             f'({shlex.join(self.cmd)}): {self.reason_text}'
         )
 
+    @property
+    def brief(self) -> str:
+        """str(self) without the PATH value: for an editor popup."""
+        if self.reason == 'not-found':
+            return str(self).removesuffix(f'={self.path}')
+        return str(self)
+
 
 class MultiplexerError(Exception):
     """Base class for errors that end a multiplexer run."""

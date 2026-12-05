@@ -32,6 +32,8 @@ async def main():
     ) < len(NAMES):
         msg = await client.read_message()
         method, params = msg.get('method'), msg.get('params') or {}
+        if str(params.get('message', '')).startswith('[rass] '):
+            continue  # rass's own (a dropped optional), not forwarded
         if method in KINDS:
             seen[method].append(params['message'])
             if method in ('window/logMessage', 'window/showMessage'):
