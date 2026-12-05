@@ -2776,7 +2776,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** SPEC-crash-isolation.md §1 (states), §3 (+ R6, D-11)
 **Description:** `Server.dead` (taken over from RA-2's default) and `Server.death: str | None`; liveness becomes the first clause of base `LspLogic.admits`. No detection yet, so nothing is ever dead at runtime. Kept separate from CI-2 (see notes).
 **Acceptance criteria:**
-- [ ] `merge-unit`: a dead fake server is not a candidate; `primary` over live candidates skips a dead primary candidate and never raises; a class-made list containing a dead server is filtered.
+- [x] `merge-unit`: a dead fake server is not a candidate; `primary` over live candidates skips a dead primary candidate and never raises; a class-made list containing a dead server is filtered.
 **Verification:** `bash test/merge-unit/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-0 (written); RA module done
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/merge-unit/check.py`.

@@ -708,4 +708,21 @@ ix.replace(s1, 'u', [{**orig, 'data': 3}], 's1')
 ix.drop_uri('u')
 assert ix.find(s1, 'u', fingerprint(orig, 's1')) is MISSING
 
+# CI-1: a dead server is never a candidate; `primary` is over live ones
+d1, d2 = srv('d1', hoverProvider=True), srv('d2', hoverProvider=True)
+dl = make_logic([d1, d2])
+HOVER = dl.method_spec('textDocument/hover')
+assert d1.death is None and not d1.dead
+d1.dead, d1.death = True, 'exit code 3'
+assert not dl.admits(d1, 'textDocument/hover', {}) and dl.admits(d2, 'x', {})
+hc = dl.candidates('textDocument/hover', HOVER, {})
+assert hc == [d2], hc
+assert dl._apply_word('primary', HOVER, hc) == [d2]
+assert dl._apply_word('all', HOVER, hc) == [d2]
+# a class-made list passes admits() (rassum.py filters it so)
+assert [t for t in [d1, d2] if dl.admits(t, 'textDocument/hover', {})] == [d2]
+d2.dead = True
+assert dl.candidates('textDocument/hover', HOVER, {}) == []
+assert dl.select_targets('textDocument/hover', HOVER, [], {}) == []
+
 print('merge-unit: ok')

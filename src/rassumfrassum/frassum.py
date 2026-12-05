@@ -99,8 +99,9 @@ class Server:
     # How long the server took to answer rass's 'shutdown', in ms;
     # None if it never did
     shutdown_ms: float | None = None
-    # Set by crash-isolation once the server has died
+    # Set once the server has died, and its cause (SPEC-CI §1)
     dead: bool = False
+    death: str | None = None
 
     @property
     def label(self) -> str:
@@ -529,8 +530,10 @@ class LspLogic:
 
     def admits(self, server: Server, method: str, params: JSON | None) -> bool:
         """Whether SERVER may receive METHOD with PARAMS at all.
-        PARAMS None means advertisement."""
-        return True
+        PARAMS None means advertisement.  Subclasses chain to it."""
+        # SPEC-crash-isolation §3: liveness first (doc-filters adds
+        # its document clause after it)
+        return not server.dead
 
     def candidates(
         self, method: str, spec: MethodSpec, params: JSON | None
