@@ -4,12 +4,16 @@ import json
 import os
 import sys
 
+from rassumfrassum.checkschema import validate_report
+
 DIR = sys.argv[1]
 
 
 def load(name):
     with open(os.path.join(DIR, f'{name}.out'), encoding='utf-8') as f:
-        return json.load(f)
+        doc = json.load(f)
+        assert not validate_report(doc), validate_report(doc)
+        return doc
 
 
 r = load('systemd')

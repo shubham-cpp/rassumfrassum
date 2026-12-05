@@ -3,9 +3,12 @@
 import json
 import sys
 
+from rassumfrassum.checkschema import validate_report
+
 interp = sys.argv[1]
 with open(sys.argv[2], encoding='utf-8') as f:
     report = json.load(f)
+    assert not validate_report(report), validate_report(report)
 assert report['exit_code'] == 1, report['exit_code']
 s1, s2 = report['servers']
 assert s1['status'] == 'ok', s1

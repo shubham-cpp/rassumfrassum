@@ -6,6 +6,7 @@ import json
 import os
 import sys
 
+from rassumfrassum.checkschema import validate_report
 from rassumfrassum.test2 import read_record
 
 with open(sys.argv[1], encoding='utf-8') as f:
@@ -13,6 +14,8 @@ with open(sys.argv[1], encoding='utf-8') as f:
 report, end = json.JSONDecoder().raw_decode(text)
 assert not text[end:].strip(), f'trailing output after the JSON: {text[end:]!r}'
 assert report['schema'] == 'rass-check/1', report['schema']
+assert not validate_report(report), validate_report(report)
+assert report['routes'] is None, report['routes']  # CK-18: no routes yet
 assert report['exit_code'] == 0, report['exit_code']
 assert report['routes'] is None, report['routes']
 no_info = sys.argv[3:] == ['no-info']

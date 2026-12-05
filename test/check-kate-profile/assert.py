@@ -4,6 +4,8 @@ import json
 import os
 import sys
 
+from rassumfrassum.checkschema import validate_report
+
 d = sys.argv[1]
 with open(os.path.join(d, 'rec'), encoding='utf-8') as f:
     rec = [json.loads(line) for line in f]
@@ -28,6 +30,7 @@ assert methods[-2:] == [('shutdown', True), ('exit', False)], methods
 
 with open(os.path.join(d, 'out.json'), encoding='utf-8') as f:
     out = json.load(f)
+    assert not validate_report(out), validate_report(out)
 assert out['client'] == {'profile': 'kate', 'max_pending_server_requests': 5}, (
     out['client']
 )

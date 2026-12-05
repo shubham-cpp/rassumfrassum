@@ -2180,10 +2180,10 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - No test hook in product code (E-49): the internal error is forced by a test logic class.
 - 77 is never returned.
 **Acceptance criteria:**
-- [ ] New `test/check-json-stdout-clean` passes: the preset `print()`s at import, and the servers chatter on stderr. `json.load(stdout)` succeeds, stdout is exactly one document, and the validator accepts it.
-- [ ] `check-unit` covers the validator, including rejecting an unknown finding code.
-- [ ] Internal error: a run with `--logic-class` naming a scenario-local class whose `__init_subclass__` raises makes `make_recording_logic` fail inside check's own code. The result is exit 3, a traceback on stderr, and with `--json` one document with `internal_error`.
-- [ ] SC 9: every `check-*` scenario asserts its exact exit code (0, 1, 2, 3, 130 or 143), and `grep -n "77" src/rassumfrassum/check.py` shows no return or exit of 77.
+- [x] New `test/check-json-stdout-clean` passes: the preset `print()`s at import, and the servers chatter on stderr. `json.load(stdout)` succeeds, stdout is exactly one document, and the validator accepts it.
+- [x] `check-unit` covers the validator, including rejecting an unknown finding code.
+- [x] Internal error: a run with `--logic-class` naming a scenario-local class whose `__init_subclass__` raises makes `make_recording_logic` fail inside check's own code. The result is exit 3, a traceback on stderr, and with `--json` one document with `internal_error`.
+- [x] SC 9: every `check-*` scenario asserts its exact exit code (0, 1, 2, 3, 130 or 143), and `grep -n "77" src/rassumfrassum/check.py` shows no return or exit of 77.
 **Verification:** std with `bash test/check-json-stdout-clean/run.sh` and `bash test/check-unit/run.sh`.
 **Dependencies:** CK-16
 **Files likely touched:** `src/rassumfrassum/check.py`, `test/check-unit/unit.py`, `test/check-json-stdout-clean/{run.sh,preset.py,server.py,bad_logic.py}`.
@@ -2196,8 +2196,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - At step 2 neither can happen, so add the pure gate function with its `check-unit` case, the `validate_report` rule for `routes` (`null` or a list of `{family, route|default, targets}`), and `test/check-routes/run.sh` that `exit 77`s until `select_targets` and preset-routing exist.
 - The row computation is PR-14's (CK-19 is merged into it).
 **Acceptance criteria:**
-- [ ] `check-unit`: no `routes` and no `--route` means no section, and the validator accepts `routes: null` and a well-formed list. `check-ok` asserts `routes == null`.
-- [ ] `test/check-routes` exits 77 with a clear "preset-routing not landed" message.
+- [x] `check-unit`: no `routes` and no `--route` means no section, and the validator accepts `routes: null` and a well-formed list. `check-ok` asserts `routes == null`.
+- [x] `test/check-routes` exits 77 with a clear "preset-routing not landed" message.
 **Verification:** std with `bash test/check-unit/run.sh` and `bash test/check-routes/run.sh` (expect 77).
 **Dependencies:** CK-17
 **Files likely touched:** `src/rassumfrassum/check.py`, `test/check-unit/unit.py`, `test/check-routes/run.sh`.

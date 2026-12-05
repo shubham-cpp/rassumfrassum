@@ -4,6 +4,8 @@ import json
 import os
 import sys
 
+from rassumfrassum.checkschema import validate_report
+
 d = sys.argv[1]
 
 
@@ -25,6 +27,7 @@ def kinds(out):
 
 
 r1 = json.loads(read('r1.out'))
+assert not validate_report(r1), validate_report(r1)
 assert kinds(r1) == [('', 'null', 0), ('a.b', 'null', 0), ('c', 'null', 0)], (
     kinds(r1)
 )
@@ -37,6 +40,7 @@ assert "null for '', 'a.b', 'c'," in f['message'], f
 assert not any('didChangeConfiguration' in r for r in records('r1.rec'))
 
 r2 = json.loads(read('r2.out'))
+assert not validate_report(r2), validate_report(r2)
 # '' is the whole object: a, token, plus the overlay's x, y; no 'rass'
 assert kinds(r2) == [
     ('', 'object', 4),

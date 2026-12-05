@@ -5,6 +5,8 @@ import os
 import sys
 from pathlib import Path
 
+from rassumfrassum.checkschema import validate_report
+
 d, fixture = sys.argv[1], sys.argv[2]
 
 
@@ -27,6 +29,7 @@ assert rec['edit'] == {
 assert folder['uri'] == uri, rec
 
 out = json.loads(read('out.json'))
+assert not validate_report(out), validate_report(out)
 assert out['root'] == fixture, out['root']
 (f,) = [f for f in out['findings'] if f['code'] == 'APPLY_EDIT_REFUSED']
 assert f['server'] == 's1' and f['level'] == 'warn', f

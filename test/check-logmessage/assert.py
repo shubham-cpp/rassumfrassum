@@ -4,9 +4,12 @@ import json
 import os
 import sys
 
+from rassumfrassum.checkschema import validate_report
+
 DIR = sys.argv[1]
 with open(os.path.join(DIR, 'json.out'), encoding='utf-8') as f:
     r = json.load(f)
+    assert not validate_report(r), validate_report(r)
 s = {x['label']: x for x in r['servers']}
 codes = {(f['code'], f['server'], f['level']): f for f in r['findings']}
 

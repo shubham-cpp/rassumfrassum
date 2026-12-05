@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, BinaryIO, cast
 
 from . import __version__
+from .checkschema import FINDING_CODES, SCHEMA
 from .frassum import LspLogic
 from .json import encode_message, read_message
 from .logsetup import protect_stdout
@@ -55,35 +56,10 @@ from .serverspec import (
 )
 from .util import LOG_INFO, LOG_SILENT, set_log_level
 
-SCHEMA = 'rass-check/1'
-
 # stderr lines kept per server in JSON, and shown in the report
 STDERR_TAIL_JSON = 50
 STDERR_TAIL_REPORT = 5
 
-# The closed set of finding codes (§7)
-FINDING_CODES = frozenset(
-    {
-        'APPLY_EDIT_REFUSED',
-        'CONFIG_ANSWERED_NULL',
-        'FILE_SKIPPED',
-        'INIT_ERROR',
-        'INIT_TIMEOUT',
-        'INTERPRETER_MISSING',
-        'LAUNCH_ERROR',
-        'NO_SERVER_INFO',
-        'PRESET_IMPORT_ERROR',
-        'PRESET_NOT_FOUND',
-        'RASS_EXECUTABLE_MISMATCH',
-        'REQUEST_ERROR',
-        'REQUEST_TIMEOUT',
-        'SERVER_BINARY_MISSING',
-        'SERVER_CRASHED',
-        'SERVER_LOG_ERROR',
-        'SERVER_LOG_WARN',
-        'SERVER_NOT_EXECUTABLE',
-    }
-)
 
 USAGE = (
     'rass check [options] PRESET [FILE ...]\n'
@@ -449,6 +425,13 @@ def _file_lines(f: dict[str, Any]) -> list[str]:
     return out
 
 
+def routes_section_wanted(preset_routes: object, cli_routes: object) -> bool:
+    """Show ROUTES only when the preset declares `routes` or `--route`
+    is given (§5.3, D-12); the logic class's `routes` attribute is not
+    the gate.  The rows are preset-routing's (PR-14)."""
+    return preset_routes is not None or bool(cli_routes)
+
+
 def main(argv: list[str]) -> int:
     if shadow := _shadowed_preset():
         print(
@@ -460,10 +443,22 @@ def main(argv: list[str]) -> int:
     set_log_level(LOG_INFO if opts.verbose else LOG_SILENT)
     out = protect_stdout()
     report = Report(opts)
-    signum = asyncio.run(run(report, commands))
-    if signum:
-        return 128 + signum  # no report after a signal (§6)
-    check_rass_on_path(report)
+    try:
+        signum = asyncio.run(run(report, commands))
+        if signum:
+            return 128 + signum  # no report after a signal (§6)
+        check_rass_on_path(report)
+    except Exception as e:  # noqa: BLE001 (check's own bug: exit 3, §8)
+        traceback.print_exc(file=sys.stderr)
+        print(
+            'rass check: internal error (a bug in rass check)', file=sys.stderr
+        )
+        report.internal_error = ''.join(
+            traceback.format_exception_only(type(e), e)
+        ).strip()
+        report.exit_code = 3
+        if not opts.json:
+            return 3
     emit_report(out, report)
     return report.code()
 
@@ -591,14 +586,23 @@ async def run(report: Report, commands: list[list[str]]) -> int:
             'logic_class': base.__name__,
         }
         entries = list(preset.servers)
+        preset_routes = getattr(preset, 'routes', None)
         where = os.path.basename(preset.path)
         origins = [
             f'preset {where} servers()[{i}]' for i in range(len(entries))
         ]
     else:
         base = LspLogic
+        preset_routes = None
+    if routes_section_wanted(preset_routes, getattr(opts, 'route', None)):
+        report.routes = []  # filled by preset-routing (PR-14)
     if opts.logic_class is not None:
-        base = resolve_logic_class(opts.logic_class)
+        try:
+            base = resolve_logic_class(opts.logic_class)
+        except SpecError as e:
+            print(f'rass check: error: {e}', file=sys.stderr)
+            report.exit_code = 2
+            return 0
         report.preset['logic_class'] = base.__name__
     entries += commands
     origins += [f'CLI server {i}' for i in range(len(commands))]

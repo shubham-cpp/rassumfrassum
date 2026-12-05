@@ -4,6 +4,8 @@ import json
 import os
 import sys
 
+from rassumfrassum.checkschema import validate_report
+
 DIR, HERE = sys.argv[1], sys.argv[2]
 SAMPLE = os.path.join(HERE, 'sample.py')
 FORBIDDEN = {
@@ -17,7 +19,9 @@ FORBIDDEN = {
 
 def load(name):
     with open(os.path.join(DIR, f'{name}.out'), encoding='utf-8') as f:
-        return json.load(f)
+        doc = json.load(f)
+        assert not validate_report(doc), validate_report(doc)
+        return doc
 
 
 def record(name, label):

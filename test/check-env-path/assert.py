@@ -4,8 +4,11 @@ import json
 import os
 import sys
 
+from rassumfrassum.checkschema import validate_report
+
 with open(sys.argv[1], encoding='utf-8') as f:
     report = json.load(f)
+    assert not validate_report(report), validate_report(report)
 bindir = os.path.realpath(os.path.join(os.path.dirname(__file__), 'bin'))
 assert report['exit_code'] == 0, report
 env = report['env']
@@ -27,6 +30,7 @@ assert os.path.realpath(s1['resolved']) == os.path.join(
 
 with open(sys.argv[2], encoding='utf-8') as f:
     report = json.load(f)
+    assert not validate_report(report), validate_report(report)
 assert report['exit_code'] == 1, report['exit_code']
 (finding,) = [f for f in report['findings'] if f['level'] != 'info']
 assert finding['code'] == 'PRESET_IMPORT_ERROR', finding

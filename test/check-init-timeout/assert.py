@@ -4,10 +4,13 @@ import json
 import os
 import sys
 
+from rassumfrassum.checkschema import validate_report
+
 
 def load(mode):
     with open(os.path.join(sys.argv[1], f'{mode}.out'), encoding='utf-8') as f:
         r = json.load(f)
+        assert not validate_report(r), validate_report(r)
     assert r['exit_code'] == 1, (mode, r['exit_code'])
     return r, {s['label']: s for s in r['servers']}
 

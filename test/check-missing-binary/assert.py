@@ -4,9 +4,12 @@ import json
 import os
 import sys
 
+from rassumfrassum.checkschema import validate_report
+
 run = sys.argv[1]
 with open(sys.argv[2], encoding='utf-8') as f:
     report = json.load(f)
+    assert not validate_report(report), validate_report(report)
 assert report['exit_code'] == 1, report['exit_code']
 s1, s2 = report['servers']
 codes = [

@@ -19,8 +19,10 @@ from rassumfrassum.check import (
     load_settings,
     parse_shebang,
     parse_show_environment,
+    routes_section_wanted,
     same_install,
 )
+from rassumfrassum.checkschema import validate_report
 
 ELF = b'\x7fELF\x02\x01\x01\x00' + bytes(64)
 MACHO = b'\xcf\xfa\xed\xfe' + bytes(64)
@@ -268,3 +270,106 @@ with tempfile.TemporaryDirectory() as _d:
         _script(_other, 'no shebang\n'), os.path.join(_link, 'python')
     )
 print('same_install: 6 cases ok')
+
+# validate_report: the rass-check/1 contract (CK-17, CK-18)
+_opts = argparse.Namespace(client='generic', root='/r', json=True)
+_good = Report(_opts).to_json()
+_good['rass']['which_rass'] = None
+assert validate_report(_good) == [], validate_report(_good)
+
+
+def _bad(mutate) -> list[str]:
+    doc = json.loads(json.dumps(_good))
+    mutate(doc)
+    return validate_report(doc)
+
+
+def _finding(code: str, level: str = 'warn') -> dict:
+    return {
+        'level': level,
+        'code': code,
+        'server': 's1',
+        'message': 'm',
+        'hint': None,
+    }
+
+
+_route = {'family': 'hover', 'route': 's1', 'targets': ['s1']}
+_default = {'family': 'hover', 'default': True, 'targets': 'code'}
+VALIDATE_CASES = [
+    (lambda d: d['findings'].append(_finding('SERVER_LOG_WARN')), None),
+    (
+        lambda d: d['findings'].append(_finding('NO_SUCH_CODE')),
+        '$.findings[0].code',
+    ),
+    (
+        lambda d: d['findings'].append(_finding('SERVER_CRASHED', 'fatal')),
+        '$.findings[0].level',
+    ),
+    (
+        lambda d: d['findings'].append(_finding('SERVER_CRASHED', 'error')),
+        '$.exit_code: 0 with',
+    ),
+    (lambda d: d.update(exit_code=True), '$.exit_code'),
+    (lambda d: d.update(exit_code=77), '$.exit_code'),
+    (lambda d: d.update(exit_code=3), '$.internal_error'),
+    (lambda d: d.update(exit_code=3, internal_error='E: x'), None),
+    (lambda d: d.update(schema='rass-check/2'), '$.schema'),
+    (lambda d: d.pop('servers'), '$.servers: missing'),
+    (lambda d: d['rass'].update(which_rass=1), '$.rass.which_rass'),
+    (lambda d: d.update(routes=[_route, _default]), None),
+    (lambda d: d.update(routes=[]), None),
+    (
+        lambda d: d.update(routes=[{'family': 'hover', 'targets': ['s1']}]),
+        '$.routes[0]: want one',
+    ),
+    (
+        lambda d: d.update(routes=[{**_route, 'default': True}]),
+        '$.routes[0]: want one',
+    ),
+    (
+        lambda d: d.update(routes=[{**_route, 'targets': 's1'}]),
+        '$.routes[0].targets',
+    ),
+    (lambda d: d.update(routes={}), '$.routes'),
+    (lambda d: d.update(routes=[{**_route, 'route': 1}]), '$.routes[0].route'),
+    (
+        lambda d: d['files'].append(
+            {
+                'path': 'a',
+                'language_id': 'x',
+                'position': None,
+                'hover': [
+                    {'server': 's1', 'ms': None, 'kind': 'none', 'chars': None}
+                ],
+            }
+        ),
+        None,
+    ),
+    (
+        lambda d: d['files'].append(
+            {
+                'path': 'a',
+                'language_id': 'x',
+                'position': [1, True],
+                'hover': [],
+            }
+        ),
+        '$.files[0].position',
+    ),
+]
+for mutate, want in VALIDATE_CASES:
+    got = _bad(mutate)
+    if want is None:
+        assert got == [], got
+    else:
+        assert any(e.startswith(want) for e in got), (want, got)
+assert validate_report([]) == ['$: want an object, got list']
+print(f'validate_report: {len(VALIDATE_CASES) + 2} cases ok')
+
+# The ROUTES gate: the preset's routes or --route, nothing else (CK-18)
+assert not routes_section_wanted(None, None)
+assert not routes_section_wanted(None, [])
+assert routes_section_wanted({}, None)  # declared, even if empty
+assert routes_section_wanted(None, ['hover=s2'])
+print('routes gate: 4 cases ok')
