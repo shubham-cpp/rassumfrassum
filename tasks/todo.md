@@ -3852,7 +3852,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 
 ### Checkpoint ED-A (S0 docs complete: after ED-7)
 - [ ] **USER GATE (blocking for promoting ED-2 onward):** sign-off on the ED-0 amendment.
-- [ ] `doc-snippets` and `doc-nvim-smoke` pass and are part of `test/run-all.sh`.
+- [x] `doc-snippets` and `doc-nvim-smoke` pass and are part of `test/run-all.sh`. (2026-12-06: `uv run test/run-all.sh` runs both, 159 passed; plain `run-all` skips doc-nvim-smoke because ty is only in the venv.)
 - [ ] **USER GATE (non-blocking):** lspprobe with each Kate snippet's argv on python, TS and vue fixtures (the user's real servers): initialize OK, diagnostics from every child, hover non-empty. Record the result in the checkpoint notes. Work may continue while pending.
 - [ ] SC 1, SC 8, SC 11 and SC 14 hold. D2 items not yet tickable are listed with their owning ED task.
 
