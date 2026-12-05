@@ -407,6 +407,12 @@ async def run_multiplexer(
             "error" if is_error else "result": payload,
         }
 
+    def _forget_aggregation(ag: AggregationState) -> None:
+        """Drop AG once it is answered, so a client reusing its id
+        starts afresh.  Later replies to it are dropped as unknown."""
+        if response_aggregations.get(ag.id) is ag:
+            del response_aggregations[ag.id]
+
     def _start_aggregation(item, req_id, method, responders):
         """Start a new aggregation with the first response."""
         proc = cast(InferiorProcess, item.server.cookie)
@@ -419,6 +425,7 @@ async def run_multiplexer(
             )
             log(f"Timeout for aggregation for {method} ({id(state)})!")
             state.dispatched = "timed-out"
+            _forget_aggregation(state)
             await _respond_to_client(ag.id, _reconstruct(state), method)
 
         ag = AggregationState(
@@ -461,8 +468,9 @@ async def run_multiplexer(
 
             # Send aggregated result to client (though check if hasn't
             # been cancelled first)
-            await _respond_to_client(ag.id, _reconstruct(ag), method)
             ag.dispatched = True
+            _forget_aggregation(ag)
+            await _respond_to_client(ag.id, _reconstruct(ag), method)
 
     async def handle_client_request(
         req_id: ReqId, method: str, params: JSON | None
