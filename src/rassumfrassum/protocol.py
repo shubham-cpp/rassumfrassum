@@ -58,7 +58,8 @@ def ns(index: int, orig: object) -> str:
 
 def cancel_stragglers(agg: Any, enqueue: Callable[[Any, dict], Any]) -> list:
     """Enqueue '$/cancelRequest {id}' to every server in AGG.outstanding,
-    i.e. every target that has not answered.  Return those servers."""
+    i.e. every target that has not answered.  Return the servers it
+    was queued for (ENQUEUE returning False refuses one)."""
     sent = []
     for proc in list(agg.outstanding):
         msg = {
@@ -66,8 +67,8 @@ def cancel_stragglers(agg: Any, enqueue: Callable[[Any, dict], Any]) -> list:
             'method': '$/cancelRequest',
             'params': {'id': agg.id},
         }
-        enqueue(proc, msg)
-        sent.append(proc)
+        if enqueue(proc, msg) is not False:
+            sent.append(proc)
     return sent
 
 

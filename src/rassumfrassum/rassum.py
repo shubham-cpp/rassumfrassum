@@ -47,7 +47,13 @@ from .serverspec import (
     check_launchable,
     launch,
 )
-from .srvstderr import StderrMode, StderrRing, drain_stderr, exit_report
+from .srvstderr import (
+    StderrMode,
+    StderrRing,
+    death_cause,
+    drain_stderr,
+    exit_report,
+)
 from .strategy import empty_for
 from .util import debug, error, event, fatal, log, warn
 
@@ -178,7 +184,7 @@ def enqueue(proc: InferiorProcess, message: JSON) -> bool:
     """Queue MESSAGE for PROC's writer, serialized now.  Never blocks:
     a server that stopped reading only grows its own queue.  False if
     the writer has stopped (PROC's stdin is closed or broken)."""
-    if proc.writer_done or proc.hung:
+    if proc.writer_done or proc.hung or proc.server.dead:
         return False
     data = encode_message(message)
     proc.queued_bytes += len(data)
@@ -633,8 +639,8 @@ async def run_multiplexer(
             "method": method,
             "params": payload,
         }
-        enqueue(proc, message)
-        log_message(f"[{proc.name}] r->", message, method)
+        if enqueue(proc, message):
+            log_message(f"[{proc.name}] r->", message, method)
 
         # Wait for the response, up to the request deadline
         try:
@@ -672,8 +678,8 @@ async def run_multiplexer(
             "method": method,
             "params": payload,
         }
-        enqueue(proc, message)
-        log_message(f"[{proc.name}] -->", message, method)
+        if enqueue(proc, message):
+            log_message(f"[{proc.name}] -->", message, method)
 
     # Instantiate logic with callbacks
     logic = logic_class(
@@ -844,8 +850,8 @@ async def run_multiplexer(
                 }
                 if server_params:
                     msg['params'] = server_params
-                enqueue(cast(InferiorProcess, t.cookie), msg)
-                log_message(f"[{t.name}] -->", msg, method)
+                if enqueue(cast(InferiorProcess, t.cookie), msg):
+                    log_message(f"[{t.name}] -->", msg, method)
 
             # Record who must answer
             target_procs = {
@@ -933,6 +939,8 @@ async def run_multiplexer(
             futures, timeout=SHUTDOWN_REPLY_TIMEOUT_S
         )
         for proc, future in zip(procs, futures):
+            if proc.server.dead:
+                continue  # no 'shutdown' for the dead (SPEC-CI §3)
             if future in pending:
                 warn(f"Server {proc.name} did not answer 'shutdown' in time")
                 continue
@@ -997,6 +1005,33 @@ async def run_multiplexer(
     for p in procs:
         p.on_hung = _on_hung
 
+    # Cleanup tasks of dead secondaries (SPEC-crash-isolation §2)
+    cleanups: set[asyncio.Task] = set()
+
+    def on_server_death(proc: InferiorProcess, cause: str) -> None:
+        """PROC, a secondary, died of CAUSE: mark it dead before any
+        await, then clean up in a tracked task (SPEC-CI Code Style)."""
+        server = proc.server
+        if server.dead or shutting_down:
+            return
+        server.dead, server.death = True, cause
+        # Row 1: nothing more is queued; what is queued is dropped
+        while not proc.outq.empty():
+            if (data := proc.outq.get_nowait()) is not None:
+                proc.queued_bytes -= len(data)
+        proc.outq.put_nowait(None)
+        task = asyncio.ensure_future(cleanup_dead_server(proc))
+        cleanups.add(task)
+        task.add_done_callback(cleanups.discard)
+
+    async def cleanup_dead_server(proc: InferiorProcess) -> None:
+        """The cleanup checklist of SPEC-crash-isolation §2."""
+        warn(f"[{proc.name}] died ({proc.server.death}); serving without it")
+        # Row 2: the reaper; its stderr drain ends at EOF
+        await _wait_exits([proc], EXIT_GRACE_S)
+        await kill_groups([proc])
+        warn(await exit_report(proc))
+
     async def handle_client_response(msg: JSON) -> None:
         """Route a client response to whoever asked: rass or a server."""
         id = cast(ReqId, msg.get("id"))
@@ -1037,8 +1072,8 @@ async def run_multiplexer(
 
             # Remap ID back to original
             msg["id"] = original_id
-            enqueue(target_proc, msg)
-            log_message(f"[{target_proc.name}] s->", msg, req_method)
+            if enqueue(target_proc, msg):
+                log_message(f"[{target_proc.name}] s->", msg, req_method)
         else:
             # Unknown response, log error
             warn(f"Unknown request for response with id={id}!")
@@ -1279,8 +1314,8 @@ async def run_multiplexer(
                     if direct_response.is_error
                     else "result": direct_response.payload,
                 }
-                enqueue(proc, response_msg)
-                log_message(f"[{proc.name}] s->", response_msg, method)
+                if enqueue(proc, response_msg):
+                    log_message(f"[{proc.name}] s->", response_msg, method)
                 return
 
             # This is a request from server to client - remap ID
@@ -1431,8 +1466,11 @@ async def run_multiplexer(
                     # Server died - check if this was expected
                     if not shutting_down:
                         crashed = await death_of(proc.name, proc.process)
-                        error(await exit_report(proc))
-                        raise crashed
+                        if proc is procs[0]:
+                            error(await exit_report(proc))
+                            raise crashed
+                        # A secondary: the session goes on (SPEC-CI §1)
+                        on_server_death(proc, death_cause(crashed.returncode))
                     break
                 if not isinstance(msg, dict):
                     warn(
@@ -1507,6 +1545,8 @@ async def run_multiplexer(
     finally:
         if stopped is not None:
             stopped.cancel()
+        # Dead servers' cleanups end with the session
+        await asyncio.gather(*cleanups, return_exceptions=True)
         # A writer stuck on a server that never read is done with too
         for t in writers:
             t.cancel()

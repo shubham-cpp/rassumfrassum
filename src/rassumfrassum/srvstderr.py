@@ -113,6 +113,21 @@ def _exit_text(returncode: int | None) -> str:
     return f'exited with code {returncode}'
 
 
+def death_cause(returncode: int | None) -> str:
+    """The cause text of a server death from its RETURNCODE
+    (SPEC-crash-isolation §1); None: it is still running."""
+    if returncode is None:
+        return 'stdout closed'
+    if returncode == 0:
+        return 'exited (rc 0)'
+    if returncode < 0:
+        try:
+            return f'signal {signal.Signals(-returncode).name}'
+        except ValueError:
+            return f'signal {-returncode}'
+    return f'exit code {returncode}'
+
+
 async def exit_report(
     proc: Any, *, n: int = 20, eof_timeout_s: float = 1.0
 ) -> str:

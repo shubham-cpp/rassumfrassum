@@ -1,29 +1,29 @@
 #!/usr/bin/env python
 """
-Test client that expects rass to exit when server crashes.
+s2 crashes after initialized; hover is still answered, by s1.
 """
 
 import asyncio
-import sys
 
-from rassumfrassum.json import read_message
 from rassumfrassum.test2 import LspTestEndpoint, log
 
 
 async def main():
-    """Send initialize and initialized, then expect connection to die."""
-
     client = await LspTestEndpoint.create()
     await client.initialize()
-
-    # After initialized, one of the servers will crash
-    # We expect rass to exit, so we should get EOF
-    msg = await read_message(client.reader)
-    if msg is not None:
-        log("client", f"ERROR: Expected EOF but got message: {msg}")
-        sys.exit(1)
-
-    log("client", "Got EOF as expected - rass exited after server crash")
+    # Let s2's crash land before asking
+    await asyncio.sleep(0.5)
+    req_id = await client.request(
+        'textDocument/hover',
+        {
+            'textDocument': {'uri': 'file:///tmp/x.py'},
+            'position': {'line': 0, 'character': 0},
+        },
+    )
+    hover = await asyncio.wait_for(client.read_response(req_id), timeout=10)
+    assert hover.get('result'), hover
+    log('client', 'hover answered after s2 crashed')
+    await client.byebye()
 
 
 if __name__ == '__main__':
