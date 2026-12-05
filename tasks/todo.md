@@ -3703,7 +3703,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-toml-presets.md §1 (`PATH.prepend`); server-spec `Preset.path_prepend`; SC 7
 **Description:** Scenario `toml-path-prepend`: a `mk_tmp` dir holds an executable toy-server wrapper that exists only there. A TOML preset with `PATH.prepend = [that dir]` launches it. Prepending an entry already on PATH leaves PATH unchanged: the toy server runs with `--report-env PATH` (harness H, G10), which writes `{"env": {"PATH": …}}` to its `--record` file, and the scenario compares it with the expected value.
 **Acceptance criteria:**
-- [ ] Both cases pass. The scenario exits 77 on 3.10.
+- [x] Both cases pass. The scenario exits 77 on 3.10.
 **Verification:** `bash test/toml-path-prepend/run.sh`; std checks.
 **Dependencies:** TP-5.
 **Files likely touched:** `test/toml-path-prepend/*`, possibly `src/rassumfrassum/tomlpreset.py`.
