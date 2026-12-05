@@ -1481,8 +1481,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - In the `initialize` branch of `frassum.py`, set `processId` to `os.getpid()` in the params sent to servers.
 - Not droppable: CP-12 and CP-13 use it to find rass's pid from a `--record` file (G10, Module notes).
 **Acceptance criteria:**
-- [ ] New `test/initialize-processid` passes: the server asserts `processId == os.getppid()` and the client sees `true`.
-- [ ] The scenario's `run.sh` documents, in a comment, the one-liner that extracts rass's pid from a `--record` file, for reuse by CP-12 and CP-13.
+- [x] New `test/initialize-processid` passes: the server asserts `processId == os.getppid()` and the client sees `true`.
+- [x] The scenario's `run.sh` documents, in a comment, the one-liner that extracts rass's pid from a `--record` file, for reuse by CP-12 and CP-13.
 **Verification:** std with `bash test/initialize-processid/run.sh`.
 **Dependencies:** CP-0 (touches only `frassum.py`; may land any time before CP-12)
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/initialize-processid/*`.

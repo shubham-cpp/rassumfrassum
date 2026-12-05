@@ -3,6 +3,7 @@ LSP-specific message routing and merging logic.
 """
 
 import asyncio
+import os
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -227,6 +228,9 @@ class LspLogic:
 
         # initialize goes to all servers
         elif method == 'initialize':
+            # The servers' parent is rass: a server that watches
+            # processId must watch us, not the editor (§2.7)
+            params['processId'] = os.getpid()
             caps = params.setdefault('capabilities', {})
             doc_caps = caps.setdefault('textDocument', {})
             # Check for client $streamingDiagnostics capability
