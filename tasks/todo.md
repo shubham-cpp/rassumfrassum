@@ -1022,17 +1022,17 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
   - the file contains the buffered `e[` line for `initialize` (today it is lost).
 - **Fix:** a wrapper coroutine in `main` calls `loop.add_signal_handler(SIGTERM, ...)` (POSIX only); the callback raises `SystemExit(143)`, so `atexit` and `flush_logs` run. Children get stdin EOF, plus PDEATHSIG on Linux.
 **Acceptance criteria:**
-- [ ] The scenario passes, and fails without the handler (`-15` and the line missing).
-- [ ] Signal exits print no fatal line: `$tmp/err` has no `rass: fatal:` line (E-35, SC 6).
-- [ ] `grep -n 'os._exit' src/rassumfrassum/*.py | grep -v test2.py` is empty (SC 6 as amended in LG-0).
+- [x] The scenario passes, and fails without the handler (`-15` and the line missing).
+- [x] Signal exits print no fatal line: `$tmp/err` has no `rass: fatal:` line (E-35, SC 6).
+- [x] `grep -n 'os._exit' src/rassumfrassum/*.py | grep -v test2.py` is empty (SC 6 as amended in LG-0).
 **Verification:** `bash test/log-file-signal-flush/run.sh`; std checks 1–3.
 **Dependencies:** LG-2.
 **Files likely touched:** `src/rassumfrassum/main.py`, `test/log-file-signal-flush/run.sh`.
 **Scope:** S.
 
 ### Checkpoint: after LG-0 to LG-3 (logging first checkpoint)
-- [ ] Suite green. Raw lint and types clean, including `logsetup.py`.
-- [ ] `fatal-line`, `log-file`, `log-file-durable` and `log-file-signal-flush` are green on Linux. Spot-check on macOS if available.
+- [x] Suite green. Raw lint and types clean, including `logsetup.py`.
+- [x] `fatal-line`, `log-file`, `log-file-durable` and `log-file-signal-flush` are green on Linux. Spot-check on macOS if available.
 - [ ] USER GATE (sign-off; blocks LG-4, LG-7, LG-8): the LG-0 amendments.
 
 ## Task LG-4: `srvstderr.StderrRing` + `drain_stderr` (`readuntil`, over-long lines survive)

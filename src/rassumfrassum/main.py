@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import importlib
 import os
+import signal
 import sys
 
 from . import __version__, frassum
@@ -95,8 +96,20 @@ def parse_server_commands(argv: list[str]) -> tuple[list[str], list[list[str]]]:
     return rass_args, server_commands
 
 
+def _exit_on_sigterm() -> None:
+    """Loop callback for SIGTERM: leave through normal interpreter exit,
+    so atexit runs flush_logs (SPEC-logging §2; core-protocol replaces
+    this).  Children get stdin EOF, and PDEATHSIG on Linux."""
+    log("SIGTERM received, exiting")
+    raise SystemExit(128 + signal.SIGTERM)
+
+
 async def _serve_stdio(specs, logic_class, opts) -> int:
     """Run the multiplexer on the process's stdin and stdout."""
+    if os.name == 'posix':
+        asyncio.get_running_loop().add_signal_handler(
+            signal.SIGTERM, _exit_on_sigterm
+        )
     return await run_multiplexer(
         specs,
         logic_class,
