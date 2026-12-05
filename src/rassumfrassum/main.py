@@ -27,18 +27,11 @@ from .util import (
     LOG_SILENT,
     LOG_TRACE,
     LOG_WARN,
-    error,
+    fatal,
     log,
     set_log_level,
     set_max_log_length,
 )
-
-
-def _fatal(msg: str) -> None:
-    """Report a fatal error, whatever the log level.
-
-    Stand-in for logging's fatal(), with the same output."""
-    print(f"rass: fatal: {msg}", file=sys.stderr, flush=True)
 
 
 def resolve_logic_class(name: str) -> type[LspLogic]:
@@ -211,7 +204,7 @@ def main(argv=None) -> None:
         try:
             preset = load_preset(opts.preset)
         except SpecError as e:
-            _fatal(f"config error: {e}")
+            fatal(f"config error: {e}")
             sys.exit(2)
         preset_logic_class = preset.logic_class
         entries = list(preset.servers)
@@ -229,12 +222,13 @@ def main(argv=None) -> None:
         else:
             logic_class = preset_logic_class or LspLogic
     except SpecError as e:
-        _fatal(f"config error: {e}")
+        fatal(f"config error: {e}")
         sys.exit(2)
 
     if not entries:
-        error(
-            "Usage: rass [OPTIONS] -- <primary-server> [args] [-- <secondary-server> [args]]..."
+        fatal(
+            "no servers given; usage: rass [OPTIONS] -- <server> [args] "
+            "[-- <server> [args]]..."
         )
         sys.exit(1)
 
@@ -244,7 +238,7 @@ def main(argv=None) -> None:
     try:
         specs = normalize_servers(entries, origins=origins)
     except SpecError as e:
-        _fatal(f"config error: {e}")
+        fatal(f"config error: {e}")
         sys.exit(2)
 
     # The only place that prints the fatal line or picks the exit code
@@ -255,13 +249,13 @@ def main(argv=None) -> None:
         return
     except LaunchFailed as e:
         for err in e.errors:
-            _fatal(str(err))
+            fatal(str(err))
         sys.exit(1)
     except MultiplexerError as e:  # ServerCrashed
-        _fatal(str(e))
+        fatal(str(e))
         sys.exit(1)
     except Exception as e:  # noqa: BLE001 (last resort: report, exit 1)
-        _fatal(f"{type(e).__name__}: {e}")
+        fatal(f"{type(e).__name__}: {e}")
         sys.exit(1)
     sys.exit(rc)
 

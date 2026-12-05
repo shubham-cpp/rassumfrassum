@@ -956,7 +956,7 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
 - **SC 6 grep** (LG Ambiguity 6): `grep -n '_exit' src/` (`:203`) becomes `grep -n 'os._exit' src/rassumfrassum/*.py | grep -v test2.py` is empty.
 - **Testing:** `log-file`, `log-file-durable` and `log-file-signal-flush` run rass through `test/driver.py` (G10), with rass's stderr in a file.
 **Acceptance criteria:**
-- [ ] The commit touches only `spec/`.
+- [x] The commit touches only `spec/`.
 - [ ] USER GATE (sign-off at the checkpoint after LG-3; LG-4, LG-7 and LG-8 wait for it): each item accepted or rejected.
 **Verification:** `git show --stat HEAD`.
 **Dependencies:** SS end checkpoint (promoted).
@@ -976,12 +976,12 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
   - The usage line `no servers given; usage: rass [OPTIONS] -- <server> …` goes through `fatal` with rc 1.
   - `exit` without `shutdown` stays silent.
 **Acceptance criteria:**
-- [ ] `fatal-line` passes, and failed before at `silent`.
-- [ ] Usage error: `rass --log-level silent </dev/null` (no servers) gives exactly one `rass: fatal: no servers given; usage:` line and rc 1.
-- [ ] One line per failing server: `rass --log-level silent -- no-a -- no-b` gives exactly two `rass: fatal: cannot launch server` lines, one naming `no-a` and one `no-b`.
-- [ ] The launch line contains the server's `argv[0]` as given (`'no-such-ls'`).
-- [ ] `launch-error-missing-binary` passes unchanged.
-- [ ] `grep -n '_fatal' src/` is empty.
+- [x] `fatal-line` passes, and failed before at `silent`.
+- [x] Usage error: `rass --log-level silent </dev/null` (no servers) gives exactly one `rass: fatal: no servers given; usage:` line and rc 1.
+- [x] One line per failing server: `rass --log-level silent -- no-a -- no-b` gives exactly two `rass: fatal: cannot launch server` lines, one naming `no-a` and one `no-b`.
+- [x] The launch line contains the server's `argv[0]` as given (`'no-such-ls'`).
+- [x] `launch-error-missing-binary` passes unchanged.
+- [x] `grep -n '_fatal' src/` is empty.
 **Verification:** `bash test/fatal-line/run.sh`; `bash test/log-helpers/run.sh`; std checks 1–3.
 **Dependencies:** LG-0; SS checkpoint (end, promoted).
 **Files likely touched:** `src/rassumfrassum/util.py`, `src/rassumfrassum/main.py`, `test/fatal-line/run.sh`, `test/log-helpers/{run.sh,check.py}`.

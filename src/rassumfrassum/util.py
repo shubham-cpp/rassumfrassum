@@ -81,6 +81,14 @@ def event(s: str):
     _log("e", s, LOG_EVENT)
 
 
+def fatal(msg: str) -> None:
+    """One line to stderr at any level, incl. silent (CONVENTIONS fatal).
+
+    Not a level: it bypasses the level check and has no timestamp, so
+    the line can be matched exactly."""
+    print(f"rass: fatal: {msg}", file=sys.stderr, flush=True)
+
+
 # Alias for backward compatibility
 log = info
 
