@@ -3025,8 +3025,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §3 (dead sticky owner), §2 #3 class-made lists (+ R6, D-02, D-07)
 **Description:** Regression pin (F-14): scenarios proving RA's rules with real deaths. Class-made lists are filtered through `admits()`; a dead sticky owner → `EMPTY`, no fall-through. If a scenario fails, the gap is fixed in this commit.
 **Acceptance criteria:**
-- [ ] New scenario `crash-class-list-filtered`: logic returns every server for hover; s2 crashes on `didSave` → hover answered with s1's result alone; s2 receives nothing after `didSave`.
-- [ ] New scenario `crash-sticky-owner-dies`: s1 no semantic tokens, s2 (owner) and s3 have them; s2 crashes → `semanticTokens/full` replies `null`; s3's record has no semantic-tokens request.
+- [x] New scenario `crash-class-list-filtered`: logic returns every server for hover; s2 crashes on `didSave` → hover answered with s1's result alone; s2 receives nothing after `didSave`.
+- [x] New scenario `crash-sticky-owner-dies`: s1 no semantic tokens, s2 (owner) and s3 have them; s2 crashes → `semanticTokens/full` replies `null`; s3's record has no semantic-tokens request.
 **Verification:** `bash test/crash-class-list-filtered/run.sh`; `bash test/crash-sticky-owner-dies/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-2
 **Files likely touched:** `test/crash-class-list-filtered/` (new), `test/crash-sticky-owner-dies/` (new), `src/rassumfrassum/frassum.py` only if a gap appears.

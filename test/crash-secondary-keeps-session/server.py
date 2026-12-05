@@ -6,7 +6,7 @@ after MS instead of answering.  --exit-at-start: exit 4 at once.
 --hold-stdout: start a sleeper that keeps our stdout open.
 --command NAME: own executeCommand NAME (answered with our name).
 --ask-then-die: on hover, send workspace/configuration and exit 6
-without answering either.
+without answering either.  --hover-name: hover answers our name.
 Harness flags from toy_options."""
 
 import argparse
@@ -26,6 +26,7 @@ parser.add_argument('--exit-at-start', action='store_true')
 parser.add_argument('--hold-stdout', action='store_true')
 parser.add_argument('--ask-then-die', action='store_true')
 parser.add_argument('--command', metavar='NAME')
+parser.add_argument('--hover-name', action='store_true')
 toy_options(parser)
 args = parser.parse_args()
 if args.exit_at_start:
@@ -63,6 +64,10 @@ if args.definition:
             },
         }
     ]
+if args.hover_name:
+    handlers['textDocument/hover'] = lambda i, p: {
+        'contents': {'kind': 'markdown', 'value': args.name}
+    }
 if args.command:
     capabilities['executeCommandProvider'] = {'commands': [args.command]}
     handlers['workspace/executeCommand'] = lambda i, p: args.name
