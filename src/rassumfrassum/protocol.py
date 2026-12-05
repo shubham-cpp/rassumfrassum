@@ -18,6 +18,13 @@ SERVER_CANCELLED = -32802
 REQUEST_FAILED = -32803
 
 
+def ns(index: int, orig: object) -> str:
+    """Namespace a server-scoped value (a progress token, a registration
+    id) with its server's launch INDEX.  There is no inverse: the owner's
+    dict keeps ORIG, with its int/str type (CONVENTIONS)."""
+    return f'{index}:{orig}'
+
+
 def cancel_stragglers(agg: Any, enqueue: Callable[[Any, dict], Any]) -> list:
     """Enqueue '$/cancelRequest {id}' to every server in AGG.outstanding,
     i.e. every target that has not answered.  Return those servers."""

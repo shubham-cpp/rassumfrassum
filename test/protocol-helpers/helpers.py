@@ -2,7 +2,7 @@
 """Plain-assert checks of rass's per-request protocol helpers."""
 
 from rassumfrassum.frassum import PayloadItem
-from rassumfrassum.protocol import cancel_stragglers, pick_error
+from rassumfrassum.protocol import cancel_stragglers, ns, pick_error
 from rassumfrassum.rassum import open_request, outstanding_text, record_reply
 
 
@@ -112,6 +112,16 @@ def case_pick_error():
     # (d) a single reply is verbatim (no prefix)
     assert pick_error([rf], order) == (rf.payload, [])
     assert rf.payload['message'] == 'm'
+
+
+def case_ns():
+    assert ns(0, 1) == '0:1'
+    assert ns(1, 1) == '1:1' != ns(0, 1)
+    assert ns(2, 'tok') == '2:tok'
+    # An int and a str original stay distinct after namespacing
+    # only through the owner's dict; the strings themselves collide
+    assert ns(0, 1) == ns(0, '1')
+    assert isinstance(ns(3, 7), str)
 
 
 for name, fn in list(globals().items()):

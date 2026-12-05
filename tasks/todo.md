@@ -1576,11 +1576,11 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Client tokens are never rewritten.
 - Add `ns` cases (int and str originals) to `protocol-helpers`.
 **Acceptance criteria:**
-- [ ] New `test/progress-token-namespacing` passes:
+- [x] New `test/progress-token-namespacing` passes:
   - s1 and s2 both `create` token `1` and send begin/end, and the client sees two distinct tokens, consistent between `create` and `$/progress`;
   - `workDoneProgress/cancel` reaches only s2, with int `1`;
   - a client `workDoneToken` passes unchanged.
-- [ ] `protocol-helpers` covers `ns`.
+- [x] `protocol-helpers` covers `ns`.
 **Verification:** std with `bash test/progress-token-namespacing/run.sh` and `bash test/protocol-helpers/run.sh`.
 **Dependencies:** CP-14
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/protocol.py`, `test/protocol-helpers/helpers.py`, `test/progress-token-namespacing/*`.

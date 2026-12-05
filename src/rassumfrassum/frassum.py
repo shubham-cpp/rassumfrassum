@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlparse
 
 from .json import JSON
 from .logsetup import attribute_message
-from .protocol import pick_error
+from .protocol import ns, pick_error
 from .serverspec import ServerSpec, default_label, supported
 from .util import (
     debug,
@@ -184,6 +184,10 @@ class LspLogic:
         # Map server ID to server object for data recovery
         self.servers: dict[int, Server] = {id(s): s for s in servers}
         self.by_label: dict[str, Server] = {s.label: s for s in servers}
+        # Launch index, for namespacing (SPEC-core-protocol §4)
+        self.index: dict[int, int] = {id(s): i for i, s in enumerate(servers)}
+        # Server progress tokens: ns token -> (server, original token)
+        self.progress: dict[str, tuple[Server, int | str]] = {}
         # Stash for lean identifiers: lean_id -> (payload, original_data, server)
         self.stash: dict[int, tuple[JSON, JSON | None, Server]] = {}
         self.commands_map: dict[str, Server] = {}
@@ -430,6 +434,14 @@ class LspLogic:
                     ):
                         await self.notify_server(server, method, params)
                         break
+        elif (
+            method == 'window/workDoneProgress/cancel'
+            and isinstance(tok := params.get('token'), str)
+            and (owned := self.progress.get(tok))
+        ):
+            # A server's token goes back to that server, as it was
+            server, orig = owned
+            await self.notify_server(server, method, {**params, 'token': orig})
         else:
             await forward_all()
 
@@ -520,6 +532,14 @@ class LspLogic:
             None to forward the request normally
         """
         self._attribute(method, params, source)
+        if (
+            method == 'window/workDoneProgress/create'
+            and isinstance(params, dict)
+            and isinstance(tok := params.get('token'), (int, str))
+        ):
+            token = ns(self.index[id(source)], tok)
+            self.progress[token] = (source, tok)
+            params['token'] = token
         # Track file watcher registrations
         if method == "client/registerCapability" and (
             registrations := params.get("registrations")
@@ -607,6 +627,17 @@ class LspLogic:
             # no 'state' but still want to convert
             params['token'] = f"{source.name}-{id(source)}"
             method = '$/streamDiagnostics'
+
+        if (
+            method == '$/progress'
+            and isinstance(params, dict)
+            and isinstance(tok := params.get('token'), (int, str))
+            and (token := ns(self.index[id(source)], tok)) in self.progress
+        ):
+            params['token'] = token
+            value = params.get('value')
+            if isinstance(value, dict) and value.get('kind') == 'end':
+                del self.progress[token]
 
         # Forward other notifications immediately
         self._attribute(method, params, source)
