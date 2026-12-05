@@ -225,6 +225,12 @@ def main(argv=None) -> None:
     """
     if argv is None:
         argv = sys.argv[1:]
+    if argv and argv[0] == 'check':
+        # Before any other parsing; a preset named check stays
+        # reachable as ./check.py (SPEC-check-command §1)
+        from . import check
+
+        sys.exit(check.main(argv[1:]))
 
     # Parse multiple '--' separators for multiple servers
     rass_args, server_commands = parse_server_commands(argv)

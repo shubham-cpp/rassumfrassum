@@ -1804,12 +1804,12 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Add `FINDING_CODES` as a closed frozenset.
 - No session yet.
 **Acceptance criteria:**
-- [ ] New `test/check-usage-errors` passes (through `env.sh`'s `rass`):
+- [x] New `test/check-usage-errors` passes (through `env.sh`'s `rass`):
   - an unknown preset gives 2 and `PRESET_NOT_FOUND`;
   - a missing `--settings` file gives 2;
   - no servers gives 2;
   - `--help` gives 0, with usage on stdout.
-- [ ] `rass check --help` (that is, `$PYTHON -m rassumfrassum check --help`) reaches `check.main`. The installed console script uses the same `main:main` entry, so it is not tested separately (G2). All existing scenarios are unchanged (SC 1).
+- [x] `rass check --help` (that is, `$PYTHON -m rassumfrassum check --help`) reaches `check.main`. The installed console script uses the same `main:main` entry, so it is not tested separately (G2). All existing scenarios are unchanged (SC 1).
 **Verification:** std with `bash test/check-usage-errors/run.sh`.
 **Dependencies:** CK-0
 **Files likely touched:** `src/rassumfrassum/check.py` (new), `src/rassumfrassum/main.py`, `test/check-usage-errors/run.sh`.
