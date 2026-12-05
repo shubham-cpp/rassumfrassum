@@ -12,7 +12,7 @@ from typing import Any, TypeGuard, cast
 from urllib.parse import unquote, urlparse
 
 from .json import JSON
-from .serverspec import supported
+from .serverspec import ServerSpec, default_label, supported
 from .util import (
     debug,
     dmerge,
@@ -23,15 +23,57 @@ from .util import (
 )
 
 
-@dataclass
+@dataclass(eq=False)
 class Server:
-    """Information about a logical LSP server."""
+    """Information about a logical LSP server.
 
-    name: str
+    `label` (from the spec) never changes.  `name` is read-only: the
+    label until the server answers `initialize`, then `display_name`."""
+
+    spec: ServerSpec
     caps: JSON = field(default_factory=dict)
     cookie: object = None
     # textDocumentSync kind (0/1/2), or None if unknown
     sync_kind: int | None = None
+    # Raw 'serverInfo' of the server's initialize result
+    server_info: JSON | None = None
+
+    @property
+    def label(self) -> str:
+        return self.spec.label
+
+    @property
+    def display_name(self) -> str:
+        """serverInfo.name if the server sent one, else the label."""
+        info = self.server_info
+        name = info.get('name') if isinstance(info, dict) else None
+        return name if isinstance(name, str) and name else self.label
+
+    @property
+    def name(self) -> str:
+        return self.display_name
+
+    def aliases(self) -> list[str]:
+        """Names PATTERNs in `matches` are searched in."""
+        out = [self.label, default_label(self.spec.cmd[0])]
+        if self.display_name != self.label:
+            out.append(self.display_name)
+        return out
+
+    def matches(self, pattern: str) -> bool:
+        """Whether regexp PATTERN is found in any of `aliases()`."""
+        return any(re.search(pattern, a) for a in self.aliases())
+
+    def supports(self, cap: str) -> bool:
+        """Whether dotted capability path CAP means support.
+
+        A missing or non-object intermediate gives False."""
+        value: Any = self.caps
+        for part in cap.split('.'):
+            if not isinstance(value, dict):
+                return False
+            value = value.get(part)
+        return supported(value)
 
 
 @dataclass
@@ -126,11 +168,16 @@ class LspLogic:
         self.documents: dict[str, LspDocument] = {}
         # Map server ID to server object for data recovery
         self.servers: dict[int, Server] = {id(s): s for s in servers}
+        self.by_label: dict[str, Server] = {s.label: s for s in servers}
         # Stash for lean identifiers: lean_id -> (payload, original_data, server)
         self.stash: dict[int, tuple[JSON, JSON | None, Server]] = {}
         self.commands_map: dict[str, Server] = {}
         # Track file watchers: registration_id -> (server, list of expanded glob patterns)
         self.file_watchers: dict[str, tuple[Server, list[str]]] = {}
+
+    def server(self, label: str) -> Server | None:
+        """The server labelled LABEL, if any."""
+        return self.by_label.get(label)
 
     async def on_client_request(
         self, method: str, params: JSON, servers: list[Server]
@@ -611,8 +658,8 @@ class LspLogic:
 
         # Extract server name and capabilities from initialize response
         if method == 'initialize':
-            if 'name' in payload.get('serverInfo', {}):
-                server.name = payload['serverInfo']['name']
+            if isinstance(info := payload.get('serverInfo'), dict):
+                server.server_info = info
             caps = payload.get('capabilities', {})
             server.caps = caps.copy() if caps else {}
 

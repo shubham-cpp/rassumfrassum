@@ -96,8 +96,8 @@ class InferiorProcess:
 
     @property
     def name(self) -> str:
-        """Convenience property to access server name."""
-        return self.server.name
+        """The server's label: stable from launch to exit."""
+        return self.server.label
 
 
 @dataclass
@@ -171,7 +171,7 @@ async def launch_server(spec: ServerSpec) -> InferiorProcess:
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    server = Server(name=name)
+    server = Server(spec=spec)
     proc = InferiorProcess(process=process, server=server)
     server.cookie = proc
     return proc

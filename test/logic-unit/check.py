@@ -5,6 +5,7 @@ import sys
 from types import SimpleNamespace
 
 from rassumfrassum.frassum import DirectResponse, LspLogic, PayloadItem, Server
+from rassumfrassum.serverspec import ServerSpec
 
 failures: list[str] = []
 
@@ -17,6 +18,10 @@ def check(cond: bool, what: str) -> None:
 
 async def _noop(*_args):
     return None
+
+
+def srv(label: str, **kw) -> Server:
+    return Server(spec=ServerSpec(label=label, cmd=(label,)), **kw)
 
 
 def make_logic(servers: list[Server]) -> LspLogic:
@@ -34,7 +39,7 @@ def route(
 
 # 1. When every server answers with an error, the merge is the first
 #    error, unchanged, for every method kind.
-a, b = Server(name='a'), Server(name='b')
+a, b = srv('a'), srv('b')
 logic = make_logic([a, b])
 err_a = {'code': -32603, 'message': 'a failed'}
 err_b = {'code': -32601, 'message': 'b failed'}
@@ -69,8 +74,8 @@ check(
 
 # 3. completionProvider: true (out of spec, but seen) has no trigger
 #    characters; routing must not crash on it.
-t = Server(name='t', caps={'completionProvider': True})
-o = Server(name='o', caps={'completionProvider': {'triggerCharacters': ['.']}})
+t = srv('t', caps={'completionProvider': True})
+o = srv('o', caps={'completionProvider': {'triggerCharacters': ['.']}})
 logic = make_logic([t, o])
 params = {'context': {'triggerKind': 2, 'triggerCharacter': '.'}}
 try:
@@ -82,7 +87,7 @@ got = route(logic, 'textDocument/completion', {'context': {'triggerKind': 1}})
 check(got == [t, o], f'invoked completion goes to both, got {got!r}')
 
 # 4. A bool 'data' is not a stash id (bool is an int subclass).
-s = Server(name='s')
+s = srv('s')
 logic = make_logic([s])
 logic.stash[1] = ({'label': 'x'}, 'orig', s)
 logic.stash[0] = ({'label': 'y'}, 'orig', s)

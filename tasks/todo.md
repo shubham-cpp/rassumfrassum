@@ -713,9 +713,9 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   - `LspLogic` gains `by_label` and `server(label)`.
   - Update the construction site in `rassum.py`.
 **Acceptance criteria:**
-- [ ] `server-identity` passes. It fails while `name` is a plain field.
-- [ ] Suite green, including `textdocumentsync-mixed` (`_RANGED_ONLY_SERVERS` still compares `name`, which now equals `serverInfo.name` after `initialize`).
-- [ ] Scenarios that assert labels here assert `python`/`python#1` (G4).
+- [x] `server-identity` passes. It fails while `name` is a plain field.
+- [x] Suite green, including `textdocumentsync-mixed` (`_RANGED_ONLY_SERVERS` still compares `name`, which now equals `serverInfo.name` after `initialize`).
+- [x] Scenarios that assert labels here assert `python`/`python#1` (G4).
 **Verification:** `bash test/server-identity/run.sh`; std checks 1–3.
 **Dependencies:** SS-2.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/rassum.py`, `test/server-identity/{run.sh,check.py}`.
