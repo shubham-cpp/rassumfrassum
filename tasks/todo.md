@@ -2445,9 +2445,9 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 PAIR rows (prepareRename, rangesFormatting, codeLens/documentLink resolve, hierarchy follow-ups, colorPresentation) (+ R6, C-8)
 **Description:** Implement PAIR: target = `select_targets(spec.pair, METHODS[spec.pair], candidates(spec.pair, …, params), params)[:1]` if it also supports `spec.sub`; `prepareProvider` and `rangesSupport` advertised from that server only.
 **Acceptance criteria:**
-- [ ] `paired-routing` gains: primary lacks rename → `prepareRename` reaches s2; no `prepareProvider` on s2 → none advertised; `rangesFormatting` follows `rangeFormatting`; `codeLens/resolve` reaches the codeLens server.
-- [ ] `paired-routing`: both servers have rename+prepare and scenario `admits` refuses s1 for `b.py` → `prepareRename` and `rename` on `b.py` both reach s2.
-- [ ] `caps-merge-semantics` gains the positive case (E-47): s1 has no rename, s2 has `renameProvider: {prepareProvider: true}` → the advertised `renameProvider` is `{prepareProvider: true}`, taken from the rename server.
+- [x] `paired-routing` gains: primary lacks rename → `prepareRename` reaches s2; no `prepareProvider` on s2 → none advertised; `rangesFormatting` follows `rangeFormatting`; `codeLens/resolve` reaches the codeLens server.
+- [x] `paired-routing`: both servers have rename+prepare and scenario `admits` refuses s1 for `b.py` → `prepareRename` and `rename` on `b.py` both reach s2.
+- [x] `caps-merge-semantics` gains the positive case (E-47): s1 has no rename, s2 has `renameProvider: {prepareProvider: true}` → the advertised `renameProvider` is `{prepareProvider: true}`, taken from the rename server.
 **Verification:** `bash test/paired-routing/run.sh`; `bash test/caps-merge-semantics/run.sh`; `bash test/merge-unit/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-9
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/strategy.py`, `test/paired-routing/` (client, server, logic), `test/caps-merge-semantics/` (client, server).

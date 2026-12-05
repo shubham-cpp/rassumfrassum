@@ -89,6 +89,8 @@ def _row(
     return MethodSpec(strategy, family, single=family in SINGLE_FAMILIES, **kw)
 
 
+_CALLS = TD + 'prepareCallHierarchy'
+_TYPES = TD + 'prepareTypeHierarchy'
 _COMPLETION_EMPTY = {'isIncomplete': False, 'items': []}
 _PULL_EMPTY = {'kind': 'full', 'items': []}
 
@@ -159,18 +161,23 @@ METHODS: dict[str, MethodSpec] = {
     TD + 'documentHighlight': _row(S.ONE, 'document-highlight'),
     TD + 'selectionRange': _row(S.ONE, 'selection-range'),
     TD + 'inlayHint': _row(S.ONE, 'inlay-hints', empty=[]),
-    TD + 'prepareRename': _row(S.ONE, 'rename'),
-    TD + 'rangesFormatting': _row(S.ONE, 'format'),
+    TD + 'prepareRename': _row(
+        S.PAIR, 'rename', pair=TD + 'rename', sub=('prepareProvider',)
+    ),
+    TD + 'rangesFormatting': _row(
+        S.PAIR, 'format', pair=TD + 'rangeFormatting', sub=('rangesSupport',)
+    ),
     TD + 'semanticTokens/full': _row(S.ONE, 'semantic-tokens'),
     TD + 'semanticTokens/full/delta': _row(S.ONE, 'semantic-tokens'),
     TD + 'semanticTokens/range': _row(S.ONE, 'semantic-tokens'),
-    TD + 'colorPresentation': _row(S.ONE),
-    'codeLens/resolve': _row(S.ONE),
-    'documentLink/resolve': _row(S.ONE),
-    'callHierarchy/incomingCalls': _row(S.ONE),
-    'callHierarchy/outgoingCalls': _row(S.ONE),
-    'typeHierarchy/supertypes': _row(S.ONE),
-    'typeHierarchy/subtypes': _row(S.ONE),
+    TD + 'colorPresentation': _row(S.PAIR, pair=TD + 'documentColor'),
+    'codeLens/resolve': _row(S.PAIR, pair=TD + 'codeLens'),
+    'documentLink/resolve': _row(S.PAIR, pair=TD + 'documentLink'),
+    # Follow-ups reach the server that produced the item
+    'callHierarchy/incomingCalls': _row(S.PAIR, pair=_CALLS),
+    'callHierarchy/outgoingCalls': _row(S.PAIR, pair=_CALLS),
+    'typeHierarchy/supertypes': _row(S.PAIR, pair=_TYPES),
+    'typeHierarchy/subtypes': _row(S.PAIR, pair=_TYPES),
     # ONE on a capability
     TD + 'documentSymbol': _row(
         S.ONE, 'document-symbols', cap='documentSymbolProvider'

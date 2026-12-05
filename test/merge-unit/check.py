@@ -529,4 +529,20 @@ for m, cap in {
     row = METHODS['textDocument/' + m]
     assert row.strategy is Strategy.ONE and row.cap == cap, (m, row)
 assert METHODS['textDocument/documentColor'].family is None
+
+# RA-10: follow-ups pair with their parent request
+for m, (pair, sub) in {
+    'textDocument/prepareRename': ('rename', ('prepareProvider',)),
+    'textDocument/rangesFormatting': ('rangeFormatting', ('rangesSupport',)),
+    'textDocument/colorPresentation': ('documentColor', ()),
+    'codeLens/resolve': ('codeLens', ()),
+    'documentLink/resolve': ('documentLink', ()),
+    'callHierarchy/incomingCalls': ('prepareCallHierarchy', ()),
+    'callHierarchy/outgoingCalls': ('prepareCallHierarchy', ()),
+    'typeHierarchy/supertypes': ('prepareTypeHierarchy', ()),
+    'typeHierarchy/subtypes': ('prepareTypeHierarchy', ()),
+}.items():
+    row = METHODS[m]
+    assert row.strategy is Strategy.PAIR, (m, row)
+    assert row.pair == 'textDocument/' + pair and row.sub == sub, (m, row)
 print('merge-unit: ok')
