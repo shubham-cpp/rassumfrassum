@@ -3655,7 +3655,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-toml-presets.md §3; SC 6
 **Description:** Pure script `toml-expand` first (`run.sh` sources `test/env.sh`; `HOME` set to a `mk_tmp` dir). `~` and `~/x` are expanded and `--tsdk=~/x` is not. `${env:FOO}` is substituted. An unset variable gives `servers[0].cmd[1]: environment variable 'NAME' is not set`, and `${foo}` gives `only ${env:NAME} is supported`. Patterns, routes and rules are untouched, and results are not re-scanned. Implement expansion for exactly `cmd[*]`, `cwd`, `env` values and `PATH.prepend[*]`.
 **Acceptance criteria:**
-- [ ] All `toml-expand` asserts pass, including the no-rescan case (`FOO='${env:BAR}'` stays literal).
+- [x] All `toml-expand` asserts pass, including the no-rescan case (`FOO='${env:BAR}'` stays literal).
 **Verification:** `bash test/toml-expand/run.sh`; std checks.
 **Dependencies:** TP-3.
 **Files likely touched:** `src/rassumfrassum/tomlpreset.py`, `test/toml-expand/{run.sh,check.py}`.

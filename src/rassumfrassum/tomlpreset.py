@@ -6,6 +6,7 @@ messages.  The meaning of every key belongs to its owner (server-spec,
 preset-routing, doc-filters), whose validators run on the result."""
 
 import difflib
+import os
 import re
 from typing import Any, TypeVar
 
@@ -28,6 +29,9 @@ SERVER_KEYS = ('name', 'cmd', 'env', 'cwd', 'optional')
 # Owned by doc-filters; passed through to its validators (or to
 # server-spec's "not available yet" error until it lands).
 SERVER_OWNER_KEYS = ('languages', 'documents', 'exclude', 'diagnostics')
+
+_PLACEHOLDER = re.compile(r'\$\{([^}]*)\}')
+_ENV_REF = re.compile(r'env:([A-Za-z_][A-Za-z0-9_]*)')
 
 _POSITION = re.compile(
     r'\s*\(at (?:line (\d+), column (\d+)|end of document)\)$'
@@ -114,6 +118,50 @@ def _check_env(env: Any) -> None:
             _expect_strings('env.PATH.prepend', v)
 
 
+def _expand(where: str, s: str) -> str:
+    """S with `~` and `${env:NAME}` expanded; errors name key path WHERE.
+
+    `~` only as the whole string or before `/`, and first.  Neither the
+    home directory nor substituted values are scanned again."""
+
+    def env(m: re.Match[str]) -> str:
+        ref = _ENV_REF.fullmatch(m[1])
+        if not ref:
+            raise SpecError(f'{where}: only ${{env:NAME}} is supported')
+        if (value := os.environ.get(ref[1])) is None:
+            raise SpecError(
+                f'{where}: environment variable {ref[1]!r} is not set'
+            )
+        return value
+
+    if s == '~' or s.startswith('~/'):
+        return os.path.expanduser('~') + _PLACEHOLDER.sub(env, s[1:])
+    return _PLACEHOLDER.sub(env, s)
+
+
+def _expand_all(data: dict[str, Any]) -> None:
+    """Expand, in place, exactly cmd[*], cwd, env values, PATH.prepend[*]."""
+    for i, server in enumerate(data.get('servers', [])):
+        at = f'servers[{i}]'
+        if 'cmd' in server:
+            server['cmd'] = [
+                _expand(f'{at}.cmd[{j}]', a)
+                for j, a in enumerate(server['cmd'])
+            ]
+        if 'cwd' in server:
+            server['cwd'] = _expand(f'{at}.cwd', server['cwd'])
+        if 'env' in server:
+            server['env'] = {
+                k: _expand(f'{at}.env.{k}', v) for k, v in server['env'].items()
+            }
+    path = data.get('env', {}).get('PATH', {})
+    if 'prepend' in path:
+        path['prepend'] = [
+            _expand(f'env.PATH.prepend[{j}]', d)
+            for j, d in enumerate(path['prepend'])
+        ]
+
+
 def _syntax_error(path: str, text: str, e: Exception) -> SpecError:
     """A `FILE: LINE:COL: TOML syntax error: ...` error for tomllib's E.
 
@@ -188,6 +236,7 @@ def load_toml(path: str) -> dict[str, Any]:
     data = _parse(path)
     try:
         _check_top(data)
+        _expand_all(data)
     except SpecError as e:
         raise SpecError(f'{path}: {e}') from None
     return data
