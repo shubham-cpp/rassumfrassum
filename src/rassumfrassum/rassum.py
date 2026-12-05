@@ -28,6 +28,17 @@ from .stdio import create_stdin_reader, create_stdout_writer
 # JSONRPC request IDs can be strings or integers
 ReqId = str | int
 
+# How long the client's 'shutdown' waits for the servers' replies
+SHUTDOWN_REPLY_TIMEOUT_S = 2.0
+
+
+def write_nowait(writer: asyncio.StreamWriter, message: JSON) -> None:
+    """Frame MESSAGE and buffer it on WRITER without awaiting drain(),
+    so a peer that stopped reading cannot block us."""
+    content = json.dumps(message, ensure_ascii=False).encode('utf-8')
+    writer.write(f"Content-Length: {len(content)}\r\n\r\n".encode())
+    writer.write(content)
+
 
 class InferiorProcess:
     """A server subprocess and its associated logical server info."""
@@ -134,7 +145,7 @@ async def launch_server(
 
 async def run_multiplexer(
     server_commands: list[list[str]], opts: argparse.Namespace
-) -> None:
+) -> int:
     """
     Main multiplexer.
     Blocks on asyncio.gather() until a bunch of loopy async tasks complete.
@@ -191,6 +202,8 @@ async def run_multiplexer(
 
     # Track shutdown state
     shutting_down = False
+    # Exit status: 1 if the client sends 'exit' without 'shutdown'
+    exit_rc = 0
 
     log(f"Primary server: {procs[0].name}")
     if len(procs) > 1:
@@ -417,12 +430,6 @@ async def run_multiplexer(
     async def handle_client_request(req_id: ReqId, method: str,
                                     params: JSON | None):
         """Handle a single client request (spawned task to avoid blocking)."""
-        nonlocal shutting_down
-
-        # Track shutdown requests
-        if method == "shutdown":
-            shutting_down = True
-
         # Determine which servers to route to or get direct response
         result = await logic.on_client_request(
             method, params, [proc.server for proc in procs]
@@ -478,9 +485,42 @@ async def run_multiplexer(
                 method,
             )
 
+    def send_shutdown(proc: InferiorProcess) -> asyncio.Future:
+        """Write a rass-originated 'shutdown' request to PROC without
+        awaiting drain().  Returns the future of its reply."""
+        nonlocal next_rass_request_id
+        rass_req_id = f"rass{next_rass_request_id}"
+        next_rass_request_id += 1
+        future: asyncio.Future[tuple[bool, JSON]] = asyncio.Future()
+        message = {"jsonrpc": "2.0", "id": rass_req_id, "method": "shutdown"}
+        try:
+            write_nowait(proc.stdin, message)
+        except (BrokenPipeError, ConnectionResetError, RuntimeError) as e:
+            future.set_result((True, {"message": str(e)}))
+            return future
+        rass_request_mapping[rass_req_id] = (proc, "shutdown", {}, future)
+        log_message(f"[{proc.name}] r->", message, "shutdown")
+        return future
+
+    async def finish_shutdown(req_id: ReqId | None, futures: list) -> None:
+        """Wait for the servers' 'shutdown' replies, then answer the
+        client's 'shutdown' if it had an id.  Server errors and
+        timeouts are only logged."""
+        try:
+            replies = await asyncio.wait_for(
+                asyncio.gather(*futures), SHUTDOWN_REPLY_TIMEOUT_S
+            )
+            for proc, (is_error, payload) in zip(procs, replies):
+                if is_error:
+                    warn(f"Server {proc.name} failed 'shutdown': {payload}")
+        except asyncio.TimeoutError:  # noqa: UP041 (Python 3.10)
+            warn("Not all servers answered 'shutdown' in time")
+        if req_id is not None:
+            await _respond_to_client(req_id, {"result": None}, "shutdown")
+
     async def handle_client_messages():
         """Read from client and route to appropriate servers."""
-        nonlocal shutting_down
+        nonlocal shutting_down, exit_rc
         try:
             while True:
                 msg = await read_lsp_message(client_reader)
@@ -489,6 +529,30 @@ async def run_multiplexer(
 
                 method = msg.get("method")
                 id = msg.get("id")
+
+                # 'shutdown' (with an id or, as Kate sends it, without)
+                # and 'exit' are handled here, not by the logic.  Both
+                # write inline, so every server gets 'exit' after
+                # 'shutdown'.
+                if method == "shutdown":
+                    log_message("-->", msg, method)
+                    shutting_down = True
+                    futures = [send_shutdown(p) for p in procs]
+                    asyncio.create_task(finish_shutdown(id, futures))
+                    continue
+                if method == "exit":
+                    log_message("-->", msg, method)
+                    exit_rc = 0 if shutting_down else 1
+                    shutting_down = True
+                    for p in procs:
+                        try:
+                            write_nowait(
+                                p.stdin, {"jsonrpc": "2.0", "method": "exit"}
+                            )
+                            log_message(f"[{p.name}] -->", msg, method)
+                        except (BrokenPipeError, ConnectionResetError, RuntimeError):
+                            pass
+                    break
 
                 if id is None and method is not None:
                     # Notification
@@ -582,10 +646,13 @@ async def run_multiplexer(
         except Exception as e:
             error(f"Error handling client messages: {e}")
         finally:
-            # Close all server stdin
+            # Close all server stdin.  Never wait for it to drain: a
+            # server that stopped reading would block us forever.
             for p in procs:
-                p.stdin.close()
-                await p.stdin.wait_closed()
+                try:
+                    p.stdin.close()
+                except Exception:  # noqa: BLE001, S110
+                    pass
 
     async def handle_server_messages(proc: InferiorProcess):
         """Read from a server and route back to client."""
@@ -731,3 +798,5 @@ async def run_multiplexer(
     # Wait for all servers to exit
     for p in procs:
         _ = await p.process.wait()
+
+    return exit_rc

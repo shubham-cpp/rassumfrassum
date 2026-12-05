@@ -61,7 +61,6 @@ def main(argv=None) -> None:
     Parse arguments and start the multiplexer.
     """
     if argv is None:
-        import sys
         argv = sys.argv[1:]
 
     # Parse multiple '--' separators for multiple servers
@@ -163,12 +162,14 @@ def main(argv=None) -> None:
     assert opts.delay_ms >= 0, "--delay-ms must be non-negative"
 
     try:
-        asyncio.run(run_multiplexer(server_commands, opts))
+        rc = asyncio.run(run_multiplexer(server_commands, opts))
     except KeyboardInterrupt:
         log("\nShutting down...")
     except Exception as e:
         error(f"Fatal error: {e}")
         sys.exit(1)
+    else:
+        sys.exit(rc)
 
 
 if __name__ == "__main__":
