@@ -134,7 +134,16 @@ def build_parser() -> argparse.ArgumentParser:
         'preset', nargs='?', help='Preset name or path to preset file'
     )
     parser.add_argument(
-        '--quiet-server', action='store_true', help='Suppress server\'s stderr.'
+        '--server-stderr',
+        choices=['log', 'discard', 'inherit'],
+        default='log',
+        help="Servers' stderr: log it as '[label] line', discard it, or "
+        'inherit it, so it reaches the editor raw (default: log).',
+    )
+    parser.add_argument(
+        '--quiet-server',
+        action='store_true',
+        help='Same as --server-stderr=discard.',
     )
     parser.add_argument(
         '--delay-ms',

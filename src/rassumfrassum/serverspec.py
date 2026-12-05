@@ -428,9 +428,13 @@ def _process_group_kwargs() -> dict[str, Any]:
 
 
 async def launch(
-    spec: ServerSpec, *, new_process_group: bool = os.name == 'posix'
+    spec: ServerSpec,
+    *,
+    new_process_group: bool = os.name == 'posix',
+    capture_stderr: bool = True,
 ) -> asyncio.subprocess.Process:
-    """Start SPEC's server with piped stdio.
+    """Start SPEC's server with piped stdio (stderr is inherited unless
+    CAPTURE_STDERR).
 
     The child's argv[0] stays cmd[0] while the resolved file is run.
     With NEW_PROCESS_GROUP (the POSIX default) the child leads its own
@@ -449,7 +453,7 @@ async def launch(
             cwd=spec.cwd,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE if capture_stderr else None,
             **extra,
         )
     except OSError as e:

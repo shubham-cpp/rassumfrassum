@@ -1,6 +1,7 @@
 #!/bin/bash
 # --server-stderr (SPEC-logging §4): child stderr is always drained;
-# 'log' forwards it as '[label] line' and survives an over-long line.
+# 'log' forwards it as '[label] line' and survives an over-long line;
+# 'discard' shows nothing; 'inherit' leaves it to the editor (raw).
 cd "$(dirname "$0")"
 [ -f ../env.sh ] && . ../env.sh
 PY="${PYTHON:-python}"
@@ -24,5 +25,17 @@ long=$(grep -n '\] \[s1\] LONG' "$TMP/err-log" | head -1 | cut -d: -f1)
 mark=$(grep -n '\] \[s1\] MARK-log$' "$TMP/err-log" | cut -d: -f1)
 [ "$long" -lt "$mark" ] || fail "(log) MARK-log before LONG"
 grep -q 'Error reading stderr' "$TMP/err-log" && fail "(log) the drain failed"
+
+# discard: 300 000 bytes before initialize is answered; nothing shown
+session discard "--spew 300000 --mark MARK-discard" --server-stderr discard
+grep -q '\[s1\] \(MARK\|ssss\)' "$TMP/err-discard" && fail "(discard) server stderr shown"
+
+# --quiet-server is the same as discard
+session quiet "--spew 300000 --mark MARK-quiet" --quiet-server
+grep -q '\[s1\] \(MARK\|ssss\)' "$TMP/err-quiet" && fail "(quiet) server stderr shown"
+
+# inherit: the server writes straight to rass's stderr, no prefix
+session inherit "--mark MARK-inherit" --server-stderr inherit
+grep -qx 'MARK-inherit' "$TMP/err-inherit" || fail "(inherit) no raw MARK-inherit line"
 
 echo "server-stderr-modes: ok"

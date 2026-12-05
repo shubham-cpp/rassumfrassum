@@ -101,6 +101,7 @@ class InferiorProcess:
         self.process = process
         self.server = server
         self.ring = StderrRing()
+        self.stderr_mode: StderrMode = 'log'
         self.stderr_task: asyncio.Task | None = None
 
     def __repr__(self):
@@ -111,7 +112,7 @@ class InferiorProcess:
 
     @property
     def stdin(self) -> asyncio.StreamWriter:
-        # Never None: launch_server() opens all three as pipes
+        # Never None: launch_server() opens stdin and stdout as pipes
         return cast(asyncio.StreamWriter, self.process.stdin)
 
     @property
@@ -153,17 +154,21 @@ def log_message(direction: str, message: JSON, method: str) -> None:
     event(f"{direction} {prefix} {json.dumps(message, ensure_ascii=False)}")
 
 
-async def launch_server(spec: ServerSpec) -> InferiorProcess:
-    """Launch a single LSP server subprocess."""
+async def launch_server(
+    spec: ServerSpec, stderr_mode: StderrMode = 'log'
+) -> InferiorProcess:
+    """Launch a single LSP server subprocess.  In 'inherit' mode its
+    stderr is rass's own, not a pipe."""
     log(f"Launching {spec.label}: {shlex.join(spec.cmd)}")
     if spec.cwd is not None:
         debug(f"[{spec.label}] cwd: {spec.cwd}")
     if spec.env:
         # Keys only: values may be secrets
         debug(f"[{spec.label}] env keys: {', '.join(sorted(spec.env))}")
-    process = await launch(spec)
+    process = await launch(spec, capture_stderr=stderr_mode != 'inherit')
     server = Server(spec=spec)
     proc = InferiorProcess(process=process, server=server)
+    proc.stderr_mode = stderr_mode
     server.cookie = proc
     return proc
 
@@ -196,6 +201,7 @@ async def abort_started(procs: list[InferiorProcess]) -> None:
 async def launch_servers(
     specs: list[ServerSpec],
     on_launch: 'Callable[[InferiorProcess], None] | None' = None,
+    stderr_mode: StderrMode = 'log',
 ) -> list[InferiorProcess]:
     """Launch SPECS in order (the launch-failure policy, D7).
 
@@ -221,7 +227,7 @@ async def launch_servers(
     procs: list[InferiorProcess] = []
     for spec in launchable:
         try:
-            p = await launch_server(spec)
+            p = await launch_server(spec, stderr_mode)
         except ServerLaunchError as e:
             if spec.optional:
                 _drop_optional(e)
@@ -232,6 +238,13 @@ async def launch_servers(
         if on_launch is not None:
             on_launch(p)
     return procs
+
+
+def stderr_mode_of(opts: argparse.Namespace) -> StderrMode:
+    """--server-stderr, or 'discard' for --quiet-server (an alias)."""
+    if getattr(opts, 'quiet_server', False):
+        return 'discard'
+    return getattr(opts, 'server_stderr', None) or 'log'
 
 
 async def run_multiplexer(
@@ -251,7 +264,8 @@ async def run_multiplexer(
     InferiorProcess right after it launches.  STOP (set by main's signal
     handlers) is accepted but not acted on yet.
     """
-    procs = await launch_servers(specs, on_launch)
+    stderr_mode = stderr_mode_of(opts)
+    procs = await launch_servers(specs, on_launch, stderr_mode)
 
     log(f"Logic class: {logic_class}")
 
@@ -937,13 +951,12 @@ async def run_multiplexer(
         tasks.append(handle_server_messages(p))
 
     running = [asyncio.ensure_future(t) for t in tasks]
-    mode: StderrMode = (
-        'discard' if getattr(opts, 'quiet_server', False) else 'log'
-    )
     for p in procs:
+        if p.stderr_mode == 'inherit':
+            continue  # the editor drains it
         # Forward stderr, or just drain it; the ring is kept either way
         p.stderr_task = asyncio.ensure_future(
-            drain_stderr(p.stderr, p.name, mode, p.ring)
+            drain_stderr(p.stderr, p.name, p.stderr_mode, p.ring)
         )
         running.append(p.stderr_task)
     try:

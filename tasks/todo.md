@@ -1065,8 +1065,8 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
   - `--quiet-server` sets `discard`, with no notice.
   - `launch` passes `stderr=None` for `inherit` and starts no drain.
 **Acceptance criteria:**
-- [ ] All three modes pass. `inherit` fails before this task (the line is prefixed).
-- [ ] `--quiet-server` behaves exactly like `discard`.
+- [x] All three modes pass. `inherit` fails before this task (the line is prefixed).
+- [x] `--quiet-server` behaves exactly like `discard`.
 **Verification:** `bash test/server-stderr-modes/run.sh`; `bash test/quiet-server-drains-stderr/run.sh`; std checks 1–3.
 **Dependencies:** LG-4.
 **Files likely touched:** `src/rassumfrassum/main.py`, `src/rassumfrassum/serverspec.py`, `src/rassumfrassum/rassum.py`, `test/server-stderr-modes/{run.sh,server.py}`.
