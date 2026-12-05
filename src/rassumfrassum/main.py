@@ -111,7 +111,7 @@ def main(argv=None) -> None:
     parser.add_argument(
         '--logic-class',
         type=str,
-        default='LspLogic',
+        default=None,
         metavar='CLASS',
         help='Logic class to use for routing (default: LspLogic).',
     )
@@ -149,11 +149,9 @@ def main(argv=None) -> None:
         preset_servers, preset_logic_class = load_preset(opts.preset)
         server_commands = preset_servers + server_commands
 
-        # Use preset logic class if --logic-class wasn't explicitly set
-        if preset_logic_class and '--logic-class' not in rass_args:
-            opts.logic_class = (
-                f"{preset_logic_class.__module__}.{preset_logic_class.__name__}"
-            )
+    # An explicit --logic-class wins over the preset's class
+    if opts.logic_class is None:
+        opts.logic_class = preset_logic_class or 'LspLogic'
 
     if not server_commands:
         error(

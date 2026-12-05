@@ -148,7 +148,10 @@ async def run_multiplexer(
 
     # Create message router using specified logic class
     class_name = opts.logic_class
-    if '.' in class_name:
+    if isinstance(class_name, type):
+        # A class object, e.g. from a preset
+        logic_class = class_name
+    elif '.' in class_name:
         # Fully qualified name: module.path.ClassName
         module_name, class_name = class_name.rsplit('.', 1)
         module = importlib.import_module(module_name)
