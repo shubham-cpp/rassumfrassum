@@ -1538,9 +1538,9 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - If the message was a response to an inflight client request, that request gets `-32603` via `_respond_to_client` at once.
 - This is never treated as a death, and the reader continues.
 **Acceptance criteria:**
-- [ ] New `test/server-handler-exception` passes. Servers come from `toys.py`. The test logic raises in `on_server_notification` for `boom`. s1 sends `boom`, then hover is still answered by s1, stderr has the error with the label `s1`, and `byebye` gives rc 0.
-- [ ] Response case (E-24): the test logic raises while handling s1's response to a `textDocument/definition` (in `on_server_response`). The client gets `-32603` for that id well before the deadline (`--request-timeout-ms $(scaled_ms 6000)`, reply expected within `$(scaled_ms 2000)`), and a later hover is still answered.
-- [ ] `server-crash` (rc 1) is unchanged.
+- [x] New `test/server-handler-exception` passes. Servers come from `toys.py`. The test logic raises in `on_server_notification` for `boom`. s1 sends `boom`, then hover is still answered by s1, stderr has the error with the label `s1`, and `byebye` gives rc 0.
+- [x] Response case (E-24): the test logic raises while handling s1's response to a `textDocument/definition` (in `on_server_response`). The client gets `-32603` for that id well before the deadline (`--request-timeout-ms $(scaled_ms 6000)`, reply expected within `$(scaled_ms 2000)`), and a later hover is still answered.
+- [x] `server-crash` (rc 1) is unchanged.
 **Verification:** std with `bash test/server-handler-exception/run.sh`.
 **Dependencies:** CP-13
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/server-handler-exception/{run.sh,client.py,server.py,custom_logic.py,toys.py}`.

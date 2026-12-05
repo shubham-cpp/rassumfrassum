@@ -1157,9 +1157,137 @@ async def run_multiplexer(
                 close_stdin(p)
             await reap_servers()
 
+    async def handle_server_message(proc: InferiorProcess, msg: JSON):
+        """Route one message from PROC to the client or the logic."""
+        nonlocal next_remapped_id
+        # Distinguish message types.  Notifications won't have
+        # id's, responses won't have method, requests will have both.
+        req_id = msg.get("id")
+        method = msg.get("method")
+
+        # Server request: has both method and id
+        if method and req_id is not None:
+            log_message(f"[{proc.name}] <-s", msg, method)
+            # Handle server request
+            params = msg.get("params", {})
+            direct_response = await logic.on_server_request(
+                method, cast(JSON, params), proc.server
+            )
+
+            # Check if we should respond immediately without forwarding
+            if direct_response:
+                response_msg = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error"
+                    if direct_response.is_error
+                    else "result": direct_response.payload,
+                }
+                enqueue(proc, response_msg)
+                log_message(f"[{proc.name}] s->", response_msg, method)
+                return
+
+            # This is a request from server to client - remap ID
+            remapped_id = next_remapped_id
+            next_remapped_id += 1
+            server_request_mapping[remapped_id] = (
+                req_id,
+                proc,
+                method,
+                cast(JSON, params),
+            )
+
+            # Forward to client with remapped ID
+            remapped_msg = msg.copy()
+            remapped_msg["id"] = remapped_id
+            await _send_to_client(remapped_msg, method, "<-s")
+            return
+
+        if method is None:
+            req_id = cast(ReqId, req_id)
+            # Check if this is a response to a rass-originated request
+            if rass_info := rass_request_mapping.get(req_id):
+                _, rass_method, _, future = rass_info
+                del rass_request_mapping[req_id]
+
+                is_error = "error" in msg
+                payload = (
+                    msg.get("error", {}) if is_error else msg.get("result", {})
+                )
+                log_message(f"[{proc.name}] <-r", msg, rass_method)
+
+                # Resolve the future (unless its waiter gave up)
+                if not future.done():
+                    future.set_result((is_error, cast(JSON, payload)))
+                return
+
+            # Client-originated-request, do forwarding/aggregation
+            request_info = inflight_requests.get(req_id)
+            if not request_info:
+                log(f"Dropping response to unknown/cancelled {req_id}")
+                return
+            method, req_params, responders = request_info
+            is_error = "error" in msg
+            payload = (
+                msg.get("error", {}) if is_error else msg.get("result", {})
+            )
+            log_message(f"[{proc.name}] <--", msg, method)
+            await logic.on_server_response(
+                method,
+                req_params,
+                cast(JSON, payload),
+                is_error,
+                proc.server,
+            )
+            item = PayloadItem(payload, proc.server, is_error)
+
+            ag = response_aggregations.get(req_id)
+            if ag is None:
+                # No state (not expected): relay it as is
+                await _respond_to_client(req_id, msg, method)
+                return
+            # A single target's reply is forwarded verbatim
+            if len(responders) == 1:
+                record_reply(ag, proc, item)
+                debug(outstanding_text(ag))
+                logic.process_responses(method, [item])
+                await _respond_to_client(req_id, msg, method)
+                return
+            await _continue_aggregation(item, ag)
+        else:
+            # Server notification - let logic layer handle it
+            log_message(f"[{proc.name}] <--", msg, method)
+            payload = msg.get("params", {})
+            await logic.on_server_notification(
+                method, cast(JSON, payload), proc.server
+            )
+
+    async def handler_failed(proc: InferiorProcess, msg: JSON, e: Exception):
+        """A hook raised while handling MSG from PROC: log it, drop MSG,
+        and answer the client request MSG replies to (SPEC-core-protocol
+        §1.6).  Never a server death."""
+        method = msg.get("method")
+        req_id = msg.get("id")
+        what = method if method else f"response {req_id}"
+        error(f"[{proc.name}] error handling {what}: {e}")
+        debug(traceback.format_exc())
+        if method is not None or req_id is None:
+            return
+        if (info := inflight_requests.get(cast(ReqId, req_id))) is None:
+            return
+        await _respond_to_client(
+            cast(ReqId, req_id),
+            {
+                "error": {
+                    "code": -32603,
+                    "message": f"rass: error handling {proc.name}'s reply: {e}",
+                }
+            },
+            info[0],
+        )
+
     async def handle_server_messages(proc: InferiorProcess):
         """Read from a server and route back to client."""
-        nonlocal next_remapped_id
         try:
             while True:
                 msg = await read_lsp_message(proc.stdout)
@@ -1171,111 +1299,10 @@ async def run_multiplexer(
                         raise crashed
                     break
 
-                # Distinguish message types.  Notifications won't have
-                # id's, responses won't have method, requests will have both.
-                req_id = msg.get("id")
-                method = msg.get("method")
-
-                # Server request: has both method and id
-                if method and req_id is not None:
-                    log_message(f"[{proc.name}] <-s", msg, method)
-                    # Handle server request
-                    params = msg.get("params", {})
-                    direct_response = await logic.on_server_request(
-                        method, cast(JSON, params), proc.server
-                    )
-
-                    # Check if we should respond immediately without forwarding
-                    if direct_response:
-                        response_msg = {
-                            "jsonrpc": "2.0",
-                            "id": req_id,
-                            "error"
-                            if direct_response.is_error
-                            else "result": direct_response.payload,
-                        }
-                        enqueue(proc, response_msg)
-                        log_message(f"[{proc.name}] s->", response_msg, method)
-                        continue
-
-                    # This is a request from server to client - remap ID
-                    remapped_id = next_remapped_id
-                    next_remapped_id += 1
-                    server_request_mapping[remapped_id] = (
-                        req_id,
-                        proc,
-                        method,
-                        cast(JSON, params),
-                    )
-
-                    # Forward to client with remapped ID
-                    remapped_msg = msg.copy()
-                    remapped_msg["id"] = remapped_id
-                    await _send_to_client(remapped_msg, method, "<-s")
-                    continue
-
-                if method is None:
-                    req_id = cast(ReqId, req_id)
-                    # Check if this is a response to a rass-originated request
-                    if rass_info := rass_request_mapping.get(req_id):
-                        _, rass_method, _, future = rass_info
-                        del rass_request_mapping[req_id]
-
-                        is_error = "error" in msg
-                        payload = (
-                            msg.get("error", {})
-                            if is_error
-                            else msg.get("result", {})
-                        )
-                        log_message(f"[{proc.name}] <-r", msg, rass_method)
-
-                        # Resolve the future (unless its waiter gave up)
-                        if not future.done():
-                            future.set_result((is_error, cast(JSON, payload)))
-                        continue
-
-                    # Client-originated-request, do forwarding/aggregation
-                    request_info = inflight_requests.get(req_id)
-                    if not request_info:
-                        log(f"Dropping response to unknown/cancelled {req_id}")
-                        continue
-                    method, req_params, responders = request_info
-                    is_error = "error" in msg
-                    payload = (
-                        msg.get("error", {})
-                        if is_error
-                        else msg.get("result", {})
-                    )
-                    log_message(f"[{proc.name}] <--", msg, method)
-                    await logic.on_server_response(
-                        method,
-                        req_params,
-                        cast(JSON, payload),
-                        is_error,
-                        proc.server,
-                    )
-                    item = PayloadItem(payload, proc.server, is_error)
-
-                    ag = response_aggregations.get(req_id)
-                    if ag is None:
-                        # No state (not expected): relay it as is
-                        await _respond_to_client(req_id, msg, method)
-                        continue
-                    # A single target's reply is forwarded verbatim
-                    if len(responders) == 1:
-                        record_reply(ag, proc, item)
-                        debug(outstanding_text(ag))
-                        logic.process_responses(method, [item])
-                        await _respond_to_client(req_id, msg, method)
-                        continue
-                    await _continue_aggregation(item, ag)
-                else:
-                    # Server notification - let logic layer handle it
-                    log_message(f"[{proc.name}] <--", msg, method)
-                    payload = msg.get("params", {})
-                    await logic.on_server_notification(
-                        method, cast(JSON, payload), proc.server
-                    )
+                try:
+                    await handle_server_message(proc, msg)
+                except Exception as e:  # noqa: BLE001 (a hook bug)
+                    await handler_failed(proc, msg, e)
 
         except ServerCrashed:
             # Propagate to run_multiplexer's caller
@@ -1283,8 +1310,6 @@ async def run_multiplexer(
         except Exception as e:  # noqa: BLE001 (log it with a traceback)
             error(f"Error handling messages from {proc.name}: {e}")
             print(traceback.format_exc(), file=sys.stderr)
-        finally:
-            pass
 
     # Create all tasks
     tasks = [handle_client_messages()]

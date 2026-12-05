@@ -1,0 +1,39 @@
+#!/usr/bin/env python
+"""Server for server-handler-exception: run_toy_server, plus
+
+- on the client notification 'test/sendBoom', it sends the
+  notification 'boom';
+- it answers 'textDocument/definition' with one location."""
+
+import argparse
+
+from rassumfrassum.json import write_message_sync
+from rassumfrassum.test2 import run_toy_server, toy_options
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--name', default='s1')
+toy_options(parser)
+args = parser.parse_args()
+
+LOC = {
+    'uri': 'file:///tmp/rass-boom/a.py',
+    'range': {
+        'start': {'line': 0, 'character': 0},
+        'end': {'line': 0, 'character': 1},
+    },
+}
+
+
+def send_boom(_params):
+    write_message_sync(
+        {'jsonrpc': '2.0', 'method': 'boom', 'params': {'from': args.name}}
+    )
+
+
+run_toy_server(
+    name=args.name,
+    opts=args,
+    capabilities={'definitionProvider': True},
+    request_handlers={'textDocument/definition': lambda _id, _p: [LOC]},
+    notification_handlers={'test/sendBoom': send_boom},
+)
