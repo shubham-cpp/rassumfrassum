@@ -5,8 +5,8 @@ cd "$(dirname "$0")"
 
 dir=$(mk_tmp)
 if ! "$PYTHON" ../yoyo.py ./client.py "$dir" --rass-- \
-    -- "$PYTHON" ./server.py --name s1 --record "$dir/s1.rec" \
-    -- "$PYTHON" ./server.py --name s2 --delay 1000 --record "$dir/s2.rec"
+    -- "$PYTHON" ./server.py --name s1 --command test.slow --record "$dir/s1.rec" \
+    -- "$PYTHON" ./server.py --name s2 --delay 1000 --command test.never --record "$dir/s2.rec"
 then
     echo "FAIL (outputs in $dir)"
     exit 1

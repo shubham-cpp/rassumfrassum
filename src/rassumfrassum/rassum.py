@@ -34,6 +34,18 @@ SHUTDOWN_REPLY_TIMEOUT_S = 2.0
 # What a cancelled request gets.  Late server replies are dropped.
 REQUEST_CANCELLED_ERROR = {"code": -32800, "message": "[rass] request cancelled"}
 
+# On cancel, these get the server's own reply, not -32800 (D6): the
+# server may have applied an edit or run a command anyway
+_NON_IDEMPOTENT = frozenset({
+    "workspace/executeCommand",
+    "textDocument/rename",
+    "workspace/willRenameFiles",
+    "workspace/willCreateFiles",
+    "workspace/willDeleteFiles",
+    "textDocument/willSaveWaitUntil",
+    "codeAction/resolve",
+})
+
 # After the client's 'exit' (or EOF), how long each reaping step
 # waits: servers get this long to exit, then SIGTERM, then SIGKILL
 EXIT_GRACE_S = 1.0
@@ -546,6 +558,25 @@ async def run_multiplexer(
             except asyncio.TimeoutError:  # noqa: UP041
                 pass
 
+    async def reply_cancelled(req_id: ReqId, method: str) -> None:
+        """Reply -32800 to REQ_ID, instead of its aggregation timer."""
+        ag = response_aggregations.pop(req_id, None)
+        if ag:
+            if ag.timeout_task:
+                ag.timeout_task.cancel()
+            ag.dispatched = "cancelled"
+        await _respond_to_client(
+            req_id, {"error": REQUEST_CANCELLED_ERROR}, method
+        )
+
+    async def cancel_fallback(req_id: ReqId, method: str) -> None:
+        """Reply -32800 to the cancelled REQ_ID if no server has
+        answered it in time."""
+        await asyncio.sleep(logic.get_aggregation_timeout_ms(method) / 1000.0)
+        if req_id in inflight_requests:
+            warn(f"No reply to cancelled {method} {req_id}; replying -32800")
+            await reply_cancelled(req_id, method)
+
     async def handle_client_messages():
         """Read from client and route to appropriate servers."""
         nonlocal shutting_down, exit_rc
@@ -590,7 +621,16 @@ async def run_multiplexer(
                     if method == "$/cancelRequest":
                         cancelled_id = msg.get("params", {}).get("id")
                         probe = inflight_requests.get(cancelled_id)
-                        if probe:
+                        if probe and probe[0] in _NON_IDEMPOTENT:
+                            # The server may have done the work anyway:
+                            # relay its reply, whatever it is (D6)
+                            for p in probe[2]:
+                                await write_lsp_message(p.stdin, msg)
+                                log_message(f"[{p.name}] -->", msg, method)
+                            asyncio.create_task(
+                                cancel_fallback(cancelled_id, probe[0])
+                            )
+                        elif probe:
                             # Prevents responses to the cancelled
                             # request from making it to the client...
                             cancelled_method, _, target_procs = (
@@ -601,18 +641,7 @@ async def run_multiplexer(
                             for p in target_procs:
                                 await write_lsp_message(p.stdin, msg)
                                 log_message(f"[{p.name}] -->", msg, method)
-                            # The client still gets exactly one reply:
-                            # this one, not the aggregation timer's.
-                            ag = response_aggregations.pop(cancelled_id, None)
-                            if ag:
-                                if ag.timeout_task:
-                                    ag.timeout_task.cancel()
-                                ag.dispatched = "cancelled"
-                            await _respond_to_client(
-                                cancelled_id,
-                                {"error": REQUEST_CANCELLED_ERROR},
-                                cancelled_method,
-                            )
+                            await reply_cancelled(cancelled_id, cancelled_method)
                     else:
                         await logic.on_client_notification(
                             method, msg.get("params", {})
