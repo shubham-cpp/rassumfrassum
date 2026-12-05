@@ -1,4 +1,4 @@
-"""Log-file sink (SPEC-logging §3).
+"""Log-file sink (SPEC-logging §3) and stdout protection (§6).
 
 The sink is append-only and created 0o600.  warn+ records are flushed
 before the write returns, so they survive a SIGKILL; lower levels are
@@ -9,9 +9,11 @@ errors it returns.
 """
 
 import atexit
+import errno
 import os
+import sys
 from datetime import datetime
-from typing import TextIO
+from typing import BinaryIO, TextIO
 
 _sink: TextIO | None = None
 _atexit_registered = False
@@ -75,3 +77,45 @@ def _close_quietly() -> None:
         sink.close()
     except (OSError, ValueError):
         pass
+
+
+_proto: BinaryIO | None = None
+
+
+def protect_stdout() -> BinaryIO:
+    """Keep fd 1 for the protocol, out of everyone else's reach
+    (SPEC-logging §6, CONVENTIONS Stdout rule).
+
+    The protocol fd is dup'ed (non-inheritable, so children never get
+    it); fd 1 becomes rass's stderr (or devnull if fd 2 is bad), and
+    sys.stdout is sys.stderr.  So a preset's print() and its
+    subprocesses' stdout land on stderr.  Raise OSError if fd 1 was
+    closed at startup (Python then sets sys.__stdout__ to None, and fd 1
+    may already be some other file)."""
+    global _proto
+    if sys.__stdout__ is None:
+        raise OSError(errno.EBADF, 'stdout is closed')
+    try:
+        sys.__stdout__.flush()
+    except (OSError, ValueError):
+        pass
+    proto_fd = os.dup(1)
+    try:
+        os.fstat(2)
+        os.dup2(2, 1)
+    except OSError:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, 1)
+        os.close(devnull)
+    sys.stdout = sys.stderr
+    if sys.platform == 'win32':
+        import msvcrt  # Windows only
+
+        msvcrt.setmode(proto_fd, os.O_BINARY)
+    _proto = open(proto_fd, 'wb', buffering=0)  # noqa: SIM115 (session-long)
+    return _proto
+
+
+def protocol_out() -> BinaryIO | None:
+    """The protected protocol stdout, once protect_stdout() has run."""
+    return _proto

@@ -12,6 +12,7 @@ import sys
 
 from . import __version__, frassum
 from .frassum import LspLogic
+from .logsetup import protect_stdout
 from .preset import load_preset
 from .rassum import run_multiplexer
 from .serverspec import (
@@ -104,7 +105,7 @@ def _exit_on_sigterm() -> None:
     raise SystemExit(128 + signal.SIGTERM)
 
 
-async def _serve_stdio(specs, logic_class, opts) -> int:
+async def _serve_stdio(specs, logic_class, opts, proto=None) -> int:
     """Run the multiplexer on the process's stdin and stdout."""
     if os.name == 'posix':
         asyncio.get_running_loop().add_signal_handler(
@@ -115,7 +116,7 @@ async def _serve_stdio(specs, logic_class, opts) -> int:
         logic_class,
         opts=opts,
         client_reader=await create_stdin_reader(),
-        client_writer=await create_stdout_writer(),
+        client_writer=await create_stdout_writer(proto),
     )
 
 
@@ -214,6 +215,15 @@ def main(argv=None) -> None:
     parser = build_parser()
     opts = parser.parse_args(rass_args)
 
+    # After parse_args (--help and --version print to stdout), before
+    # anything opens a file (which could take a closed fd 1) or loads a
+    # preset (whose print() must not reach the protocol)
+    try:
+        proto = protect_stdout()
+    except OSError:
+        fatal("stdout is closed; no protocol channel")
+        sys.exit(1)
+
     # Set log level based on argument
     log_level_map = {
         'silent': LOG_SILENT,
@@ -276,7 +286,7 @@ def main(argv=None) -> None:
 
     # The only place that prints the fatal line or picks the exit code
     try:
-        rc = asyncio.run(_serve_stdio(specs, logic_class, opts))
+        rc = asyncio.run(_serve_stdio(specs, logic_class, opts, proto))
     except KeyboardInterrupt:
         log("\nShutting down...")
         return

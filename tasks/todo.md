@@ -1115,10 +1115,10 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
   - `protocol_out()` returns the protected stdout file, for `rass check`.
   - If `dup` fails, call `fatal("stdout is closed; no protocol channel")` and exit 1.
 **Acceptance criteria:**
-- [ ] The scenario passes on Linux, and fails before this task.
-- [ ] `fatal` works with fd 1 closed: `rass --log-level silent -- "$PYTHON" server.py >&- </dev/null` gives exactly one `rass: fatal: stdout is closed; no protocol channel` line on stderr and rc 1 (E-35).
-- [ ] Existing clients and toy servers that use `create_stdout_writer()` are unchanged (suite green).
-- [ ] USER GATE (work may continue): Windows CI passes on the fork's push (`workflow_dispatch`, with user approval to push). If declined, skipped and noted.
+- [x] The scenario passes on Linux, and fails before this task.
+- [x] `fatal` works with fd 1 closed: `rass --log-level silent -- "$PYTHON" server.py >&- </dev/null` gives exactly one `rass: fatal: stdout is closed; no protocol channel` line on stderr and rc 1 (E-35).
+- [x] Existing clients and toy servers that use `create_stdout_writer()` are unchanged (suite green).
+- [ ] USER GATE (work may continue): Windows CI passes on the fork's push (`workflow_dispatch`, with user approval to push). If declined, skipped and noted. **Skipped (no push approval); open.**
 **Verification:** `bash test/preset-print-stdout/run.sh`; std checks 1–3; USER GATE: a `workflow_dispatch` run on the fork.
 **Dependencies:** LG-2 (`logsetup.py`); LG-0 signed off.
 **Files likely touched:** `src/rassumfrassum/logsetup.py`, `src/rassumfrassum/stdio.py`, `src/rassumfrassum/main.py`, `test/preset-print-stdout/{run.sh,client.py,printy.py}`.

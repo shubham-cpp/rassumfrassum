@@ -9,7 +9,7 @@ import os
 import platform
 import stat
 import sys
-from typing import cast
+from typing import BinaryIO, cast
 
 
 def _is_pollable(stream) -> bool:
@@ -72,8 +72,9 @@ class _ThreadedStdoutWriter:
     For Windows, and for a stdout that is not a pipe, socket or
     terminal."""
 
-    def __init__(self, loop):
+    def __init__(self, loop, out: BinaryIO):
         self._loop = loop
+        self._out = out
         self._buffer = bytearray()
 
     def write(self, data):
@@ -91,8 +92,8 @@ class _ThreadedStdoutWriter:
         def blocking_write(data):
             """Blocking write to stdout buffer - runs in thread pool."""
             try:
-                sys.stdout.buffer.write(data)
-                sys.stdout.buffer.flush()
+                self._out.write(data)
+                self._out.flush()
             except Exception:  # noqa: BLE001, S110 (client is gone)
                 pass
 
@@ -105,22 +106,26 @@ class _ThreadedStdoutWriter:
         """Wait for close to complete."""
 
 
-async def create_stdout_writer() -> asyncio.StreamWriter:
-    """Create an asyncio StreamWriter for stdout.
+async def create_stdout_writer(
+    proto: BinaryIO | None = None,
+) -> asyncio.StreamWriter:
+    """Create an asyncio StreamWriter for PROTO, the protocol stdout
+    (logsetup.protect_stdout()); None means sys.stdout.
 
-    On Windows, or when stdout is not a pipe, socket or terminal:
-    blocking writes in run_in_executor.  Otherwise a direct connection
-    to sys.stdout.
+    On Windows, or when it is not a pipe, socket or terminal: blocking
+    writes in run_in_executor.  Otherwise a direct pipe connection.
     """
     loop = asyncio.get_event_loop()
+    out = proto if proto is not None else sys.stdout.buffer
 
-    if platform.system() == 'Windows' or not _is_pollable(sys.stdout):
+    if platform.system() == 'Windows' or not _is_pollable(out):
         # Duck-typed: it has the StreamWriter methods rass uses
-        return cast(asyncio.StreamWriter, _ThreadedStdoutWriter(loop))
+        return cast(asyncio.StreamWriter, _ThreadedStdoutWriter(loop, out))
     else:
         # Unix: Direct connection works fine
         transport, protocol = await loop.connect_write_pipe(
-            asyncio.streams.FlowControlMixin, sys.stdout
+            asyncio.streams.FlowControlMixin,
+            proto if proto is not None else sys.stdout,
         )
         writer = asyncio.StreamWriter(transport, protocol, None, loop)
         return writer
