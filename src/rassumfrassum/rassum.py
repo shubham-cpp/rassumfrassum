@@ -18,6 +18,7 @@ from typing import Any, cast
 from .frassum import DirectResponse, LspLogic, PayloadItem, Server
 from .json import (
     JSON,
+    FramingError,
     encode_message,
 )
 from .json import (
@@ -28,11 +29,13 @@ from .json import (
 )
 from .logsetup import flush_logs
 from .protocol import (
+    INTERNAL_ERROR,
     INVALID_REQUEST,
     METHOD_NOT_FOUND,
     REQUEST_CANCELLED,
     REQUEST_FAILED,
     cancel_stragglers,
+    client_message_kind,
 )
 from .serverspec import (
     LaunchFailed,
@@ -1036,20 +1039,74 @@ async def run_multiplexer(
         else goes to the dispatcher, in order.  None marks the end."""
         try:
             while (msg := await read_lsp_message(client_reader)) is not None:
-                method = msg.get("method")
-                if method is None and msg.get("id") is not None:
+                kind = client_message_kind(msg)
+                if kind == "invalid":
+                    await answer_invalid(msg)
+                    continue
+                if kind == "null-response":
+                    warn(f"Dropping a client response with id null: {msg}")
+                    continue
+                if kind == "response":
                     await handle_client_response(msg)
                     continue
                 dispatch_q.put_nowait(msg)
+        except FramingError as e:
+            # Can't resynchronize: end as on EOF (§8.3)
+            error(f"Client framing error, ending the session: {e}")
         except Exception as e:  # noqa: BLE001 (log it, then clean up)
             error(f"Error reading client messages: {e}")
         finally:
             dispatch_q.put_nowait(None)
 
+    async def answer_invalid(msg: object) -> None:
+        """Answer an invalid client message -32600 (§8.2)."""
+        warn(f"Invalid client message: {str(msg)[:200]}")
+        await _send_to_client(
+            {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {
+                    "code": INVALID_REQUEST,
+                    "message": "[rass] invalid message",
+                },
+            },
+            "invalid",
+        )
+
     async def until_eof(q: asyncio.Queue[JSON | None]) -> None:
         """Drop client messages (after 'exit') until EOF."""
         while (await q.get()) is not None:
             pass
+
+    async def dispatch_client_message(
+        msg: JSON, method: str, id: object
+    ) -> None:
+        """Hand a client notification or request to the logic."""
+        if id is None:
+            # Notification.  A cancel follows its request here.
+            log_message("-->", msg, method)
+            if method == "$/cancelRequest":
+                await handle_client_cancel(msg)
+            else:
+                await logic.on_client_notification(
+                    method, msg.get("params", {})
+                )
+            return
+        # Client request
+        id = cast(ReqId, id)
+        log_message("-->", msg, method)
+        params = msg.get("params")
+
+        # Track ALL requests immediately (even DirectResponse ones)
+        # This allows $/cancelRequest to work uniformly
+        inflight_requests[id] = (
+            method,
+            cast(JSON, params),
+            set(),  # Will be updated by handler if forwarded to servers
+        )
+
+        # Inline, so later messages reach every server after it
+        await handle_client_request(id, method, params)
 
     async def handle_client_messages():
         """Dispatch client messages in order, then close and reap."""
@@ -1058,7 +1115,8 @@ async def run_multiplexer(
         reader = asyncio.ensure_future(read_client_messages(dispatch_q))
         try:
             while (msg := await dispatch_q.get()) is not None:
-                method = msg.get("method")
+                # The reader queues only valid requests and notifications
+                method: str = msg["method"]
                 id = msg.get("id")
 
                 # 'shutdown' (with an id or, as Kate sends it, without)
@@ -1093,7 +1151,7 @@ async def run_multiplexer(
                         enqueue_exit(p)
                     break
 
-                if shutting_down and method is not None:
+                if shutting_down:
                     # After 'shutdown' (§2.2): requests are refused;
                     # notifications are dropped, except a cancel for a
                     # request still inflight
@@ -1116,31 +1174,25 @@ async def run_multiplexer(
                         debug(f"Dropping {method}: after shutdown")
                     continue
 
-                if id is None and method is not None:
-                    # Notification.  A cancel follows its request here.
-                    log_message("-->", msg, method)
-                    if method == "$/cancelRequest":
-                        await handle_client_cancel(msg)
-                    else:
-                        await logic.on_client_notification(
-                            method, msg.get("params", {})
-                        )
-                elif method is not None:
-                    # Client request
-                    id = cast(ReqId, id)
-                    log_message("-->", msg, method)
-                    params = msg.get("params")
-
-                    # Track ALL requests immediately (even DirectResponse ones)
-                    # This allows $/cancelRequest to work uniformly
-                    inflight_requests[id] = (
-                        method,
-                        cast(JSON, params),
-                        set(),  # Will be updated by handler if forwarded to servers
+                try:
+                    await dispatch_client_message(msg, method, id)
+                except Exception as e:  # noqa: BLE001 (a hook bug, §8.4)
+                    error(
+                        f"Error handling client {method}: {e}\n"
+                        + traceback.format_exc().rstrip()
                     )
-
-                    # Inline, so later messages reach every server after it
-                    await handle_client_request(id, method, params)
+                    if id is not None:
+                        # Unless something already answered it
+                        await _respond_to_client(
+                            cast(ReqId, id),
+                            {
+                                "error": {
+                                    "code": INTERNAL_ERROR,
+                                    "message": f"[rass] {e}",
+                                }
+                            },
+                            method,
+                        )
 
         except asyncio.CancelledError:
             if not quitting:
@@ -1318,7 +1370,12 @@ async def run_multiplexer(
         """Read from a server and route back to client."""
         try:
             while True:
-                msg = await read_lsp_message(proc.stdout)
+                try:
+                    msg = await read_lsp_message(proc.stdout)
+                except FramingError as e:
+                    # Can't resynchronize: handle it as the server's death
+                    error(f"[{proc.name}] framing error: {e}")
+                    msg = None
                 if msg is None:
                     # Server died - check if this was expected
                     if not shutting_down:
@@ -1326,6 +1383,11 @@ async def run_multiplexer(
                         error(await exit_report(proc))
                         raise crashed
                     break
+                if not isinstance(msg, dict):
+                    warn(
+                        f"[{proc.name}] dropping a non-object message: {msg!r:.200}"
+                    )
+                    continue
 
                 try:
                     await handle_server_message(proc, msg)

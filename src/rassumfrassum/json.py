@@ -11,10 +11,15 @@ from typing import Any, BinaryIO, cast
 JSON = dict[str, Any]
 
 
+class FramingError(ValueError):
+    """The stream can't be resynchronized: a frame without a valid
+    Content-Length, or undecodable headers (SPEC-core-protocol §8.3)."""
+
+
 async def read_message(reader: asyncio.StreamReader) -> JSON | None:
     """
     Read a single JSONRPC message from an async stream.
-    Returns None on EOF.
+    Returns None on EOF; raises FramingError on a bad frame.
     """
     headers: dict[str, str] = {}
 
@@ -23,7 +28,10 @@ async def read_message(reader: asyncio.StreamReader) -> JSON | None:
         if not line:
             return None
 
-        line = line.decode('utf-8').strip()
+        try:
+            line = line.decode('utf-8').strip()
+        except UnicodeDecodeError as e:
+            raise FramingError(f'undecodable header: {e}') from None
         if not line:
             # Empty line signals end of headers
             break
@@ -34,9 +42,19 @@ async def read_message(reader: asyncio.StreamReader) -> JSON | None:
 
     content_length = headers.get('Content-Length')
     if not content_length:
-        return None
+        raise FramingError(f'no Content-Length in headers {headers!r}')
+    try:
+        length = int(content_length)
+    except ValueError:
+        raise FramingError(f'bad Content-Length {content_length!r}') from None
+    if length < 0:
+        raise FramingError(f'bad Content-Length {content_length!r}')
 
-    content = await reader.readexactly(int(content_length))
+    try:
+        content = await reader.readexactly(length)
+    except asyncio.IncompleteReadError:
+        return None  # EOF mid-body: the writer died
+    # The body is any JSON value; the caller checks its shape
     return cast(JSON, json.loads(content.decode('utf-8')))
 
 

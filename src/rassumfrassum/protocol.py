@@ -18,6 +18,29 @@ SERVER_CANCELLED = -32802
 REQUEST_FAILED = -32803
 
 
+def _valid_id(id: object) -> bool:
+    return isinstance(id, (str, int)) and not isinstance(id, bool)
+
+
+def client_message_kind(msg: object) -> str:
+    """Classify a client message (§8.2): 'invalid', 'null-response',
+    'response', 'request' or 'notification'."""
+    if not isinstance(msg, dict):
+        return 'invalid'
+    method, id = msg.get('method'), msg.get('id')
+    if method is None:
+        if 'result' not in msg and 'error' not in msg:
+            return 'invalid'
+        if id is None:
+            return 'null-response'
+        return 'response' if _valid_id(id) else 'invalid'
+    if not isinstance(method, str):
+        return 'invalid'
+    if 'id' not in msg:
+        return 'notification'
+    return 'request' if _valid_id(id) else 'invalid'
+
+
 def ns(index: int, orig: object) -> str:
     """Namespace a server-scoped value (a progress token, a registration
     id) with its server's launch INDEX.  There is no inverse: the owner's

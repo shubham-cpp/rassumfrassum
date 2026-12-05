@@ -3,6 +3,7 @@
 
 - on the client notification 'test/sendBoom', it sends the
   notification 'boom';
+- on 'test/sendJunk', it sends the non-object message [1];
 - it answers 'textDocument/definition' with one location."""
 
 import argparse
@@ -30,10 +31,17 @@ def send_boom(_params):
     )
 
 
+def send_junk(_params):
+    write_message_sync([1])
+
+
 run_toy_server(
     name=args.name,
     opts=args,
     capabilities={'definitionProvider': True},
     request_handlers={'textDocument/definition': lambda _id, _p: [LOC]},
-    notification_handlers={'test/sendBoom': send_boom},
+    notification_handlers={
+        'test/sendBoom': send_boom,
+        'test/sendJunk': send_junk,
+    },
 )

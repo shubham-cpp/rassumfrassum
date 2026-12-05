@@ -2,7 +2,12 @@
 """Plain-assert checks of rass's per-request protocol helpers."""
 
 from rassumfrassum.frassum import PayloadItem
-from rassumfrassum.protocol import cancel_stragglers, ns, pick_error
+from rassumfrassum.protocol import (
+    cancel_stragglers,
+    client_message_kind,
+    ns,
+    pick_error,
+)
 from rassumfrassum.rassum import open_request, outstanding_text, record_reply
 
 
@@ -122,6 +127,30 @@ def case_ns():
     # only through the owner's dict; the strings themselves collide
     assert ns(0, 1) == ns(0, '1')
     assert isinstance(ns(3, 7), str)
+
+
+def case_client_message_kind():
+    k = client_message_kind
+    assert k([1]) == k(None) == k('x') == 'invalid'
+    assert k({'jsonrpc': '2.0'}) == 'invalid'
+    assert k({'id': 1}) == 'invalid'  # neither method nor result/error
+    assert k({'id': [1], 'method': 'm'}) == 'invalid'
+    assert k({'id': True, 'method': 'm'}) == 'invalid'
+    assert k({'id': None, 'method': 'm'}) == 'invalid'
+    assert k({'id': 1, 'method': 2}) == 'invalid'
+    assert k({'method': 'm'}) == 'notification'
+    assert (
+        k({'id': 1, 'method': 'm'})
+        == k({'id': 'a', 'method': 'm'})
+        == 'request'
+    )
+    assert (
+        k({'id': 1, 'result': None})
+        == k({'id': 'a', 'error': {}})
+        == 'response'
+    )
+    assert k({'id': False, 'result': 1}) == 'invalid'
+    assert k({'id': None, 'error': {}}) == k({'result': 1}) == 'null-response'
 
 
 for name, fn in list(globals().items()):

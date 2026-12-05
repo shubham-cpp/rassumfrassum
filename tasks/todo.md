@@ -1644,13 +1644,13 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - **`id: null` client response.** A message with `id: null` and `result` or `error` is logged at warn and dropped, not answered (CP-0).
 - **Framing errors.** No `Content-Length`, a bad length and undecodable headers are logged at error and treated as EOF. The bad-body path stays as today until CP-24.
 **Acceptance criteria:**
-- [ ] New `test/client-malformed-params` passes: `didOpen` without `textDocument`, then hover. Hover is answered and the error is logged.
-- [ ] New `test/client-parse-error` passes for the non-emacs cases (E-24), each followed by a hover that succeeds, then `byebye` with rc 0:
+- [x] New `test/client-malformed-params` passes: `didOpen` without `textDocument`, then hover. Hover is answered and the error is logged.
+- [x] New `test/client-parse-error` passes for the non-emacs cases (E-24), each followed by a hover that succeeds, then `byebye` with rc 0:
   - `send_raw([1])` gets `-32600` with `id: null`;
   - `send_raw({"jsonrpc":"2.0"})` (neither `method` nor `id`) gets `-32600` with `id: null`;
   - `send_raw({"jsonrpc":"2.0","id":[1],"method":"textDocument/hover"})` (non-str/int `id`) gets `-32600` with `id: null`;
   - `send_raw({"jsonrpc":"2.0","id":null,"error":{"code":-1,"message":"x"}})` gets no reply (`assert_no_message_pending`) and a warn line.
-- [ ] New `test/client-framing-fatal` passes (E-24, §8.3): a frame with no `Content-Length` header makes rass log at error and end the session as on stdin EOF: rc 0, and no recorded pid is alive within one scaled bound.
+- [x] New `test/client-framing-fatal` passes (E-24, §8.3): a frame with no `Content-Length` header makes rass log at error and end the session as on stdin EOF: rc 0, and no recorded pid is alive within one scaled bound.
 **Verification:** std with `bash test/client-malformed-params/run.sh`, `bash test/client-parse-error/run.sh` and `bash test/client-framing-fatal/run.sh`.
 **Dependencies:** CP-14
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/json.py`, `test/client-malformed-params/*`, `test/client-parse-error/*`, `test/client-framing-fatal/*`.

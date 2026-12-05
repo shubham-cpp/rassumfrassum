@@ -17,4 +17,6 @@ grep -q "ERROR: \[s1\] .*boom.*boom in on_server_notification" "$dir/stderr" \
     || fail "no error naming s1 and 'boom'"
 grep -q "ERROR: \[s1\] .*boom in on_server_response" "$dir/stderr" \
     || fail "no error naming s1 for the definition reply"
+grep -q "WARN: \[s1\] dropping a non-object message" "$dir/stderr" \
+    || fail "no warning for s1's non-object message"
 echo "server-handler-exception: ok"

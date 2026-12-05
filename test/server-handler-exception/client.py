@@ -31,6 +31,11 @@ async def main():
     await hover_answered(client)
     log('client', 'notification case ok')
 
+    # A non-object message from s1 is dropped; s1 still answers
+    await client.notify('test/sendJunk', {})
+    await hover_answered(client)
+    log('client', 'junk case ok')
+
     # Response case (E-24): the hook raises on s1's definition reply
     t0 = time.monotonic()
     req = await client.request('textDocument/definition', POS)
