@@ -323,6 +323,12 @@ def _server_lines(s: dict[str, Any]) -> list[str]:
     if caps and caps['providers']:
         names = [p.removesuffix('Provider') for p in caps['providers']]
         lines.append(f"    provides: {' '.join(names)}")
+    d = s['diagnostics']
+    if d['publishes']:
+        lines.append(
+            f"    diagnostics: {d['items']} in {d['publishes']} "
+            f"publish(es), first after {d['first_ms']} ms"
+        )
     if s['status'] != 'ok' and s['stderr_tail']:
         lines.append('    stderr:')
         lines += [f'    | {x}' for x in s['stderr_tail'][-STDERR_TAIL_REPORT:]]
@@ -401,6 +407,7 @@ def _new_record(index: int, spec: ServerSpec) -> dict[str, Any]:
         'capabilities': None,
         'config_sections': [],
         'log': [],
+        'diagnostics': {'publishes': 0, 'items': 0, 'first_ms': None},
         'shutdown_ms': None,
         'stderr_tail': [],
     }
@@ -578,6 +585,15 @@ def parse_show_environment(text: str) -> dict[str, str]:
             value = _unescape_ansi_c(value[2:-1])
         env[key] = value
     return env
+
+
+# Log messages kept per server in JSON, and quoted per finding
+LOG_MAX = 200
+LOG_QUOTED = 3
+
+
+def _cut(line: str, n: int = 160) -> str:
+    return line if len(line) <= n else line[: n - 1] + '…'
 
 
 def _read_head(path: str, n: int) -> bytes:
@@ -851,6 +867,58 @@ class Recorder:
         self.init_sent: float | None = None
         self.init_seen: set[str] = set()
         self.hover: HoverSample | None = None
+        self.opened: float | None = None  # the first didOpen
+        # label -> type (1, 2) -> messages; label -> uri -> items
+        self.levels: dict[str, dict[int, list[str]]] = {}
+        self.diags: dict[str, dict[str, int]] = {}
+
+    def notification(self, label: str, method: str, params: Any) -> None:
+        """Record a server's logMessage/showMessage and
+        publishDiagnostics (§5.1)."""
+        rec = self.by_label.get(label)
+        if rec is None or not isinstance(params, dict):
+            return
+        if method in ('window/logMessage', 'window/showMessage'):
+            kind, msg = params.get('type'), params.get('message')
+            if not isinstance(msg, str):
+                msg = repr(msg)
+            if len(rec['log']) < LOG_MAX:
+                rec['log'].append({'type': kind, 'message': msg})
+            if kind in (1, 2):
+                self.levels.setdefault(label, {}).setdefault(kind, []).append(
+                    msg
+                )
+        elif method == 'textDocument/publishDiagnostics':
+            d = rec['diagnostics']
+            d['publishes'] += 1
+            if d['first_ms'] is None:
+                d['first_ms'] = _ms(
+                    self.opened or self.init_sent or time.monotonic()
+                )
+            items = params.get('diagnostics')
+            by_uri = self.diags.setdefault(label, {})
+            by_uri[str(params.get('uri'))] = (
+                len(items) if isinstance(items, list) else 0
+            )
+            d['items'] = sum(by_uri.values())
+
+    def log_findings(self) -> None:
+        """SERVER_LOG_ERROR (warn) and SERVER_LOG_WARN (info), one per
+        server and level, quoting the first few messages (§5.2)."""
+        for label, levels in self.levels.items():
+            for kind, code, level, word in (
+                (1, 'SERVER_LOG_ERROR', 'warn', 'error'),
+                (2, 'SERVER_LOG_WARN', 'info', 'warning'),
+            ):
+                if msgs := levels.get(kind):
+                    shown = [_cut(m) for m in msgs[:LOG_QUOTED]]
+                    if len(msgs) > LOG_QUOTED:
+                        shown.append(f'(and {len(msgs) - LOG_QUOTED} more)')
+                    n = len(msgs)
+                    head = f"{n} {word} message{'s' if n > 1 else ''} logged:"
+                    self.report.add(
+                        level, code, label, '\n'.join([head, *shown])
+                    )
 
     def response(
         self, label: str, method: str | None, payload: Any, is_error: bool
@@ -892,6 +960,10 @@ class Recorder:
 
 def make_recording_logic(base: type[LspLogic], rec: Recorder) -> type[LspLogic]:
     class RecordingLogic(base):  # observe only; SPEC-check-command §5
+        async def on_server_notification(self, method, params, source):
+            rec.notification(source.label, method, params)  # read-only
+            return await super().on_server_notification(method, params, source)
+
         async def on_client_request(self, method, params, servers):
             out = await super().on_client_request(method, params, servers)
             if method == 'textDocument/hover' and rec.hover is not None:
@@ -1148,6 +1220,7 @@ class Session:
                 pass
             await self.finish()
         finally:
+            self.rec.log_findings()
             await self.cleanup()
             reader.cancel()
             for p in self.procs:
@@ -1230,6 +1303,8 @@ class Session:
             self.report.add('warn', 'FILE_SKIPPED', None, f'{path}: {reason}')
             return
         text = data.decode('utf-8')
+        if self.rec.opened is None:
+            self.rec.opened = time.monotonic()
         doc = {'uri': Path(os.path.abspath(path)).as_uri()}
         self.send(
             {

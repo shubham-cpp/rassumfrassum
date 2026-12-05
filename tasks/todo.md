@@ -2073,7 +2073,7 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
   - the `publishDiagnostics` count and first-arrival ms.
 - Type 1 gives `SERVER_LOG_ERROR` (warn) and type 2 gives `SERVER_LOG_WARN` (info), each attributed by label.
 **Acceptance criteria:**
-- [ ] New `test/check-logmessage` passes. Servers come from `toys.py` with entries `s1`/`s2` (G4); s2 sends `logMessage` types 1, 2 and 3. The result has `SERVER_LOG_ERROR` with `server: "s2"` (`Server.label`) and `SERVER_LOG_WARN`, and the type-3 text is absent from the human output (a run without `--json`).
+- [x] New `test/check-logmessage` passes. Servers come from `toys.py` with entries `s1`/`s2` (G4); s2 sends `logMessage` types 1, 2 and 3. The result has `SERVER_LOG_ERROR` with `server: "s2"` (`Server.label`) and `SERVER_LOG_WARN`, and the type-3 text is absent from the human output (a run without `--json`).
 **Verification:** std with `bash test/check-logmessage/run.sh`.
 **Dependencies:** CK-11b
 **Files likely touched:** `src/rassumfrassum/check.py`, `test/check-logmessage/{run.sh,assert.py,server.py,toys.py}`.
