@@ -9,8 +9,8 @@ import sys
 
 from rassumfrassum.frassum import LspLogic
 from rassumfrassum.main import build_parser
-from rassumfrassum.rassum import run_multiplexer
-from rassumfrassum.serverspec import ServerSpec
+from rassumfrassum.rassum import death_of, run_multiplexer
+from rassumfrassum.serverspec import ServerCrashed, ServerSpec
 from rassumfrassum.test2 import LspTestEndpoint
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -67,6 +67,9 @@ async def session(server_args: list[str]) -> tuple[int, dict, list]:
         )
     )
     init = await client.initialize()
+    if server_args:
+        # The server crashes on 'initialized': rass must raise, not exit
+        return await asyncio.wait_for(rass, 20), init, launched
     req_id = await client.request('shutdown')
     await client.read_response(req_id)
     await client.notify('exit', {})
@@ -87,6 +90,49 @@ try:
         failures.append('the toy server is still running after exit')
 except Exception as e:  # noqa: BLE001 (report any failure)
     failures.append(f'clean session raised {type(e).__name__}: {e}')
+
+# Crash part: the only (primary) server dies on 'initialized'
+try:
+    rc, _, launched = asyncio.run(
+        asyncio.wait_for(session(['--crash-on', 'initialized']), 30)
+    )
+    failures.append(f'crash: run_multiplexer returned {rc}, want ServerCrashed')
+except ServerCrashed as e:
+    if (e.label, e.returncode) != ('toy', 3):
+        failures.append(
+            f'crash: got {(e.label, e.returncode)!r}, want (toy, 3)'
+        )
+except SystemExit as e:
+    failures.append(f'crash: SystemExit({e.code}) instead of ServerCrashed')
+except Exception as e:  # noqa: BLE001 (report any failure)
+    failures.append(f'crash raised {type(e).__name__}: {e}')
+
+
+# Unit: EOF on stdout while the process keeps running gives returncode None
+async def eof_but_alive():
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        '-c',
+        'import os, time; os.close(1); time.sleep(10)',
+        stdout=asyncio.subprocess.PIPE,
+    )
+    try:
+        assert proc.stdout is not None
+        await proc.stdout.read()  # EOF
+        return await death_of('alive', proc)
+    finally:
+        proc.kill()
+        await proc.wait()
+
+
+try:
+    err = asyncio.run(eof_but_alive())
+    if (err.label, err.returncode) != ('alive', None):
+        failures.append(f'eof-but-alive: {(err.label, err.returncode)!r}')
+    if str(err) != "server 'alive' exited":
+        failures.append(f'eof-but-alive text: {str(err)!r}')
+except Exception as e:  # noqa: BLE001 (report any failure)
+    failures.append(f'eof-but-alive raised {type(e).__name__}: {e}')
 
 for f in failures:
     print(f'FAIL: {f}', file=sys.stderr)

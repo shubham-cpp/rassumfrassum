@@ -120,6 +120,8 @@ class ServerCrashed(MultiplexerError):
         super().__init__(str(self))
 
     def __str__(self) -> str:
+        if self.returncode is None:
+            return f"server '{self.label}' exited"
         return f"server '{self.label}' exited with code {self.returncode}"
 
 

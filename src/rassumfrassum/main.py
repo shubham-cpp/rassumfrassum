@@ -13,7 +13,7 @@ from . import __version__, frassum
 from .frassum import LspLogic
 from .preset import load_preset
 from .rassum import run_multiplexer
-from .serverspec import SpecError, normalize_servers
+from .serverspec import MultiplexerError, SpecError, normalize_servers
 from .stdio import create_stdin_reader, create_stdout_writer
 from .util import (
     LOG_DEBUG,
@@ -242,15 +242,19 @@ def main(argv=None) -> None:
         _fatal(f"config error: {e}")
         sys.exit(2)
 
+    # The only place that prints the fatal line or picks the exit code
     try:
         rc = asyncio.run(_serve_stdio(specs, logic_class, opts))
     except KeyboardInterrupt:
         log("\nShutting down...")
-    except Exception as e:  # noqa: BLE001 (last resort: report, exit 1)
-        error(f"Fatal error: {e}")
+        return
+    except MultiplexerError as e:  # ServerCrashed, LaunchFailed
+        _fatal(str(e))
         sys.exit(1)
-    else:
-        sys.exit(rc)
+    except Exception as e:  # noqa: BLE001 (last resort: report, exit 1)
+        _fatal(f"{type(e).__name__}: {e}")
+        sys.exit(1)
+    sys.exit(rc)
 
 
 if __name__ == "__main__":

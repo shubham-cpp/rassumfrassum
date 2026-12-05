@@ -22,7 +22,7 @@ from .json import (
 from .json import (
     write_message as write_lsp_message,
 )
-from .serverspec import ServerSpec
+from .serverspec import ServerCrashed, ServerSpec
 from .util import debug, error, event, log, warn
 
 # JSONRPC request IDs can be strings or integers
@@ -57,6 +57,26 @@ _NON_IDEMPOTENT = frozenset(
 # After the client's 'exit' (or EOF), how long each reaping step
 # waits: servers get this long to exit, then SIGTERM, then SIGKILL
 EXIT_GRACE_S = 1.0
+
+
+# After a server's stdout hits EOF, how long to wait for its exit status
+DEATH_GRACE_S = 0.2
+
+
+async def death_of(
+    label: str,
+    process: asyncio.subprocess.Process,
+    grace: float = DEATH_GRACE_S,
+) -> ServerCrashed:
+    """The ServerCrashed for LABEL, whose stdout just hit EOF.
+
+    Wait up to GRACE seconds for PROCESS to exit; returncode is None if
+    it is still running then."""
+    try:
+        await asyncio.wait_for(process.wait(), grace)
+    except asyncio.TimeoutError:
+        pass
+    return ServerCrashed(label, process.returncode)
 
 
 def write_nowait(writer: asyncio.StreamWriter, message: JSON) -> None:
@@ -762,7 +782,7 @@ async def run_multiplexer(
                     # Server died - check if this was expected
                     if not shutting_down:
                         error(f"Server {proc.name} died unexpectedly")
-                        raise RuntimeError(f"Server {proc.name} crashed")
+                        raise await death_of(proc.name, proc.process)
                     break
 
                 # Distinguish message types.  Notifications won't have
@@ -869,8 +889,8 @@ async def run_multiplexer(
                         method, cast(JSON, payload), proc.server
                     )
 
-        except RuntimeError:
-            # Server crashed - re-raise to propagate to main
+        except ServerCrashed:
+            # Propagate to run_multiplexer's caller
             raise
         except Exception as e:  # noqa: BLE001 (log it with a traceback)
             error(f"Error handling messages from {proc.name}: {e}")
@@ -887,11 +907,16 @@ async def run_multiplexer(
         # Forward stderr, or just drain it
         tasks.append(forward_server_stderr(p, opts.quiet_server))
 
+    running = [asyncio.ensure_future(t) for t in tasks]
     try:
-        await asyncio.gather(*tasks)
-    except RuntimeError as e:
-        error(f"Fatal error: {e}")
-        sys.exit(1)
+        await asyncio.gather(*running)
+    except ServerCrashed:
+        # Stop the rest; the client handler's cleanup closes every
+        # server's stdin and reaps them.
+        for t in running:
+            t.cancel()
+        await asyncio.gather(*running, return_exceptions=True)
+        raise
 
     # Servers are reaped by now; collect their statuses
     for p in procs:

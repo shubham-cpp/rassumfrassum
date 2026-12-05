@@ -12,6 +12,16 @@ if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
     exit 77
 fi
 
+err=$(mktemp)
+rc=0
 python ../yoyo.py --expect-rass-rc 1 ./client.py --rass-- \
     -- python ./server.py --name s1 \
-    -- python ./server.py --name s2 --crash-after-init
+    -- python ./server.py --name s2 --crash-after-init 2>"$err" || rc=$?
+# main alone reports the crash: exactly one fatal line, naming the server
+if [ "$(grep -c '^rass: fatal: ' "$err")" != 1 ] ||
+    ! grep -q "^rass: fatal: server 'python#1' exited with code " "$err"; then
+    echo "FAIL: want one 'rass: fatal: server 'python#1' exited' line" >&2
+    rc=1
+fi
+[ $rc = 0 ] || cat "$err" >&2
+exit $rc

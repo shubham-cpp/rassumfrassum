@@ -832,10 +832,10 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   - `main()` is the only place that prints the fatal line or exits: `ServerCrashed` goes through `_fatal("server '<label>' exited with code N")` (or `... exited` when `returncode` is `None`) and exits 1; other `MultiplexerError`s give `_fatal(str(e))` and exit 1. Then `sys.exit(asyncio.run(...))`.
   - The catch-all at `main.py:170-172` stays: an unexpected exception gives one fatal line and rc 1.
 **Acceptance criteria:**
-- [ ] The crash part passes, and fails on the old `sys.exit` path.
-- [ ] `grep -n 'sys.exit' src/rassumfrassum/rassum.py` is empty.
-- [ ] `server-crash` (`--expect-rass-rc 1`) passes, and `lifecycle-shutdown-exit` rc values are unchanged.
-- [ ] A unit assert in `check.py` with an EOF on a still-running process gives `returncode is None`.
+- [x] The crash part passes, and fails on the old `sys.exit` path.
+- [x] `grep -n 'sys.exit' src/rassumfrassum/rassum.py` is empty.
+- [x] `server-crash` (`--expect-rass-rc 1`) passes, and `lifecycle-shutdown-exit` rc values are unchanged.
+- [x] A unit assert in `check.py` with an EOF on a still-running process gives `returncode is None`.
 **Verification:** `bash test/multiplexer-in-process/run.sh`; `bash test/server-crash/run.sh`; std checks 1–3.
 **Dependencies:** SS-8, UF-4 (`--crash-on`).
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/main.py`, `test/multiplexer-in-process/check.py`.
