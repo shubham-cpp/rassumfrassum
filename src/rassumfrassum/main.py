@@ -161,6 +161,15 @@ def build_parser() -> argparse.ArgumentParser:
         help='Wait N ms for all servers to answer initialize (default: 20000).',
     )
     parser.add_argument(
+        '--request-timeout-ms',
+        type=int,
+        default=30000,
+        metavar='N',
+        help='Answer a forwarded request N ms after it was sent if its '
+        'servers have not: with what arrived, else null (an error for '
+        'requests that change things) (default: 30000).',
+    )
+    parser.add_argument(
         '--drop-tardy',
         action='store_true',
         help='Drop tardy messages instead of re-sending aggregations.',
@@ -277,6 +286,7 @@ def main(argv=None) -> None:
 
     # Validate
     assert opts.delay_ms >= 0, "--delay-ms must be non-negative"
+    assert opts.request_timeout_ms > 0, "--request-timeout-ms must be positive"
 
     try:
         specs = normalize_servers(entries, origins=origins)

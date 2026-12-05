@@ -1378,19 +1378,19 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Whichever of the deadline and the aggregation timer fires first answers. Both are cancelled when the request completes.
 - Make `_respond_to_client` the only response writer. Forwarded ids not in `inflight` are dropped with a debug log. Rass-originated replies bypass the check.
 **Acceptance criteria:**
-- [ ] New `test/silent-targets` passes. Servers come from `toys.py` (`s1`, `s2`, G4) with `--silent`, which answers `initialize` and `shutdown` at once and nothing else (UF-5). rass runs with `--request-timeout-ms $(scaled_ms 2000)` (G8):
+- [x] New `test/silent-targets` passes. Servers come from `toys.py` (`s1`, `s2`, G4) with `--silent`, which answers `initialize` and `shutdown` at once and nothing else (UF-5). rass runs with `--request-timeout-ms $(scaled_ms 2000)` (G8):
   - a single-target hover and a fan-out definition both get `null` within one bound of `$(scaled_ms 8000)`;
   - a D6 non-idempotent `textDocument/rename` gets `-32803` with message `[rass] no reply from s1` (E-24);
   - each server's record has `$/cancelRequest` after each request it received;
   - `shutdown`/`exit` then gives rc 0.
-- [ ] New `test/initialize-never-answered` passes, three cases, each with `--request-timeout-ms $(scaled_ms 2000)`, servers from `toys.py`, and the silent servers started with harness H's `--initialize-delay 600000`:
+- [x] New `test/initialize-never-answered` passes, three cases, each with `--request-timeout-ms $(scaled_ms 2000)`, servers from `toys.py`, and the silent servers started with harness H's `--initialize-delay 600000`:
   - a single server `s1`, silent;
   - a silent primary `s1` with a healthy secondary `s2`;
   - both servers silent.
 
   In each case the client's `initialize` gets `-32803` naming `s1` within one bound of `$(scaled_ms 8000)`. The client then closes stdin; rass rc is 0 and no recorded pid is alive within one scaled bound.
-- [ ] No server is declared dead, and every existing aggregation scenario (`definition-aggregation`, `codeaction-aggregation`, `drop-tardy-response`, `duplicate-response`) and `slow-initialize` is unchanged.
-- [ ] `rass --help | grep -- --request-timeout-ms` succeeds (through `env.sh`).
+- [x] No server is declared dead, and every existing aggregation scenario (`definition-aggregation`, `codeaction-aggregation`, `drop-tardy-response`, `duplicate-response`) and `slow-initialize` is unchanged.
+- [x] `rass --help | grep -- --request-timeout-ms` succeeds (through `env.sh`).
 **Verification:** Red phase: `timeout 30 bash test/silent-targets/run.sh` and `timeout 30 bash test/initialize-never-answered/run.sh`. Then std with both scenarios.
 **Dependencies:** CP-5
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/main.py`, `src/rassumfrassum/protocol.py`, `test/silent-targets/*`, `test/initialize-never-answered/{run.sh,client.py,toys.py}`.

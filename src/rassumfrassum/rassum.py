@@ -24,7 +24,12 @@ from .json import (
 from .json import (
     write_message as write_lsp_message,
 )
-from .protocol import METHOD_NOT_FOUND, REQUEST_CANCELLED, cancel_stragglers
+from .protocol import (
+    METHOD_NOT_FOUND,
+    REQUEST_CANCELLED,
+    REQUEST_FAILED,
+    cancel_stragglers,
+)
 from .serverspec import (
     LaunchFailed,
     ServerCrashed,
@@ -41,6 +46,10 @@ ReqId = str | int
 
 # How long the client's 'shutdown' waits for the servers' replies
 SHUTDOWN_REPLY_TIMEOUT_S = 2.0
+
+# Every forwarded request, and every rass-originated request_server,
+# ends this long after dispatch (option --request-timeout-ms)
+REQUEST_TIMEOUT_S = 30.0
 
 # What a cancelled request gets.  Late server replies are dropped.
 REQUEST_CANCELLED_ERROR = {
@@ -192,6 +201,7 @@ class AggregationState:
     aggregate: dict[int, PayloadItem]
     dispatched: bool | str = False
     timeout_task: asyncio.Task | None = field(default=None)
+    deadline_task: asyncio.Task | None = field(default=None)
 
 
 def open_request(
@@ -400,15 +410,28 @@ async def run_multiplexer(
         else:
             await send()
 
-    async def _respond_to_client(id: ReqId, response: JSON, method: str):
+    request_timeout_s = (
+        getattr(opts, "request_timeout_ms", None) or REQUEST_TIMEOUT_S * 1000
+    ) / 1000.0
+
+    async def _respond_to_client(
+        id: ReqId, response: JSON, method: str, *, forwarded: bool = True
+    ):
+        """The only writer of responses to the client.  A FORWARDED
+        reply whose id is no longer inflight is dropped, so each
+        request is answered once; rass-originated replies bypass the
+        check (SPEC-core-protocol §3.4)."""
+        if forwarded and id not in inflight_requests:
+            debug(f"Not answering {method} {id} again")
+            return
         inflight_requests.pop(id, None)
-        # The request is complete: drop its state and stop its timer
-        # (unless the timer is what is answering)
+        # The request is complete: drop its state and stop its timers
+        # (except the one that is answering)
         if ag := response_aggregations.pop(id, None):
             ag.dispatched = ag.dispatched or True
-            t = ag.timeout_task
-            if t is not None and t is not asyncio.current_task():
-                t.cancel()
+            for t in (ag.timeout_task, ag.deadline_task):
+                if t is not None and t is not asyncio.current_task():
+                    t.cancel()
         response["id"] = id
         response["jsonrpc"] = "2.0"
         await _send_to_client(response, method)
@@ -500,8 +523,23 @@ async def run_multiplexer(
         enqueue(proc, message)
         log_message(f"[{proc.name}] r->", message, method)
 
-        # Wait for the response
-        is_error, response_payload = await future
+        # Wait for the response, up to the request deadline
+        try:
+            is_error, response_payload = await asyncio.wait_for(
+                future, request_timeout_s
+            )
+        except asyncio.TimeoutError:
+            rass_request_mapping.pop(rass_req_id, None)
+            warn(f"No reply from {proc.name} to {method} {rass_req_id}")
+            enqueue(
+                proc,
+                {
+                    "jsonrpc": "2.0",
+                    "method": "$/cancelRequest",
+                    "params": {"id": rass_req_id},
+                },
+            )
+            raise
         return (is_error, response_payload)
 
     async def notify_server(server: Server, method: str, payload: JSON) -> None:
@@ -550,6 +588,9 @@ async def run_multiplexer(
         starts afresh.  Later replies to it are dropped as unknown."""
         if response_aggregations.get(ag.id) is ag:
             del response_aggregations[ag.id]
+        for t in (ag.timeout_task, ag.deadline_task):
+            if t is not None and t is not asyncio.current_task():
+                t.cancel()
 
     def send_cancels(ag: AggregationState) -> None:
         """Cancel AG's request on the targets that have not answered."""
@@ -559,6 +600,35 @@ async def run_multiplexer(
                 {"method": "$/cancelRequest", "params": {"id": ag.id}},
                 "$/cancelRequest",
             )
+
+    async def request_deadline(ag: AggregationState) -> None:
+        """Answer AG's request if nothing has by the deadline (§1.7):
+        what has arrived, or null; -32803 for non-idempotent methods
+        and initialize.  Then cancel the targets that never answered.
+        No server is declared dead."""
+        await asyncio.sleep(request_timeout_s)
+        if response_aggregations.get(ag.id) is not ag or ag.dispatched:
+            return
+        ag.dispatched = "deadline"
+        silent = [p.name for p in procs if p in ag.outstanding]
+        warn(
+            f"No reply to {ag.method} {ag.id} after {request_timeout_s:g}s "
+            f"from {', '.join(silent)}"
+        )
+        if ag.method in _NON_IDEMPOTENT or ag.method == "initialize":
+            label = silent[0] if silent else "?"
+            response: JSON = {
+                "error": {
+                    "code": REQUEST_FAILED,
+                    "message": f"[rass] no reply from {label}",
+                }
+            }
+        elif ag.aggregate:
+            response = _reconstruct(ag)
+        else:
+            response = {"result": None}
+        await _respond_to_client(ag.id, response, ag.method)
+        send_cancels(ag)
 
     def _start_aggregation(ag: AggregationState) -> None:
         """Start AG's aggregation timer, on its first reply."""
@@ -653,6 +723,7 @@ async def run_multiplexer(
             inflight_requests[req_id] = (method, params, target_procs)
             ag = open_request(req_id, method, target_procs)
             response_aggregations[req_id] = ag
+            ag.deadline_task = asyncio.create_task(request_deadline(ag))
             debug(outstanding_text(ag))
         else:
             await _respond_to_client(
@@ -695,7 +766,9 @@ async def run_multiplexer(
         except asyncio.TimeoutError:
             warn("Not all servers answered 'shutdown' in time")
         if req_id is not None:
-            await _respond_to_client(req_id, {"result": None}, "shutdown")
+            await _respond_to_client(
+                req_id, {"result": None}, "shutdown", forwarded=False
+            )
 
     async def reap_servers() -> None:
         """Wait for servers to exit; terminate, then kill, stragglers."""
@@ -895,6 +968,9 @@ async def run_multiplexer(
         except Exception as e:  # noqa: BLE001 (log it, then clean up)
             error(f"Error handling client messages: {e}")
         finally:
+            # The client is gone (exit, EOF or error): the servers'
+            # exits from here on are expected, not crashes
+            shutting_down = True
             # No more client messages after 'exit'
             reader.cancel()
             await asyncio.gather(reader, return_exceptions=True)
