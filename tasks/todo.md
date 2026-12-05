@@ -2887,7 +2887,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §2 #5
 **Description:** Keep `server_request_mapping` entries of a dead server; when the client replies, consume it, log at debug, skip `on_client_response`, never write to the dead server.
 **Acceptance criteria:**
-- [ ] New scenario `crash-server-request-orphaned`: s2 sends `workspace/configuration`, crashes before the client replies → the late reply causes no error; hover works; rc 0.
+- [x] New scenario `crash-server-request-orphaned`: s2 sends `workspace/configuration`, crashes before the client replies → the late reply causes no error; hover works; rc 0.
 **Verification:** `bash test/crash-server-request-orphaned/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-2
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/crash-server-request-orphaned/` (new).

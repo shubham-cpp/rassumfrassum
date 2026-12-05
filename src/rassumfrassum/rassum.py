@@ -1161,6 +1161,13 @@ async def run_multiplexer(
             original_id, target_proc, req_method, req_params = info
             del server_request_mapping[id]
             server_request_remapped.pop((target_proc.server, original_id), None)
+            if target_proc.server.dead:
+                # Its asker is gone (SPEC-crash-isolation §2 #5)
+                debug(
+                    f"reply to {req_method} for dead "
+                    f"{target_proc.server.label} dropped"
+                )
+                return
 
             # Inform LspLogic
             is_error = "error" in msg
