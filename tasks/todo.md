@@ -2695,10 +2695,11 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §8 rule 1 (+ A-Q3)
 **Description:** In the codeAction `process_request` copy, a context diagnostic whose `data` is a `$rass` token: owner target gets the original, other targets get `data` deleted. A token never reaches a server.
 **Acceptance criteria:**
-- [ ] `codeaction-data-restore` gains the Eglot-shape case: owner gets the original, the other target gets no `data`.
+- [x] `codeaction-data-restore` gains the Eglot-shape case: owner gets the original, the other target gets no `data`.
 **Verification:** `bash test/codeaction-data-restore/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-26
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/codeaction-data-restore/client.py`.
+**Done with RA-26 (`7b29687`):** `_restore_diagnostic` implements rule 1; the scenario's Eglot-shape step checks it. Mutants `entry.server is server`→`True` and the `data` deletion both killed.
 **Scope:** XS
 
 ## Task RA-30: [emacs] LocationLink up-conversion (droppable)
