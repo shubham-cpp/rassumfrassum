@@ -4,7 +4,6 @@ rassumfrassum - A simple LSP multiplexer that forwards JSONRPC messages.
 
 import argparse
 import asyncio
-import codecs
 import json
 import shlex
 import sys
@@ -31,6 +30,7 @@ from .serverspec import (
     check_launchable,
     launch,
 )
+from .srvstderr import StderrMode, StderrRing, drain_stderr
 from .util import debug, error, event, log, warn
 
 # JSONRPC request IDs can be strings or integers
@@ -40,7 +40,6 @@ ReqId = str | int
 SHUTDOWN_REPLY_TIMEOUT_S = 2.0
 # Server stderr is read in pieces of this size; a longer line is
 # logged in pieces.
-STDERR_PIECE_BYTES = 65536
 
 # What a cancelled request gets.  Late server replies are dropped.
 REQUEST_CANCELLED_ERROR = {
@@ -101,6 +100,8 @@ class InferiorProcess:
     def __init__(self, process, server):
         self.process = process
         self.server = server
+        self.ring = StderrRing()
+        self.stderr_task: asyncio.Task | None = None
 
     def __repr__(self):
         return f"InferiorProcess({self.name})"
@@ -150,39 +151,6 @@ def log_message(direction: str, message: JSON, method: str) -> None:
 
     # Format: [timestamp] --> method_name {...json...}
     event(f"{direction} {prefix} {json.dumps(message, ensure_ascii=False)}")
-
-
-async def forward_server_stderr(
-    proc: InferiorProcess, quiet: bool = False
-) -> None:
-    """
-    Forward server's stderr to our stderr, with appropriate prefixing.
-    If QUIET, read and discard it, so the server never blocks on a
-    full pipe.
-    """
-    try:
-        if quiet:
-            while await proc.stderr.read(65536):
-                pass
-            return
-        # Split lines ourselves: StreamReader.readline gives up on a
-        # line longer than its 64 KiB limit, and then nothing would
-        # drain the pipe.  A longer line is logged in pieces.
-        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-        pending = b""
-        while chunk := await proc.stderr.read(STDERR_PIECE_BYTES):
-            *lines, pending = (pending + chunk).split(b"\n")
-            for line in lines:
-                # Strip only the line ending (preserve other whitespace)
-                text = decoder.decode(line, final=True).rstrip("\r")
-                log(f"[{proc.name}] {text}")
-            if len(pending) >= STDERR_PIECE_BYTES:
-                log(f"[{proc.name}] {decoder.decode(pending)}")
-                pending = b""
-        if tail := decoder.decode(pending, final=True).rstrip("\r"):
-            log(f"[{proc.name}] {tail}")
-    except Exception as e:  # noqa: BLE001 (stderr is only logged)
-        log(f"[{proc.name}] Error reading stderr: {e}")
 
 
 async def launch_server(spec: ServerSpec) -> InferiorProcess:
@@ -968,10 +936,16 @@ async def run_multiplexer(
     for p in procs:
         tasks.append(handle_server_messages(p))
 
-        # Forward stderr, or just drain it
-        tasks.append(forward_server_stderr(p, opts.quiet_server))
-
     running = [asyncio.ensure_future(t) for t in tasks]
+    mode: StderrMode = (
+        'discard' if getattr(opts, 'quiet_server', False) else 'log'
+    )
+    for p in procs:
+        # Forward stderr, or just drain it; the ring is kept either way
+        p.stderr_task = asyncio.ensure_future(
+            drain_stderr(p.stderr, p.name, mode, p.ring)
+        )
+        running.append(p.stderr_task)
     try:
         await asyncio.gather(*running)
     except ServerCrashed:

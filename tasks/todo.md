@@ -1046,8 +1046,9 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
   - `InferiorProcess` gains `ring` and `stderr_task`.
   - Only the `log` and `discard` modes for now. `--quiet-server` maps to `discard`.
 **Acceptance criteria:**
-- [ ] The `log`-mode part and the ring asserts pass, and fail on the old `readline()` drain.
-- [ ] `quiet-server-drains-stderr` is still green.
+- [x] The `log`-mode part and the ring asserts pass, and fail on the old `readline()` drain.
+- [x] `quiet-server-drains-stderr` is still green.
+**Note (implementation):** upstream-fixes' drain already read in 64 KiB pieces, so the `log`-mode scenario was green before this task; the red was the ring asserts (no `srvstderr`) and the guard is a `readline()` mutant of `drain_stderr` (killed). `long-stderr-line` requires the whole over-long line to be forwarded in pieces, so the log output keeps the pieces; the ring records the line once, cut to `max_line`.
 **Verification:** `bash test/server-stderr-modes/run.sh`; `bash test/log-helpers/run.sh`; std checks 1–3.
 **Dependencies:** LG-1; LG-0 signed off. Can run in parallel with LG-2 and LG-3.
 **Files likely touched:** `src/rassumfrassum/srvstderr.py`, `src/rassumfrassum/rassum.py`, `test/server-stderr-modes/{run.sh,client.py,server.py,toys.py}`, `test/log-helpers/check.py`.

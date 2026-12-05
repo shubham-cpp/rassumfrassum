@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Pure checks of the logging helpers: fatal() at silent, the file sink."""
+"""Pure checks of the logging helpers: fatal() at silent, the file sink,
+StderrRing."""
 
 import contextlib
 import io
@@ -62,8 +63,64 @@ def check_sink_write_error() -> None:
     assert 'WARN: w1' in out and 'WARN: w2' in out, repr(out)
 
 
+def check_ring() -> None:
+    from rassumfrassum.srvstderr import StderrRing
+
+    r = StderrRing(max_lines=3, max_bytes=1000, max_line=10)
+    for i in range(5):
+        r.append(f'line{i}')
+    assert r.tail() == ['line2', 'line3', 'line4'], r.tail()
+    assert r.tail(2) == ['line3', 'line4'], r.tail(2)
+    assert r.total_lines == 5
+    r.append('x' * 50)  # cut to max_line
+    assert r.tail(1) == ['x' * 10], r.tail(1)
+    # bytes: 4 lines of 8 bytes (UTF-8) in a 20-byte ring keep two
+    r = StderrRing(max_lines=100, max_bytes=20, max_line=100)
+    for i in range(4):
+        r.append(f'aaaaaaa{i}')
+    assert r.tail() == ['aaaaaaa2', 'aaaaaaa3'], r.tail()
+    assert r.total_lines == 4
+    # one line over max_bytes is kept alone (cut to max_line first)
+    r = StderrRing(max_lines=100, max_bytes=4, max_line=100)
+    r.append('é' * 3)
+    assert r.tail() == ['é' * 3], r.tail()
+    r.append('ab')
+    assert r.tail() == ['ab'], r.tail()
+    assert StderrRing().tail(0) == []
+
+
+def check_drain() -> None:
+    """An over-long line is one ring entry, cut to max_line; discard
+    mode logs nothing; a last line without a newline is kept."""
+    import asyncio
+
+    from rassumfrassum.srvstderr import StderrRing, drain_stderr
+
+    async def run(mode, data: bytes) -> tuple[StderrRing, str]:
+        reader = asyncio.StreamReader()
+        reader.feed_data(data)
+        reader.feed_eof()
+        ring = StderrRing(max_line=100)
+        util.set_log_level(util.LOG_INFO)
+        out = io.StringIO()
+        with contextlib.redirect_stderr(out):
+            await drain_stderr(reader, 's1', mode, ring)
+        return ring, out.getvalue()
+
+    data = b'LONG' + b'x' * 200_000 + b'\nafter\r\nlast'
+    ring, out = asyncio.run(run('discard', data))
+    assert ring.tail() == ['LONG' + 'x' * 96, 'after', 'last'], ring.tail()
+    assert ring.total_lines == 3
+    assert out == '', out[:200]
+    ring, out = asyncio.run(run('log', data))
+    assert ring.tail() == ['LONG' + 'x' * 96, 'after', 'last'], ring.tail()
+    assert '] [s1] after\n' in out and '] [s1] last\n' in out, out[-200:]
+
+
 def main() -> None:
     check_fatal_at_silent()
+    check_ring()
+    check_drain()
     check_sink_levels()
     check_sink_open_error()
     check_sink_write_error()
