@@ -11,6 +11,7 @@ import argparse
 import asyncio
 import json
 import os
+import shutil
 import signal
 import sys
 import time
@@ -43,6 +44,7 @@ from .serverspec import (
     ServerSpec,
     SpecError,
     check_launchable,
+    effective_env,
     normalize_servers,
     supported,
 )
@@ -370,6 +372,8 @@ def _new_record(index: int, spec: ServerSpec) -> dict[str, Any]:
 async def run(report: Report, commands: list[list[str]]) -> int:
     """Fill REPORT.  Return the signal number if one stopped check."""
     opts = report.opts
+    if opts.path is not None:
+        os.environ['PATH'] = opts.path  # before the preset import (§2)
     entries: list = []
     origins: list[str] = []
     if opts.preset is not None:
@@ -434,7 +438,6 @@ def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
     record a finding and mark REC; an optional server's is a warning."""
     try:
         rec['resolved'] = check_launchable(spec)
-        return True
     except ServerLaunchError as e:
         status, code = PREFLIGHT_STATUS.get(
             e.reason, ('launch-error', 'LAUNCH_ERROR')
@@ -448,6 +451,67 @@ def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
         level = 'warn' if spec.optional else 'error'
         report.add(level, code, spec.label, message, hint)
         return False
+    if sys.platform == 'win32':
+        return True  # no shebangs (§3)
+    try:
+        with open(rec['resolved'], 'rb') as f:
+            shebang = parse_shebang(f.read(SHEBANG_BYTES))
+    except OSError:
+        return True  # the launch reports it
+    if shebang is None:
+        return True
+    name, via_env = shebang
+    if via_env:
+        env = effective_env(spec)
+        search = (os.environ if env is None else env).get('PATH', os.defpath)
+        found = shutil.which(name, path=search)
+        where = f'on PATH: {search.replace(os.pathsep, ", ")}'
+    else:
+        found = (
+            name if os.path.isfile(name) and os.access(name, os.X_OK) else None
+        )
+        where = 'or is not executable'
+    rec['interpreter'] = {'name': name, 'resolved': found}
+    if found is not None:
+        return True
+    rec['status'] = 'interp-missing'
+    report.add(
+        'warn' if spec.optional else 'error',
+        'INTERPRETER_MISSING',
+        spec.label,
+        f"{rec['resolved']} needs interpreter '{name}', not found {where}",
+    )
+    return False
+
+
+# A shebang line is read from at most this many bytes (§3)
+SHEBANG_BYTES = 256
+
+
+def parse_shebang(head: bytes) -> tuple[str, bool] | None:
+    """The interpreter of a file starting with HEAD: (NAME, True) for
+    '#!/usr/bin/env [-S] [VAR=val ...] NAME [args]', where NAME is
+    searched on PATH, (PATH, False) for an absolute interpreter.  None
+    if there is no shebang (ELF and Mach-O binaries have none)."""
+    head = head[:SHEBANG_BYTES]
+    if not head.startswith(b'#!'):
+        return None
+    line = head[2:].split(b'\n', 1)[0]
+    # split() also drops a CRLF file's trailing CR
+    words = line.decode('utf-8', errors='replace').split()
+    if not words:
+        return None
+    if os.path.basename(words[0]) != 'env':
+        return words[0], False
+    rest = iter(words[1:])
+    for word in rest:
+        if word in ('-u', '--unset'):
+            next(rest, None)  # takes an argument
+        elif word.startswith('-') or '=' in word:
+            continue  # -S, -i, VAR=val
+        else:
+            return word, True
+    return None
 
 
 def _off_path_hint(name: str, path_dirs: list[str]) -> str | None:

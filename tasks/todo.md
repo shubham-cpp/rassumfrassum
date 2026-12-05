@@ -1946,8 +1946,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - On Windows, report `unsupported`.
 - Create `test/check-unit/{run.sh,unit.py}` with the shebang cases (if CK-11a already created it, add to it).
 **Acceptance criteria:**
-- [ ] `test/check-unit` covers `env node`, `env -S node --x`, `env A=1 node`, an absolute path, CRLF, ELF and none.
-- [ ] New `test/check-bad-shebang` passes.
+- [x] `test/check-unit` covers `env node`, `env -S node --x`, `env A=1 node`, an absolute path, CRLF, ELF and none.
+- [x] New `test/check-bad-shebang` passes.
   - Run 1: `bin/bad-interp-ls` (mode 755) with `#!/usr/bin/env rass-check-no-such-interp`.
   - Run 2: `--path "$PWD/empty"` with an absolute `#!/usr/bin/env python3` server.
   - Both runs: exit 1, `INTERPRETER_MISSING` naming the interpreter, and `pgrep -f bad-interp-ls` is empty.
