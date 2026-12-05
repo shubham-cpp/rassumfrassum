@@ -1414,9 +1414,9 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 **Scope:** S
 
 ### Checkpoint: after CP-7 (B: deadlines)
-- [ ] Full loop green (both batch settings); ruff and basedpyright report zero (G1).
-- [ ] `silent-targets`, `initialize-never-answered`, `request-server-deadline`, `aggregation-timeout-cancels-stragglers` and `protocol-helpers` green.
-- [ ] Behaviour-change rows verified: "every forwarded request, `initialize` included, ends within `REQUEST_TIMEOUT_S`", "`$/cancelRequest` to stragglers", "hooks may not await `request_server` or `request_client` inline", and the `rass-originated-request` diff matches capability-map (b).
+- [x] Full loop green (both batch settings); ruff and basedpyright report zero (G1).
+- [x] `silent-targets`, `initialize-never-answered`, `request-server-deadline`, `aggregation-timeout-cancels-stragglers` and `protocol-helpers` green.
+- [x] Behaviour-change rows verified: "every forwarded request, `initialize` included, ends within `REQUEST_TIMEOUT_S`", "`$/cancelRequest` to stragglers", "hooks may not await `request_server` or `request_client` inline", and the `rass-originated-request` diff matches capability-map (b). (The `rass-originated-request` change still needs your sign-off.)
 
 ## Task CP-8: Requests after `shutdown` get `-32600`; other notifications dropped
 **Spec:** SPEC-core-protocol.md §2.2 as amended by CP-0 (D2, A-Q1)
