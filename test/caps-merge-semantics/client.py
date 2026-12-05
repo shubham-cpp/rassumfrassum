@@ -55,6 +55,14 @@ async def main():
     req = await client.request('workspace/executeCommand', {'command': 'b'})
     got = await client.read_response(req)
     assert got['result'] == 's1', got
+    # A secondary-only colorProvider is advertised and routed there
+    assert caps['colorProvider'] is True, caps
+    req = await client.request(
+        'textDocument/documentColor',
+        {'textDocument': {'uri': 'file:///tmp/a.py'}},
+    )
+    got = await client.read_response(req)
+    assert got['result'] == ['s2'], got
     pathlib.Path(os.environ['OUT']).write_text(
         json.dumps(caps, sort_keys=True), encoding='utf-8'
     )

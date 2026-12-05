@@ -2434,8 +2434,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 ONE rows (documentSymbol, rename, formatting family, codeLens, documentLink, foldingRange, linkedEditingRange, inlineCompletion, hierarchies, documentColor, willSaveWaitUntil), §5 chosen-verbatim (+ A-Q6, B-B2, Behaviour change 4)
 **Description:** Flip these rows to ONE with their cap (and `single` where §2 says so); `willSaveWaitUntil` uses `textDocumentSync.willSaveWaitUntil`; `colorProvider` advertised from the chosen server. Advertisement follows automatically through RA-8.
 **Acceptance criteria:**
-- [ ] `caps-merge-semantics` gains: secondary-only `colorProvider` advertised as s2's and `documentColor` reaches s2.
-- [ ] New scenario `paired-routing` (first cases): primary lacks rename → `rename` reaches s2; `willSaveWaitUntil` reaches its only owner. `merge-unit` asserts the flipped rows.
+- [x] `caps-merge-semantics` gains: secondary-only `colorProvider` advertised as s2's and `documentColor` reaches s2.
+- [x] New scenario `paired-routing` (first cases): primary lacks rename → `rename` reaches s2; `willSaveWaitUntil` reaches its only owner. `merge-unit` asserts the flipped rows.
 **Verification:** `bash test/paired-routing/run.sh`; `bash test/caps-merge-semantics/run.sh`; `bash test/rename-routing/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-8
 **Files likely touched:** `src/rassumfrassum/strategy.py`, `test/paired-routing/` (new), `test/caps-merge-semantics/` (server/client), `test/merge-unit/check.py`.

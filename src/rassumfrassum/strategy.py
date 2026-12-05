@@ -161,19 +161,9 @@ METHODS: dict[str, MethodSpec] = {
     TD + 'inlayHint': _row(S.ONE, 'inlay-hints', empty=[]),
     TD + 'prepareRename': _row(S.ONE, 'rename'),
     TD + 'rangesFormatting': _row(S.ONE, 'format'),
-    TD + 'onTypeFormatting': _row(S.ONE, 'format-on-type'),
     TD + 'semanticTokens/full': _row(S.ONE, 'semantic-tokens'),
     TD + 'semanticTokens/full/delta': _row(S.ONE, 'semantic-tokens'),
     TD + 'semanticTokens/range': _row(S.ONE, 'semantic-tokens'),
-    TD + 'willSaveWaitUntil': _row(S.ONE, 'will-save'),
-    TD + 'codeLens': _row(S.ONE, 'code-lens'),
-    TD + 'documentLink': _row(S.ONE, 'document-links'),
-    TD + 'foldingRange': _row(S.ONE, 'folding'),
-    TD + 'linkedEditingRange': _row(S.ONE, 'linked-editing'),
-    TD + 'inlineCompletion': _row(S.ONE, 'inline-completion'),
-    TD + 'prepareCallHierarchy': _row(S.ONE, 'call-hierarchy'),
-    TD + 'prepareTypeHierarchy': _row(S.ONE, 'type-hierarchy'),
-    TD + 'documentColor': _row(S.ONE),
     TD + 'colorPresentation': _row(S.ONE),
     'codeLens/resolve': _row(S.ONE),
     'documentLink/resolve': _row(S.ONE),
@@ -190,6 +180,31 @@ METHODS: dict[str, MethodSpec] = {
     TD + 'rangeFormatting': _row(
         S.ONE, 'format', cap='documentRangeFormattingProvider'
     ),
+    TD + 'onTypeFormatting': _row(
+        S.ONE, 'format-on-type', cap='documentOnTypeFormattingProvider'
+    ),
+    TD + 'willSaveWaitUntil': _row(
+        S.ONE, 'will-save', cap='textDocumentSync.willSaveWaitUntil'
+    ),
+    TD + 'codeLens': _row(S.ONE, 'code-lens', cap='codeLensProvider'),
+    TD + 'documentLink': _row(
+        S.ONE, 'document-links', cap='documentLinkProvider'
+    ),
+    TD + 'foldingRange': _row(S.ONE, 'folding', cap='foldingRangeProvider'),
+    TD + 'linkedEditingRange': _row(
+        S.ONE, 'linked-editing', cap='linkedEditingRangeProvider'
+    ),
+    TD + 'inlineCompletion': _row(
+        S.ONE, 'inline-completion', cap='inlineCompletionProvider'
+    ),
+    TD + 'prepareCallHierarchy': _row(
+        S.ONE, 'call-hierarchy', cap='callHierarchyProvider'
+    ),
+    TD + 'prepareTypeHierarchy': _row(
+        S.ONE, 'type-hierarchy', cap='typeHierarchyProvider'
+    ),
+    # Not routable (B-B2); colorProvider from the chosen server
+    TD + 'documentColor': _row(S.ONE, cap='colorProvider'),
     # Resolves: the item's origin (§7)
     'completionItem/resolve': _row(S.ORIGIN),
     'codeAction/resolve': _row(S.ORIGIN),

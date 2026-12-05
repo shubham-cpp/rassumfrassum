@@ -38,6 +38,7 @@ CAPS = {
         'renameProvider': True,
         'executeCommandProvider': {'commands': ['b', 'c']},
         'inlayHintProvider': {'resolveProvider': True},
+        'colorProvider': {'workDoneProgress': True},
         'textDocumentSync': {'openClose': True, 'change': 2, 'willSave': True},
     },
 }
@@ -45,6 +46,9 @@ CAPS = {
 run_toy_server(
     name=args.name,
     capabilities=CAPS[args.name],
-    request_handlers={'workspace/executeCommand': lambda i, p: args.name},
+    request_handlers={
+        'workspace/executeCommand': lambda i, p: args.name,
+        'textDocument/documentColor': lambda i, p: [args.name],
+    },
     opts=args,
 )

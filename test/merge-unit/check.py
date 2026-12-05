@@ -508,4 +508,25 @@ assert got == {'triggerCharacters': ['(']}, got
 wide = make_logic([i1, i2], SigEverywhere)
 got = wide.merge_capabilities(init_items(wide))['signatureHelpProvider']
 assert got == {'triggerCharacters': ['(', ',']}, got
+
+# RA-9: ONE rows on their own capability
+for m, cap in {
+    'documentSymbol': 'documentSymbolProvider',
+    'rename': 'renameProvider',
+    'formatting': 'documentFormattingProvider',
+    'rangeFormatting': 'documentRangeFormattingProvider',
+    'onTypeFormatting': 'documentOnTypeFormattingProvider',
+    'willSaveWaitUntil': 'textDocumentSync.willSaveWaitUntil',
+    'codeLens': 'codeLensProvider',
+    'documentLink': 'documentLinkProvider',
+    'foldingRange': 'foldingRangeProvider',
+    'linkedEditingRange': 'linkedEditingRangeProvider',
+    'inlineCompletion': 'inlineCompletionProvider',
+    'prepareCallHierarchy': 'callHierarchyProvider',
+    'prepareTypeHierarchy': 'typeHierarchyProvider',
+    'documentColor': 'colorProvider',
+}.items():
+    row = METHODS['textDocument/' + m]
+    assert row.strategy is Strategy.ONE and row.cap == cap, (m, row)
+assert METHODS['textDocument/documentColor'].family is None
 print('merge-unit: ok')
