@@ -1525,9 +1525,9 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 **Scope:** S
 
 ### Checkpoint: after CP-13 (C: exit path)
-- [ ] Full loop green under both batch settings, on Linux. Windows-only skips exit 77. ruff and basedpyright report zero (G1).
-- [ ] SC 5, 6, 15, 17 verified: `grep -n "wait_closed(\|add_signal_handler" src/rassumfrassum/rassum.py` is empty, and `grep -n 'os._exit' src/rassumfrassum/*.py | grep -v test2.py` is empty (F-1; the toy server's `--crash-on` legitimately calls `os._exit`).
-- [ ] Behaviour-change rows verified: held `exit`, rc 0 (run 1) and 143 (run 2) with the Kate sequence, rc 1 for hung, 143/130 on signals, signals reap groups.
+- [x] Full loop green under both batch settings, on Linux. Windows-only skips exit 77. ruff and basedpyright report zero (G1).
+- [x] SC 5, 6, 15, 17 verified: `grep -n "wait_closed(\|add_signal_handler" src/rassumfrassum/rassum.py` is empty, and `grep -n 'os._exit' src/rassumfrassum/*.py | grep -v test2.py` is empty (F-1; the toy server's `--crash-on` legitimately calls `os._exit`).
+- [x] Behaviour-change rows verified: held `exit`, rc 0 (run 1) and 143 (run 2) with the Kate sequence, rc 1 for hung, 143/130 on signals, signals reap groups.
 - [ ] USER GATE (work may continue): in Kate on the `rass python` preset, open a Python project, close the project and quit Kate. Then `pgrep -fa "rass|basedpyright|ruff|sleep 600"` shows nothing. Report the output.
 - [ ] USER GATE (work may continue; skipped and noted if declined): push `kate-impl` and dispatch the CI matrix, to see the exit-path scenarios on macOS.
 
