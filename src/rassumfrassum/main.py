@@ -13,7 +13,12 @@ from . import __version__, frassum
 from .frassum import LspLogic
 from .preset import load_preset
 from .rassum import run_multiplexer
-from .serverspec import MultiplexerError, SpecError, normalize_servers
+from .serverspec import (
+    LaunchFailed,
+    MultiplexerError,
+    SpecError,
+    normalize_servers,
+)
 from .stdio import create_stdin_reader, create_stdout_writer
 from .util import (
     LOG_DEBUG,
@@ -248,7 +253,11 @@ def main(argv=None) -> None:
     except KeyboardInterrupt:
         log("\nShutting down...")
         return
-    except MultiplexerError as e:  # ServerCrashed, LaunchFailed
+    except LaunchFailed as e:
+        for err in e.errors:
+            _fatal(str(err))
+        sys.exit(1)
+    except MultiplexerError as e:  # ServerCrashed
         _fatal(str(e))
         sys.exit(1)
     except Exception as e:  # noqa: BLE001 (last resort: report, exit 1)

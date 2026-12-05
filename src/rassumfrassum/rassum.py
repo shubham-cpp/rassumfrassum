@@ -23,7 +23,14 @@ from .json import (
 from .json import (
     write_message as write_lsp_message,
 )
-from .serverspec import ServerCrashed, ServerSpec, launch
+from .serverspec import (
+    LaunchFailed,
+    ServerCrashed,
+    ServerLaunchError,
+    ServerSpec,
+    check_launchable,
+    launch,
+)
 from .util import debug, error, event, log, warn
 
 # JSONRPC request IDs can be strings or integers
@@ -193,6 +200,72 @@ async def launch_server(spec: ServerSpec) -> InferiorProcess:
     return proc
 
 
+def _drop_optional(e: ServerLaunchError) -> None:
+    warn(f"optional server '{e.label}' not started: {e.reason_text}")
+
+
+async def abort_started(procs: list[InferiorProcess]) -> None:
+    """Terminate PROCS, then kill those still alive after EXIT_GRACE_S."""
+    for step in ("terminate", "kill"):
+        alive = [p for p in procs if p.process.returncode is None]
+        if not alive:
+            return
+        for p in alive:
+            try:
+                if step == "terminate":
+                    p.process.terminate()
+                else:
+                    p.process.kill()
+            except ProcessLookupError:
+                pass
+        waits = [p.process.wait() for p in alive]
+        try:
+            await asyncio.wait_for(asyncio.gather(*waits), EXIT_GRACE_S)
+        except asyncio.TimeoutError:
+            pass
+
+
+async def launch_servers(
+    specs: list[ServerSpec],
+    on_launch: 'Callable[[InferiorProcess], None] | None' = None,
+) -> list[InferiorProcess]:
+    """Launch SPECS in order (the launch-failure policy, D7).
+
+    Every cwd and executable is checked before anything is spawned.
+    Optional servers that cannot start are dropped with a warning.
+    Raise LaunchFailed with every non-optional error; if a spawn fails,
+    the servers already started are terminated first."""
+    errors: list[ServerLaunchError] = []
+    launchable: list[ServerSpec] = []
+    for spec in specs:
+        try:
+            check_launchable(spec)
+        except ServerLaunchError as e:
+            if spec.optional:
+                _drop_optional(e)
+            else:
+                errors.append(e)
+            continue
+        launchable.append(spec)
+    if errors:
+        raise LaunchFailed(errors)
+
+    procs: list[InferiorProcess] = []
+    for spec in launchable:
+        try:
+            p = await launch_server(spec)
+        except ServerLaunchError as e:
+            if spec.optional:
+                _drop_optional(e)
+                continue
+            await abort_started(procs)
+            raise LaunchFailed([e]) from e
+        procs.append(p)
+        if on_launch is not None:
+            on_launch(p)
+    return procs
+
+
 async def run_multiplexer(
     specs: list[ServerSpec],
     logic_class: type[LspLogic],
@@ -210,13 +283,7 @@ async def run_multiplexer(
     InferiorProcess right after it launches.  STOP (set by main's signal
     handlers) is accepted but not acted on yet.
     """
-    # Launch all servers
-    procs: list[InferiorProcess] = []
-    for spec in specs:
-        p = await launch_server(spec)
-        procs.append(p)
-        if on_launch is not None:
-            on_launch(p)
+    procs = await launch_servers(specs, on_launch)
 
     log(f"Logic class: {logic_class}")
 

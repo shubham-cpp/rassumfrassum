@@ -878,9 +878,9 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   - Spawn in order. On a spawn failure, terminate the already-started children (bounded, as UF-17's reap) and raise `LaunchFailed`.
   - `main` emits one `_fatal(str(e))` per error and exits 1.
 **Acceptance criteria:**
-- [ ] Both scenarios pass. Before this task, the earlier servers spawned and the message was `Fatal error: ...`.
-- [ ] The spawn-failure case leaves no s1 process.
-- [ ] `errors-visible-at-warn` (a) still passes.
+- [x] Both scenarios pass. Before this task, the earlier servers spawned and the message was `Fatal error: ...`.
+- [x] The spawn-failure case leaves no s1 process.
+- [x] `errors-visible-at-warn` (a) still passes.
 **Verification:** `bash test/launch-error-missing-binary/run.sh`; `bash test/optional-server-missing/run.sh`; std checks 1–3.
 **Dependencies:** SS-9, UF-4 (`--pid-file`).
 **Files likely touched:** `src/rassumfrassum/serverspec.py`, `src/rassumfrassum/rassum.py`, `src/rassumfrassum/main.py`, `test/launch-error-missing-binary/{run.sh,server.py,not-exec,bad-interp}`, `test/optional-server-missing/*`.

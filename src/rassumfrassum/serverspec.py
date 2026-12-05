@@ -86,16 +86,22 @@ class ServerLaunchError(Exception):
         self.detail = detail
         super().__init__(str(self))
 
-    def __str__(self) -> str:
+    @property
+    def reason_text(self) -> str:
+        """What went wrong, without the server and command."""
         if self.reason == 'not-found':
-            what = f"'{self.cmd[0]}' not found in PATH={self.path}"
-        elif self.reason == 'not-executable':
-            what = f"'{self.path}' is not executable"
-        elif self.reason == 'bad-cwd':
-            what = f"cwd '{self.cwd}' does not exist"
-        else:
-            what = f'{self.detail}'
-        return f"cannot launch server '{self.label}' ({shlex.join(self.cmd)}): {what}"
+            return f"'{self.cmd[0]}' not found in PATH={self.path}"
+        if self.reason == 'not-executable':
+            return f"'{self.path}' is not executable"
+        if self.reason == 'bad-cwd':
+            return f"cwd '{self.cwd}' does not exist"
+        return f'{self.detail}'
+
+    def __str__(self) -> str:
+        return (
+            f"cannot launch server '{self.label}' "
+            f'({shlex.join(self.cmd)}): {self.reason_text}'
+        )
 
 
 class MultiplexerError(Exception):
@@ -360,6 +366,14 @@ def check_cwd(spec: ServerSpec) -> None:
         raise ServerLaunchError(spec.label, spec.cmd, 'bad-cwd', cwd=spec.cwd)
 
 
+def check_launchable(spec: ServerSpec) -> str:
+    """Check SPEC's cwd and executable without starting anything.
+
+    Return the resolved executable; raise ServerLaunchError."""
+    check_cwd(spec)
+    return resolve_executable(spec, effective_env(spec))
+
+
 async def launch(
     spec: ServerSpec, *, new_process_group: bool = False
 ) -> asyncio.subprocess.Process:
@@ -370,8 +384,7 @@ async def launch(
     not acted on yet."""
     del new_process_group  # TODO(SS-11)
     env = effective_env(spec)
-    check_cwd(spec)
-    resolved = resolve_executable(spec, env)
+    resolved = check_launchable(spec)
     try:
         return await asyncio.create_subprocess_exec(
             spec.cmd[0],
