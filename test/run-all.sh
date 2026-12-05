@@ -41,9 +41,10 @@ if [ -z "$TEST_DIRS" ]; then
     exit 1
 fi
 
-# Create temp dir for outputs
-TMPDIR=$(mktemp -d)
-trap "rm -rf '$TMPDIR'" EXIT
+# Create temp dir for outputs.  It is not deleted: kept when a test
+# fails (its path is printed), otherwise moved to the trash where 'gio'
+# exists (best effort; no 'gio' on macOS or Windows).
+OUTDIR=$(mktemp -d)
 
 # Convert TEST_DIRS to array for batch processing
 TEST_ARRAY=($TEST_DIRS)
@@ -80,9 +81,9 @@ for ((i=0; i<TOTAL_TESTS; i+=BATCH_SIZE)); do
             esac
 
             # Save results
-            echo "$rc" > "$TMPDIR/$n.rc"
-            echo "$elapsed" > "$TMPDIR/$n.time"
-            echo "$output" > "$TMPDIR/$n.output"
+            echo "$rc" > "$OUTDIR/$n.rc"
+            echo "$elapsed" > "$OUTDIR/$n.time"
+            echo "$output" > "$OUTDIR/$n.output"
 
             # Print completion message
             printf "%s: %s (%ss)\n" "$status" "$n" "$elapsed"
@@ -109,7 +110,7 @@ SKIPPED_TESTS=()
 
 for d in $TEST_DIRS; do
     n=$(basename "$d")
-    rc=$(cat "$TMPDIR/$n.rc")
+    rc=$(cat "$OUTDIR/$n.rc")
 
     case $rc in
         0)
@@ -134,7 +135,7 @@ done
 if [ ${#FAILED_TESTS[@]} -gt 0 ]; then
     for test in "${FAILED_TESTS[@]}"; do
         echo "--- Output from $test ---"
-        cat "$TMPDIR/$test.output"
+        cat "$OUTDIR/$test.output"
         echo "--- End of $test ---"
         echo
     done
@@ -143,7 +144,7 @@ fi
 if [ ${#TIMEDOUT_TESTS[@]} -gt 0 ]; then
     for test in "${TIMEDOUT_TESTS[@]}"; do
         echo "--- Output from $test ---"
-        cat "$TMPDIR/$test.output"
+        cat "$OUTDIR/$test.output"
         echo "--- End of $test ---"
         echo
     done
@@ -152,7 +153,7 @@ fi
 if [ ${#SKIPPED_TESTS[@]} -gt 0 ]; then
     for test in "${SKIPPED_TESTS[@]}"; do
         echo "--- Output from $test ---"
-        cat "$TMPDIR/$test.output"
+        cat "$OUTDIR/$test.output"
         echo "--- End of $test ---"
         echo
     done
@@ -184,5 +185,8 @@ fi
 rc=0
 if [ $FAILED -gt 0 ] || [ $TIMEDOUT -gt 0 ]; then
     rc=1
+    echo "Test outputs kept in $OUTDIR"
+else
+    command -v gio >/dev/null && gio trash "$OUTDIR" 2>/dev/null || true
 fi
 exit $rc

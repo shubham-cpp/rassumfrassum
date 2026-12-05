@@ -54,7 +54,7 @@ async def run_relay(client_args, rass_args, env):
 
     # Start rassumfrassum with provided arguments
     rass = await asyncio.create_subprocess_exec(
-        sys.executable,
+        os.environ.get("PYTHON", sys.executable),
         "-m",
         "rassumfrassum",
         *rass_args,
