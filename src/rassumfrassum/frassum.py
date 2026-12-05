@@ -316,6 +316,8 @@ class LspLogic:
         # server id -> URIs without document state whose last raw
         # publish from it was non-empty (SPEC-crash-isolation §2 #11)
         self.raw_diag_uris: dict[int, set[str]] = {}
+        # Per server: URI -> version of its last $/streamDiagnostics
+        self.streamed: dict[int, dict[str, Any]] = {}
         # Diagnostics' original data, by fingerprint (SPEC-RA §8)
         self.diag_index = DiagIndex()
         # Resolve tokens (SPEC-RA §7)
@@ -453,6 +455,19 @@ class LspLogic:
                 not state.push_dispatched and self._pushdiags_complete(state)
             ):
                 await self._publish_pushdiags(uri, state)
+        # Streamed: empty each URI under its token (§2 #12)
+        for uri, ver in sorted(self.streamed.pop(id(server), {}).items()):
+            if state := self.documents.get(uri):
+                ver = state.docver
+            await self.notify_client(
+                '$/streamDiagnostics',
+                {
+                    'uri': uri,
+                    **({} if ver is None else {'version': ver}),
+                    'token': _stream_token(server),
+                    'diagnostics': [],
+                },
+            )
         # Raw-forwarded: clear what only it had flagged (§2 #11)
         mine = self.raw_diag_uris.pop(id(server), set())
         for uri in sorted(mine - set(self.documents)):
@@ -963,6 +978,7 @@ class LspLogic:
                 params['token'] = _stream_token(source)
                 if 'version' not in params:
                     params['version'] = state.docver
+                self._note_streamed(source, uri, params['version'])
                 await self.notify_client('$/streamDiagnostics', params)
                 return
 
@@ -1005,6 +1021,8 @@ class LspLogic:
             # no 'state' but still want to convert
             params['token'] = _stream_token(source)
             method = '$/streamDiagnostics'
+            if isinstance(uri := params.get('uri'), str):
+                self._note_streamed(source, uri, params.get('version'))
 
         if (
             method == '$/progress'
@@ -1033,6 +1051,11 @@ class LspLogic:
         # Forward other notifications immediately
         self._attribute(method, params, source)
         await self.notify_client(method, params)
+
+    def _note_streamed(self, server: Server, uri: str, version: Any) -> None:
+        """SERVER streamed diagnostics for URI at VERSION: to clear
+        them if it dies (SPEC-crash-isolation §2 #12)."""
+        self.streamed.setdefault(id(server), {})[uri] = version
 
     def _attribute(self, method: str, params: JSON, source: Server) -> None:
         """Name the server in human-facing messages, when there is more
@@ -1548,6 +1571,7 @@ class LspLogic:
                 }
                 if diagnostics:
                     params['diagnostics'] = diagnostics
+                self._note_streamed(server, uri, state.docver)
                 await self.notify_client('$/streamDiagnostics', params)
 
         for server in self.servers.values():

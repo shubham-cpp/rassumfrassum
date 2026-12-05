@@ -2961,7 +2961,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §2 #12 (+ D-20)
 **Description:** With `--stream-diagnostics`, for each URI the server streamed send `$/streamDiagnostics {uri, version, token, diagnostics: []}` with that server's existing label-based token.
 **Acceptance criteria:**
-- [ ] New scenario `crash-diagnostics-cleared-streaming`: same setup with streaming → `$/streamDiagnostics` with s2's earlier token and `diagnostics: []`.
+- [x] New scenario `crash-diagnostics-cleared-streaming`: same setup with streaming → `$/streamDiagnostics` with s2's earlier token and `diagnostics: []`.
 **Verification:** `bash test/crash-diagnostics-cleared-streaming/run.sh`; `bash test/basedpyright+ruff+codebook-streaming/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-15
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/crash-diagnostics-cleared-streaming/` (new).
