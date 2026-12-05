@@ -1822,8 +1822,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Normal mode passes `None`.
 - The assertion lives in a new CK-owned scenario, not in server-spec's `multiplexer-in-process` (E-23).
 **Acceptance criteria:**
-- [ ] New `test/on-launch-called` passes. An in-process `driver.py` (modelled on `multiplexer-in-process`, which is not edited) runs `run_multiplexer` with two toy servers and `on_launch=rec.append`. `rec` gets one entry per server, in launch order, each with a live pid while the session runs.
-- [ ] Full loop green: normal sessions unchanged.
+- [x] New `test/on-launch-called` passes. An in-process `driver.py` (modelled on `multiplexer-in-process`, which is not edited) runs `run_multiplexer` with two toy servers and `on_launch=rec.append`. `rec` gets one entry per server, in launch order, each with a live pid while the session runs.
+- [x] Full loop green: normal sessions unchanged.
 **Verification:** std with `bash test/on-launch-called/run.sh`.
 **Dependencies:** CK-1
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/on-launch-called/{run.sh,driver.py}`.
