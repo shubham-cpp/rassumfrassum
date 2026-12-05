@@ -11,7 +11,13 @@ from rassumfrassum.frassum import (
     RouteTargetDead,
     Server,
 )
-from rassumfrassum.merge import MERGES, MergeCtx, is_empty
+from rassumfrassum.merge import (
+    CAP_MERGES,
+    MERGES,
+    MergeCtx,
+    clean_cap,
+    is_empty,
+)
 from rassumfrassum.serverspec import ServerSpec
 from rassumfrassum.strategy import (
     METHODS,
@@ -364,4 +370,119 @@ assert pr('textDocument/references', [PayloadItem(None, s1, False)]) == (
     False,
 )
 assert pr('x/ext', [PayloadItem({}, s1, False)]) == ({}, False)
+
+
+# Capability merges, one assert per SPEC-RA §5 row (RA-7)
+def cm(key, *vals, routes=NO_ROUTES):
+    servers = (s1, s2, s3)
+    return CAP_MERGES[key](list(zip(servers, vals)), routes)
+
+
+# Principles: false+true -> true, false only -> omitted, no workDoneProgress
+assert cm('hoverProvider', False, True) is True
+assert cm('hoverProvider', False) is None
+assert cm('referencesProvider', {'workDoneProgress': True}) is True
+assert clean_cap({'workDoneProgress': True}) is True
+assert clean_cap({'id': 'x', 'documentSelector': [], 'a': 1}) == {'a': 1}
+assert clean_cap(False) is None and clean_cap(None) is None
+# Chosen verbatim minus workDoneProgress
+assert cm(
+    'renameProvider',
+    {'prepareProvider': True, 'workDoneProgress': True},
+    {'prepareProvider': False},
+) == {'prepareProvider': True}
+assert cm('colorProvider', True) is True
+assert cm('documentFormattingProvider') is None
+# completion: triggers ordered union, resolve any, allCommitCharacters
+# highest-ranked, labelDetailsSupport any
+got = cm(
+    'completionProvider',
+    {'triggerCharacters': ['.', ':'], 'allCommitCharacters': ['(']},
+    {
+        'triggerCharacters': [':', '>'],
+        'resolveProvider': True,
+        'allCommitCharacters': [';'],
+        'completionItem': {'labelDetailsSupport': True},
+        'workDoneProgress': True,
+    },
+)
+assert got == {
+    'triggerCharacters': ['.', ':', '>'],
+    'resolveProvider': True,
+    'allCommitCharacters': ['('],
+    'completionItem': {'labelDetailsSupport': True},
+}, got
+assert cm('completionProvider', {}, {'workDoneProgress': True}) is True
+# codeAction: kinds union via keeps_kind; omitted if one target is
+# true or kind-less; resolve any; documentation union
+got = cm(
+    'codeActionProvider',
+    {'codeActionKinds': ['quickfix', 'refactor']},
+    {'codeActionKinds': ['source', 'quickfix'], 'resolveProvider': True},
+)
+assert got == {
+    'codeActionKinds': ['quickfix', 'refactor', 'source'],
+    'resolveProvider': True,
+}, got
+
+
+class NoRefactorFromS1(FakeRoutes):
+    def keeps_kind(self, server, kind):
+        return not (server is s1 and kind == 'refactor')
+
+
+got = cm(
+    'codeActionProvider',
+    {'codeActionKinds': ['quickfix', 'refactor']},
+    {'codeActionKinds': ['source']},
+    routes=NoRefactorFromS1({}),
+)
+assert got == {'codeActionKinds': ['quickfix', 'source']}, got
+assert cm('codeActionProvider', {'codeActionKinds': ['a']}, True) is True
+assert cm('codeActionProvider', {'codeActionKinds': ['a']}, {}) is True
+doc = {'kind': 'refactor', 'command': {'title': 't', 'command': 'c'}}
+assert cm(
+    'codeActionProvider',
+    {'documentation': [doc]},
+    {'documentation': [doc]},
+) == {'documentation': [doc]}
+# inlayHint / workspaceSymbol: resolveProvider any
+for k in ('inlayHintProvider', 'workspaceSymbolProvider'):
+    assert cm(k, True, {'resolveProvider': True}) == {'resolveProvider': True}
+    assert cm(k, True, {'resolveProvider': False}) is True
+    assert cm(k, False) is None
+# signatureHelp: ordered unions
+assert cm(
+    'signatureHelpProvider',
+    {'triggerCharacters': ['('], 'retriggerCharacters': [',']},
+    {'triggerCharacters': [',', '(']},
+) == {'triggerCharacters': ['(', ','], 'retriggerCharacters': [',']}
+# executeCommand: ordered dedup union
+assert cm(
+    'executeCommandProvider',
+    {'commands': ['a', 'b'], 'workDoneProgress': True},
+    {'commands': ['b', 'c']},
+) == {'commands': ['a', 'b', 'c']}
+# workspace: workspaceFolders any, fileOperations filters union
+f1 = {'pattern': {'glob': '**/*.py'}}
+f2 = {'pattern': {'glob': '**/*.ts'}}
+assert cm(
+    'workspace',
+    {
+        'workspaceFolders': {'supported': False},
+        'fileOperations': {'didRename': {'filters': [f1]}},
+    },
+    {
+        'workspaceFolders': {'supported': True, 'changeNotifications': 'id'},
+        'fileOperations': {'didRename': {'filters': [f2, f1]}},
+    },
+) == {
+    'workspaceFolders': {'supported': True, 'changeNotifications': True},
+    'fileOperations': {'didRename': {'filters': [f1, f2]}},
+}
+# experimental: rank dmerge, primary wins
+assert cm('experimental', {'a': 1}, {'a': 2, 'b': 3}) == {'a': 1, 'b': 3}
+assert cm('positionEncoding', 'utf-8') == 'utf-16'
+for rule in set(CAP_MERGES.values()):
+    rule([], NO_ROUTES)  # total on no targets
 print('merge-unit: ok')

@@ -2411,8 +2411,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §5 rules table and principles (+ C-17, 07 P4)
 **Description:** Add `CAP_MERGES` and the per-rule functions to `merge.py`: any-of, per-field (completion, codeAction incl. `codeActionKinds` via `routes.keeps_kind`, inlayHint/workspaceSymbol `resolveProvider`), union (signatureHelp triggers, `executeCommandProvider.commands` ordered dedup), chosen verbatim minus `workDoneProgress`, `workspace.*` any/union, `experimental` rank-dmerge, `positionEncoding` fixed. Principles: omit unsupported (never `false`), strip `workDoneProgress` (all `{}` → `true`), drop static-registration `id`/`documentSelector`. Pure, not wired.
 **Acceptance criteria:**
-- [ ] `merge-unit` has one assert per §5 row, incl. `keeps_kind` filtering and `codeActionKinds` omitted when one target is `true`/kind-less.
-- [ ] `merge-unit`: `false`+`true` → `true`; `false` only → key absent; no `workDoneProgress` survives.
+- [x] `merge-unit` has one assert per §5 row, incl. `keeps_kind` filtering and `codeActionKinds` omitted when one target is `true`/kind-less.
+- [x] `merge-unit`: `false`+`true` → `true`; `false` only → key absent; no `workDoneProgress` survives.
 **Verification:** `bash test/merge-unit/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-3
 **Files likely touched:** `src/rassumfrassum/merge.py`, `test/merge-unit/check.py`.

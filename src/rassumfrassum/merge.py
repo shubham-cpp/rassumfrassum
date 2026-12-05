@@ -11,7 +11,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from .strategy import MethodSpec
+from .serverspec import supported
+from .strategy import MethodSpec, Routes
 from .util import dmerge
 
 
@@ -161,4 +162,234 @@ MERGES: dict[str, Callable[[Sequence[Item], MergeCtx], Any]] = {
     'generic': merge_generic,
     'pull_diagnostics': merge_pull_diagnostics,
     'workspace_symbols': merge_workspace_symbols,
+}
+
+
+# Capability merges (SPEC-RA §5).  Each rule takes the advertised
+# values of targets_K as (server, value) pairs in rank order and the
+# logic's routes; it returns the merged value, or None to omit K.
+
+Cap = list[tuple[Any, Any]]
+_NOT_OPTIONS = ('workDoneProgress', 'id', 'documentSelector')
+
+
+def clean_cap(value: Any) -> Any:
+    """VALUE without workDoneProgress and static-registration keys;
+    None if it means no support, True for an options object left
+    empty."""
+    if not supported(value):
+        return None
+    if not isinstance(value, dict):
+        return value
+    out = {k: v for k, v in value.items() if k not in _NOT_OPTIONS}
+    return out or True
+
+
+def _opts(vals: Cap) -> list[tuple[Any, dict]]:
+    """The supported values as (server, options dict) pairs; true and
+    other non-objects give {}."""
+    out = []
+    for srv, v in vals:
+        v = clean_cap(v)
+        if v is not None:
+            out.append((srv, v if isinstance(v, dict) else {}))
+    return out
+
+
+def _union(lists: Any) -> list:
+    """Ordered dedup union of the lists in LISTS; non-lists skipped."""
+    out: list = []
+    seen: set[str] = set()
+    for lst in lists:
+        for x in lst if isinstance(lst, list) else []:
+            if (k := _canon(x)) not in seen:
+                seen.add(k)
+                out.append(x)
+    return out
+
+
+def _rest(opts: list[tuple[Any, dict]], known: tuple[str, ...]) -> dict:
+    """The keys of OPTS outside KNOWN, dmerged by rank (primary wins)."""
+    acc: dict = {}
+    for _, o in opts:
+        acc = dmerge(acc, {k: v for k, v in o.items() if k not in known})
+    return acc
+
+
+def _finish(out: dict) -> Any:
+    return {k: v for k, v in out.items() if v not in (None, [])} or True
+
+
+def cap_any(vals: Cap, routes: Routes) -> Any:
+    """true if any target supports K."""
+    return True if _opts(vals) else None
+
+
+def cap_chosen(vals: Cap, routes: Routes) -> Any:
+    """The chosen (first) target's value."""
+    return clean_cap(vals[0][1]) if vals else None
+
+
+def cap_resolve(vals: Cap, routes: Routes) -> Any:
+    """Options whose only merged field is resolveProvider (any)."""
+    opts = _opts(vals)
+    if not opts:
+        return None
+    out = _rest(opts, ('resolveProvider',))
+    out['resolveProvider'] = (
+        any(o.get('resolveProvider') for _, o in opts) or None
+    )
+    return _finish(out)
+
+
+def cap_completion(vals: Cap, routes: Routes) -> Any:
+    opts = _opts(vals)
+    if not opts:
+        return None
+    known = (
+        'triggerCharacters',
+        'resolveProvider',
+        'allCommitCharacters',
+        'completionItem',
+    )
+    out = _rest(opts, known)
+    out['triggerCharacters'] = _union(
+        o.get('triggerCharacters') for _, o in opts
+    )
+    out['resolveProvider'] = (
+        any(o.get('resolveProvider') for _, o in opts) or None
+    )
+    out['allCommitCharacters'] = next(
+        (
+            o['allCommitCharacters']
+            for _, o in opts
+            if 'allCommitCharacters' in o
+        ),
+        None,
+    )
+    if any(
+        (o.get('completionItem') or {}).get('labelDetailsSupport')
+        for _, o in opts
+    ):
+        out['completionItem'] = {'labelDetailsSupport': True}
+    return _finish(out)
+
+
+def cap_code_action(vals: Cap, routes: Routes) -> Any:
+    opts = _opts(vals)
+    if not opts:
+        return None
+    out = _rest(opts, ('codeActionKinds', 'resolveProvider', 'documentation'))
+    if all(isinstance(o.get('codeActionKinds'), list) for _, o in opts):
+        out['codeActionKinds'] = _union(
+            [k for k in o['codeActionKinds'] if routes.keeps_kind(srv, k)]
+            for srv, o in opts
+        )
+    out['resolveProvider'] = (
+        any(o.get('resolveProvider') for _, o in opts) or None
+    )
+    out['documentation'] = _union(o.get('documentation') for _, o in opts)
+    return _finish(out)
+
+
+def cap_signature_help(vals: Cap, routes: Routes) -> Any:
+    opts = _opts(vals)
+    if not opts:
+        return None
+    known = ('triggerCharacters', 'retriggerCharacters')
+    out = _rest(opts, known)
+    for k in known:
+        out[k] = _union(o.get(k) for _, o in opts)
+    return _finish(out)
+
+
+def cap_execute_command(vals: Cap, routes: Routes) -> Any:
+    opts = _opts(vals)
+    if not opts:
+        return None
+    return {'commands': _union(o.get('commands') for _, o in opts)}
+
+
+def cap_workspace(vals: Cap, routes: Routes) -> Any:
+    """workspace.workspaceFolders any; fileOperations.* filters union;
+    other keys dmerged by rank."""
+    ws = [(srv, v) for srv, v in vals if isinstance(v, dict)]
+    if not ws:
+        return None
+    out = _rest(ws, ('workspaceFolders', 'fileOperations'))
+    folders = [
+        v['workspaceFolders']
+        for _, v in ws
+        if isinstance(v.get('workspaceFolders'), dict)
+    ]
+    if any(f.get('supported') for f in folders):
+        wf: dict = {'supported': True}
+        if any(f.get('changeNotifications') for f in folders):
+            wf['changeNotifications'] = True
+        out['workspaceFolders'] = wf
+    ops: dict = {}
+    for _, v in ws:
+        fo = v.get('fileOperations')
+        for op, o in fo.items() if isinstance(fo, dict) else ():
+            if isinstance(o, dict) and isinstance(o.get('filters'), list):
+                ops.setdefault(op, []).append(o['filters'])
+    if ops:
+        out['fileOperations'] = {
+            op: {'filters': _union(fs)} for op, fs in ops.items()
+        }
+    return out or None
+
+
+def cap_experimental(vals: Cap, routes: Routes) -> Any:
+    """dmerged by rank, the primary winning."""
+    acc: dict = {}
+    for _, v in vals:
+        if isinstance(v, dict):
+            acc = dmerge(acc, v)
+    return acc or None
+
+
+def cap_position_encoding(vals: Cap, routes: Routes) -> Any:
+    return 'utf-16'
+
+
+_ANY = (
+    'hoverProvider',
+    'documentHighlightProvider',
+    'selectionRangeProvider',
+    'definitionProvider',
+    'declarationProvider',
+    'typeDefinitionProvider',
+    'implementationProvider',
+    'referencesProvider',
+)
+_CHOSEN = (
+    'renameProvider',
+    'documentFormattingProvider',
+    'documentRangeFormattingProvider',
+    'documentOnTypeFormattingProvider',
+    'documentSymbolProvider',
+    'semanticTokensProvider',
+    'codeLensProvider',
+    'documentLinkProvider',
+    'foldingRangeProvider',
+    'colorProvider',
+    'linkedEditingRangeProvider',
+    'callHierarchyProvider',
+    'typeHierarchyProvider',
+    'inlineCompletionProvider',
+)
+
+CAP_MERGES: dict[str, Callable[[Cap, Routes], Any]] = {
+    **{k: cap_any for k in _ANY},
+    **{k: cap_chosen for k in _CHOSEN},
+    'completionProvider': cap_completion,
+    'codeActionProvider': cap_code_action,
+    'inlayHintProvider': cap_resolve,
+    'workspaceSymbolProvider': cap_resolve,
+    'signatureHelpProvider': cap_signature_help,
+    'executeCommandProvider': cap_execute_command,
+    'workspace': cap_workspace,
+    'experimental': cap_experimental,
+    'positionEncoding': cap_position_encoding,
 }
