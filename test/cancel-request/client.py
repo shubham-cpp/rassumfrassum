@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 Test client for $/cancelRequest handling.
-Verifies that cancelled requests don't get responses and that
-the cancel notification is properly forwarded to servers.
+Verifies that a cancelled request gets exactly one reply, -32800
+from rass, that the servers' late responses don't reach the client,
+and that the cancel notification is properly forwarded to servers.
 """
 
 import asyncio
@@ -32,26 +33,27 @@ async def main():
     log("client", f"Sending $/cancelRequest for request {req_id}")
     await client.notify('$/cancelRequest', {'id': req_id})
 
-    # Read the next two messages - should be $/yeahGotIt notifications
-    # Using read_message() instead of read_notification() to catch any
-    # buggy response that might slip through from rass
-    log("client", "Waiting for first $/yeahGotIt notification...")
-    msg1 = await client.read_message(timeout_sec=1.0)
-    assert 'method' in msg1, f"Expected notification, got: {msg1}"
-    assert msg1['method'] == '$/yeahGotIt', f"Expected $/yeahGotIt, got {msg1['method']}"
-    server1 = msg1['params'].get('server')
-    log("client", f"Got $/yeahGotIt from {server1}")
-
-    log("client", "Waiting for second $/yeahGotIt notification...")
-    msg2 = await client.read_message(timeout_sec=1.0)
-    assert 'method' in msg2, f"Expected notification, got: {msg2}"
-    assert msg2['method'] == '$/yeahGotIt', f"Expected $/yeahGotIt, got {msg2['method']}"
-    server2 = msg2['params'].get('server')
-    log("client", f"Got $/yeahGotIt from {server2}")
+    # Read the next three messages, in any order: one -32800 reply
+    # to the cancelled request (rass answers it, see U2) and a
+    # $/yeahGotIt from each server.  read_message() catches any
+    # other message that might slip through from rass.
+    servers = set()
+    replies = []
+    for _ in range(3):
+        msg = await client.read_message(timeout_sec=1.0)
+        if msg.get('method') == '$/yeahGotIt':
+            server = msg['params'].get('server')
+            log("client", f"Got $/yeahGotIt from {server}")
+            servers.add(server)
+        else:
+            assert msg.get('id') == req_id, f"Unexpected message: {msg}"
+            log("client", f"Got reply to cancelled request: {msg}")
+            replies.append(msg)
 
     # Verify we got one from each server
-    servers = {server1, server2}
     assert servers == {'s1', 's2'}, f"Expected notifications from s1 and s2, got {servers}"
+    assert len(replies) == 1, f"Expected one reply, got {replies}"
+    assert replies[0].get('error', {}).get('code') == -32800, replies[0]
 
     # Now try to read another message - should timeout
     # The servers will actually respond to the completion (they're allowed to even

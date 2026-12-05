@@ -31,6 +31,9 @@ ReqId = str | int
 # How long the client's 'shutdown' waits for the servers' replies
 SHUTDOWN_REPLY_TIMEOUT_S = 2.0
 
+# What a cancelled request gets.  Late server replies are dropped.
+REQUEST_CANCELLED_ERROR = {"code": -32800, "message": "[rass] request cancelled"}
+
 # After the client's 'exit' (or EOF), how long each reaping step
 # waits: servers get this long to exit, then SIGTERM, then SIGKILL
 EXIT_GRACE_S = 1.0
@@ -590,14 +593,26 @@ async def run_multiplexer(
                         if probe:
                             # Prevents responses to the cancelled
                             # request from making it to the client...
-                            _, _, target_procs = inflight_requests.pop(
-                                cancelled_id
+                            cancelled_method, _, target_procs = (
+                                inflight_requests.pop(cancelled_id)
                             )
                             # ...but still forward $/cancelRequest to
                             # servers that got the request, of course.
                             for p in target_procs:
                                 await write_lsp_message(p.stdin, msg)
                                 log_message(f"[{p.name}] -->", msg, method)
+                            # The client still gets exactly one reply:
+                            # this one, not the aggregation timer's.
+                            ag = response_aggregations.pop(cancelled_id, None)
+                            if ag:
+                                if ag.timeout_task:
+                                    ag.timeout_task.cancel()
+                                ag.dispatched = "cancelled"
+                            await _respond_to_client(
+                                cancelled_id,
+                                {"error": REQUEST_CANCELLED_ERROR},
+                                cancelled_method,
+                            )
                     else:
                         await logic.on_client_notification(
                             method, msg.get("params", {})
