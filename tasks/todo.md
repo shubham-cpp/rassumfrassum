@@ -923,11 +923,11 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
 **Scope:** XS.
 
 ### Checkpoint: end of server-spec
-- [ ] All server-spec scenarios pass, plus the existing suite. Raw lint and types clean.
-- [ ] The 3.10 lane is green (G11): `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh`.
-- [ ] `grep -n 'sys.exit\|importlib' src/rassumfrassum/rassum.py` is empty.
-- [ ] `grep -rn '_preset_module\|RESERVED_KEYS\|register_spec_key' src/` is empty.
-- [ ] Every capability-map "server-spec (1)" behaviour change is verified, with no existing scenario edited:
+- [x] All server-spec scenarios pass, plus the existing suite. Raw lint and types clean.
+- [x] The 3.10 lane is green (G11): `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh`.
+- [x] `grep -n 'sys.exit\|importlib' src/rassumfrassum/rassum.py` is empty.
+- [x] `grep -rn '_preset_module\|RESERVED_KEYS\|register_spec_key' src/` is empty.
+- [x] Every capability-map "server-spec (1)" behaviour change is verified, with no existing scenario edited:
   - labels lose `#N` (and the SS-0 side effects);
   - `false` and `{}` caps;
   - overlay aliases;
@@ -940,7 +940,7 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
   - unknown `--logic-class` exits 2.
 - [ ] USER GATE (work may continue): the five `kate-*.py` presets run under `lspprobe.py` from the worktree (`PYTHONPATH=src`).
 - [ ] USER GATE (work may continue): CI matrix (push and `workflow_dispatch` on the fork). If declined, skipped and noted.
-- [ ] Tag `step-1a-end` on `kate-impl`.
+- [x] Tag `step-1a-end` on `kate-impl`.
 - [ ] USER GATE (promote; blocks LG): after SS-12 if accepted, `git merge --ff-only kate-impl` on `kate-improvements` in the main tree.
 
 ---
