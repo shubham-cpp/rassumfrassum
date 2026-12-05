@@ -688,6 +688,7 @@ class LspLogic:
         if method == 'textDocument/didClose':
             uri = params["textDocument"]["uri"]
             close_state(uri)
+            self.resolve_stash.drop_uri(uri)
             await forward_all()
         elif method == 'textDocument/didOpen':
             uri = params["textDocument"]["uri"]
@@ -1054,10 +1055,10 @@ class LspLogic:
         return False
 
     def stats(self) -> dict[str, int]:
-        """Live aggregations and stashed items, for scenario logic."""
+        """Live aggregations and resolve tokens, for scenario logic."""
         return {
             'aggregations': self.aggregation_count(),
-            'stash': len(self.stash),
+            'stash': self.resolve_stash.size(),
         }
 
     def process_responses(

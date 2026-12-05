@@ -2572,8 +2572,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §7 lifetime, §10 `stats()` (+ OQ7, Behaviour change 9)
 **Description:** `didClose` calls `ResolveStash.drop_uri(uri)`; `stats()` reports `stash: size()`; tardy responses never reach step 5, so they stash nothing. `didChange` touches nothing in `ResolveStash`. (The int lean-id stash, `stashed_items` and their `didChange`/`didClose` clearing still serve codeAction and diagnostics; RA-26 removes them.)
 **Acceptance criteria:**
-- [ ] `aggregation-hygiene` gains: `stats()` returns `stash`; a tardy s2 completion leaves `stash` unchanged; `didClose` of the document shrinks `stash` by that document's entries.
-- [ ] `resolve-routing-generalized` gains: a resolve of a token from a closed document follows the miss rule (exactly one reply).
+- [x] `aggregation-hygiene` gains: `stats()` returns `stash`; a tardy s2 completion leaves `stash` unchanged; `didClose` of the document shrinks `stash` by that document's entries.
+- [x] `resolve-routing-generalized` gains: a resolve of a token from a closed document follows the miss rule (exactly one reply).
 **Verification:** `bash test/aggregation-hygiene/run.sh`; `bash test/resolve-routing-generalized/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-20a
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/rassum.py` (stats callable), `test/aggregation-hygiene/client.py`, `test/resolve-routing-generalized/client.py`.

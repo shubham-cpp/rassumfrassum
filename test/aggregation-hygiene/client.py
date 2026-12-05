@@ -17,6 +17,10 @@ def hover_at(line):
     }
 
 
+def items(result):
+    return result['items'] if isinstance(result, dict) else result
+
+
 async def main():
     client = await LspTestEndpoint.create()
     await client.initialize()
@@ -55,6 +59,46 @@ async def main():
     stats = await client.read_response(await client.request('rass/stats'))
     assert stats['result']['aggregations'] == 0, stats
     log('client', f"aggregations={stats['result']['aggregations']}")
+    assert stats['result']['stash'] == 0, stats
+
+    # The resolve stash: only answers that reach the client stash
+    for name in ('a.py', 'b.py'):
+        await client.notify(
+            'textDocument/didOpen',
+            {
+                'textDocument': {
+                    'uri': f'file:///tmp/{name}',
+                    'languageId': 'python',
+                    'version': 1,
+                    'text': 'x\n',
+                }
+            },
+        )
+
+    async def stash():
+        got = await client.read_response(await client.request('rass/stats'))
+        return got['result']['stash']
+
+    # s2 is late for a.py: its tardy reply stashes nothing
+    got = await client.read_response(
+        await client.request('textDocument/completion', hover_at(1))
+    )
+    assert len(items(got['result'])) == 2, got
+    assert await stash() == 2
+    await asyncio.sleep(1.0)
+    assert await stash() == 2
+    params = {**hover_at(0), 'textDocument': {'uri': 'file:///tmp/b.py'}}
+    got = await client.read_response(
+        await client.request('textDocument/completion', params)
+    )
+    assert len(items(got['result'])) == 5, got
+    assert await stash() == 7
+    # didClose drops that document's entries only
+    await client.notify(
+        'textDocument/didClose', {'textDocument': {'uri': 'file:///tmp/a.py'}}
+    )
+    assert await stash() == 5
+    log('client', 'stash: tardy replies add nothing, didClose drops')
     await client.byebye()
 
 

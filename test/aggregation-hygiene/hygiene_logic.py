@@ -1,7 +1,9 @@
 """aggregation-hygiene: hover fans out with a short timeout; ready()
 dispatches early on 'early', shortens the wait on 'grace' and
-may not lengthen it on 'long';
+may not lengthen it on 'long'; completion waits 1 s too;
 'rass/stats' answers stats()."""
+
+import dataclasses
 
 from rassumfrassum.frassum import DirectResponse, LspLogic
 from rassumfrassum.strategy import MethodSpec, Strategy
@@ -18,7 +20,10 @@ class HygieneLogic(LspLogic):
     def method_spec(self, method):
         if method == 'textDocument/hover':
             return HOVER
-        return super().method_spec(method)
+        spec = super().method_spec(method)
+        if method == 'textDocument/completion':
+            return dataclasses.replace(spec, timeout_ms=1000)
+        return spec
 
     def ready(self, method, items, outstanding):
         texts = {_text(it) for it in items}

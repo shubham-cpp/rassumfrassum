@@ -100,6 +100,17 @@ async def main():
         assert res['detail'] == "s1|'ABSENT'|None", res
     log('client', 'an evicted token follows the miss rule')
 
+    # A token from a closed document misses too
+    got = await ask(client, 'textDocument/completion', COMPLETE)
+    item = {i['label']: i for i in got['result']['items']}['s1-dict']
+    await client.notify('textDocument/didClose', {'textDocument': {'uri': URI}})
+    res = (await ask(client, 'completionItem/resolve', kate(item)))['result']
+    if MODE == 'both':
+        assert res == kate(item), res
+    else:
+        assert res['detail'] == "s1|'ABSENT'|None", res
+    log('client', 'a closed document\'s token follows the miss rule')
+
     # Garbage: exactly one reply.  With two resolvers, an echo; with
     # one, that resolver, a foreign token removed
     for data in ([], 'junk', {'$rass': 10**9}):
