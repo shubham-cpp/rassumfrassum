@@ -12,6 +12,7 @@ from typing import Any, TypeGuard, cast
 from urllib.parse import unquote, urlparse
 
 from .json import JSON
+from .logsetup import attribute_message
 from .serverspec import ServerSpec, default_label, supported
 from .util import (
     debug,
@@ -502,6 +503,7 @@ class LspLogic:
             DirectResponse to send immediately without forwarding, or
             None to forward the request normally
         """
+        self._attribute(method, params, source)
         # Track file watcher registrations
         if method == "client/registerCapability" and (
             registrations := params.get("registrations")
@@ -591,7 +593,14 @@ class LspLogic:
             method = '$/streamDiagnostics'
 
         # Forward other notifications immediately
+        self._attribute(method, params, source)
         await self.notify_client(method, params)
+
+    def _attribute(self, method: str, params: JSON, source: Server) -> None:
+        """Name the server in human-facing messages, when there is more
+        than one to tell apart (SPEC-logging §7)."""
+        if len(self.servers) >= 2:
+            attribute_message(method, params, source.label)
 
     async def on_server_response(
         self,

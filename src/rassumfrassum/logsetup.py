@@ -119,3 +119,26 @@ def protect_stdout() -> BinaryIO:
 def protocol_out() -> BinaryIO | None:
     """The protected protocol stdout, once protect_stdout() has run."""
     return _proto
+
+
+# Messages a server sends for a human to read (SPEC-logging §7)
+ATTRIBUTED_METHODS = frozenset(
+    {
+        'window/logMessage',
+        '$/logTrace',
+        'window/showMessage',
+        'window/showMessageRequest',
+    }
+)
+
+
+def attribute_message(method: str, params: object, label: str) -> None:
+    """Prefix PARAMS['message'] with '[LABEL] ' in place, for the
+    methods in ATTRIBUTED_METHODS.  Idempotent; everything else in
+    PARAMS ($/logTrace 'verbose', 'type', 'actions') is untouched."""
+    if method not in ATTRIBUTED_METHODS or not isinstance(params, dict):
+        return
+    msg = params.get('message')
+    prefix = f'[{label}] '
+    if isinstance(msg, str) and not msg.startswith(prefix):
+        params['message'] = prefix + msg

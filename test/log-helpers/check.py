@@ -167,6 +167,23 @@ def check_exit_report() -> None:
     assert r.endswith('  | LATE-LINE'), r
 
 
+def check_attribution() -> None:
+    from rassumfrassum.logsetup import attribute_message
+
+    p = {'type': 5, 'message': 'hello', 'verbose': 'v'}
+    attribute_message('$/logTrace', p, 's1')
+    attribute_message('$/logTrace', p, 's1')
+    assert p == {'type': 5, 'message': '[s1] hello', 'verbose': 'v'}, p
+    q = {'message': 'hi', 'actions': [{'title': 'ok'}]}
+    attribute_message('window/showMessageRequest', q, 's2')
+    assert q == {'message': '[s2] hi', 'actions': [{'title': 'ok'}]}, q
+    r = {'message': 'x'}
+    attribute_message('textDocument/publishDiagnostics', r, 's1')
+    assert r == {'message': 'x'}, r
+    for odd in (None, [], {'message': 3}, {}):
+        attribute_message('window/logMessage', odd, 's1')  # no raise
+
+
 def main() -> None:
     check_fatal_at_silent()
     check_ring()
@@ -175,6 +192,7 @@ def main() -> None:
     check_sink_levels()
     check_sink_open_error()
     check_sink_write_error()
+    check_attribution()
     print('PASS')
 
 

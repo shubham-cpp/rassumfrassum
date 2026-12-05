@@ -1137,9 +1137,9 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
   - Call it in `frassum.py` before forwarding server notifications (`on_server_notification`, around `:444-514`) and in `on_server_request` for `showMessageRequest`, only when `len(self.servers) >= 2`.
   - `$/logTrace` `verbose` is left untouched.
 **Acceptance criteria:**
-- [ ] The scenario passes, and fails before this task (no prefix).
-- [ ] The single-server and dropped-optional runs are unprefixed.
-- [ ] Applying attribution twice gives one prefix (unit assert in `log-helpers`).
+- [x] The scenario passes, and fails before this task (no prefix).
+- [x] The single-server and dropped-optional runs are unprefixed.
+- [x] Applying attribution twice gives one prefix (unit assert in `log-helpers`).
 **Verification:** `bash test/message-attribution/run.sh`; `bash test/log-helpers/run.sh`; std checks 1–3.
 **Dependencies:** LG-2 (`logsetup.py`), SS-4 (labels), SS-10 (optional drop); LG-0 signed off.
 **Files likely touched:** `src/rassumfrassum/logsetup.py`, `src/rassumfrassum/frassum.py`, `test/message-attribution/{run.sh,client.py,server.py,toys.py}`, `test/log-helpers/check.py`.
