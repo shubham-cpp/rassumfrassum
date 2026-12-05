@@ -1110,7 +1110,7 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
     - `dup2(2, 1)`, or devnull if fd 2 is bad;
     - `sys.stdout = sys.stderr`;
     - binary mode on Windows.
-  - `stdio.create_stdout_writer(proto: BinaryIO | None = None)`. `None` keeps today's behaviour for `test2.py` (LG-0). `_WindowsStdoutWriter` (`stdio.py:53-88`) writes to `proto` instead of `sys.stdout.buffer` (`:75-76`).
+  - `stdio.create_stdout_writer(proto: BinaryIO | None = None)`. `None` keeps today's behaviour for `test2.py` (LG-0). `_ThreadedStdoutWriter` (formerly `_WindowsStdoutWriter`) writes to `proto` instead of `sys.stdout.buffer` (`:75-76`).
   - `protocol_out()` returns the protected stdout file, for `rass check`.
   - If `dup` fails, call `fatal("stdout is closed; no protocol channel")` and exit 1.
 **Acceptance criteria:**
