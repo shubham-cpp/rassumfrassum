@@ -33,7 +33,6 @@ from .logsetup import flush_logs
 from .protocol import (
     INTERNAL_ERROR,
     INVALID_REQUEST,
-    METHOD_NOT_FOUND,
     PARSE_ERROR,
     REQUEST_CANCELLED,
     REQUEST_FAILED,
@@ -49,6 +48,7 @@ from .serverspec import (
     launch,
 )
 from .srvstderr import StderrMode, StderrRing, drain_stderr, exit_report
+from .strategy import empty_for
 from .util import debug, error, event, fatal, log, warn
 
 # JSONRPC request IDs can be strings or integers
@@ -810,8 +810,9 @@ async def run_multiplexer(
             )
             return
 
-        # Otherwise, forward to selected servers
-        target_servers = result
+        # Otherwise, forward to selected servers.  A logic class's own
+        # list passes admits() too (SPEC-RA §1, F-14)
+        target_servers = [t for t in result if logic.admits(t, method, params)]
         if target_servers:
             # Send to selected servers; process_request may return
             # per-server params
@@ -837,15 +838,9 @@ async def run_multiplexer(
             ag.deadline_task = asyncio.create_task(request_deadline(ag))
             debug(outstanding_text(ag))
         else:
+            # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
             await _respond_to_client(
-                req_id,
-                {
-                    "error": {
-                        "code": METHOD_NOT_FOUND,
-                        "message": f"[rass] no servers to handle '{method}'",
-                    }
-                },
-                method,
+                req_id, {"result": empty_for(method)}, method
             )
 
     def send_shutdown(proc: InferiorProcess) -> asyncio.Future:

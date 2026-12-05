@@ -2384,7 +2384,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §1 "Logic classes that intercept" (+ R6, D-07, R10)
 **Description:** Regression pin (F-14): RA-2/RA-4's pipeline should already filter a server list returned by an `on_client_request` override through `admits(server, method, params)` before dispatch, and reply `EMPTY[method]` (deep copy) when nothing is left. This task adds the scenario; if it fails, the fix (in the pipeline wrapper) is part of this commit. `intercepts` is read at step 3 only for advertisement (wired in RA-8).
 **Acceptance criteria:**
-- [ ] New scenario `class-fanout-admits`: scenario logic returns `[s1, s2]` for hover and its `admits` refuses s2 for `b.py` → only s1's record has the hover; returning `[s2]` alone on `b.py` → `null`, no record has it.
+- [x] New scenario `class-fanout-admits`: scenario logic returns `[s1, s2]` for hover and its `admits` refuses s2 for `b.py` → only s1's record has the hover; returning `[s2]` alone on `b.py` → `null`, no record has it.
 **Verification:** `bash test/class-fanout-admits/run.sh`; `bash test/vue/run.sh` (77 if node servers missing); full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-4
 **Files likely touched:** `test/class-fanout-admits/` (run.sh, client.py, server.py, logic); `src/rassumfrassum/rassum.py` or the pipeline wrapper in `frassum.py` only if the pin fails.
