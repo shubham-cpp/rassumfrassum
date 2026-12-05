@@ -1,9 +1,11 @@
 """Each bad TOML preset gives exactly one SpecError with a key path."""
 
+import os
 import re
 import sys
 from pathlib import Path
 
+from rassumfrassum.preset import load_preset
 from rassumfrassum.serverspec import SpecError
 from rassumfrassum.tomlpreset import load_toml
 
@@ -190,4 +192,66 @@ good.write_text(
 data = load_toml(str(good))
 assert data['servers'][0]['languages'] == ['python'], data
 print('ok good.toml')
+
+
+# Through the full loader: owner (server-spec) errors carry the key path
+# once; keys of owners not yet landed are refused (TP-5).
+def owner_error(name: str, text: str) -> str:
+    path = tmp / name
+    path.write_text(text)
+    try:
+        load_preset(str(path))
+    except SpecError as e:
+        assert str(e).startswith(f'{path}: '), str(e)
+        assert str(e).count(str(path)) == 1, str(e)
+        return str(e)[len(f'{path}: ') :]
+    raise AssertionError(f'{name}: no error')
+
+
+S3 = 'version = 1\n' + '[[servers]]\ncmd = ["a"]\n' * 2
+got = owner_error('owner.toml', S3 + '[[servers]]\nname = "a b"\ncmd = ["c"]\n')
+assert got.startswith("servers[2]: 'name' 'a b' must be"), got
+print('ok owner.toml')
+got = owner_error('emptycmd.toml', 'version = 1\n[[servers]]\ncmd = []\n')
+assert got == "servers[0]: 'cmd' must not be empty", got
+print('ok emptycmd.toml')
+got = owner_error(
+    'lang.toml', S3.replace('["a"]', '["a"]\nlanguages = ["c"]', 1)
+)
+assert got == (
+    "servers[0]: server 'a': key 'languages' is provided by doc-filters, "
+    'not available yet'
+), got
+print('ok lang.toml')
+got = owner_error('routes.toml', 'version = 1\n[routes]\nhover = "all"\n')
+assert got == 'routes: provided by preset-routing, not available yet', got
+print('ok routes.toml')
+got = owner_error(
+    'alias.toml', 'version = 1\n[language_aliases]\njs = "javascript"\n'
+)
+assert got == 'language_aliases: provided by doc-filters, not available yet', (
+    got
+)
+print('ok alias.toml')
+got = owner_error(
+    'logic.toml', 'version = 1\nlogic_class = "no_such_rass_mod.X"\n'
+)
+assert got.startswith('logic_class: cannot import no_such_rass_mod'), got
+print('ok logic_class.toml')
+got = owner_error('logic2.toml', 'version = 1\nlogic_class = "os.path"\n')
+assert got == 'logic_class: not a subclass of LspLogic', got
+print('ok logic_class2.toml')
+lc = tmp / 'lc.toml'
+lc.write_text(
+    'version = 1\nlogic_class = "rassumfrassum.presets.tslint.TypeScriptLogic"\n'
+)
+from rassumfrassum.presets.tslint import TypeScriptLogic
+
+assert load_preset(str(lc)).logic_class is TypeScriptLogic
+print('ok logic_class resolves')
+
+# A name ending in .toml is a path even without a '/' (§4 rule 1).
+os.chdir(tmp)
+assert load_preset('lc.toml').path == str(lc)
+print('ok bare .toml name is a path')
 print('all ok')

@@ -1,5 +1,6 @@
 """Preset loading and management for rassumfrassum."""
 
+import importlib
 import importlib.util
 import itertools
 import os
@@ -9,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 
+from . import frassum
 from .frassum import LspLogic
 from .serverspec import SpecError
 
@@ -28,7 +30,37 @@ class Preset:
 def looks_like_path(s: str) -> bool:
     """Whether S names a preset file rather than a preset name."""
     seps = {'/', os.sep, os.altsep} - {None}
-    return any(sep in s for sep in seps) or s.endswith('.py')
+    return any(sep in s for sep in seps) or s.endswith(('.py', '.toml'))
+
+
+def resolve_logic_class(name: str, what: str = '') -> type[LspLogic]:
+    """The logic class a --logic-class NAME means.
+
+    A bare name is looked up in `frassum`; a dotted `pkg.mod.Class` is
+    imported.  Anything that is not an LspLogic subclass is a SpecError
+    whose text starts with WHAT (default `--logic-class NAME`)."""
+    what = what or f'--logic-class {name}'
+    if '.' in name:
+        module_name, attr = name.rsplit('.', 1)
+        try:
+            module = importlib.import_module(module_name)
+        except ImportError as e:
+            raise SpecError(
+                f"{what}: cannot import {module_name}: {e}"
+            ) from None
+    else:
+        module, attr = frassum, name
+    cls = getattr(module, attr, None)
+    if not (isinstance(cls, type) and issubclass(cls, LspLogic)):
+        raise SpecError(
+            f"{what}: not a subclass of LspLogic"
+            + (
+                ""
+                if cls is not None
+                else f" (no {attr!r} in {module.__name__})"
+            )
+        )
+    return cls
 
 
 def _get_config_dirs() -> list[Path]:
@@ -107,6 +139,18 @@ def _apply_path_prepend(entries: list[str]) -> None:
         os.environ['PATH'] = os.pathsep.join(new + parts)
 
 
+def server_origins(preset: Preset) -> list[str]:
+    """Error-message prefixes for PRESET's server entries, one each."""
+    if preset.path.endswith('.toml'):
+        return [
+            f'{preset.path}: servers[{i}]' for i in range(len(preset.servers))
+        ]
+    where = os.path.basename(preset.path)
+    return [
+        f'preset {where} servers()[{i}]' for i in range(len(preset.servers))
+    ]
+
+
 def load_preset(name_or_path: str) -> Preset:
     """
     Load preset by name or file path.
@@ -118,6 +162,10 @@ def load_preset(name_or_path: str) -> Preset:
     Raise `SpecError` for a missing preset or an invalid preset value.
     """
     path = _find_preset(name_or_path)
+    if path.endswith('.toml'):
+        from .tomlpreset import load_toml_preset
+
+        return load_toml_preset(path)
     module = _import_file(path)
     where = os.path.basename(path)
 

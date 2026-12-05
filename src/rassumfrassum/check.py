@@ -32,7 +32,7 @@ from .json import encode_message, read_message
 from .logsetup import protect_stdout
 from .main import build_parser as main_parser
 from .main import parse_server_commands, resolve_logic_class
-from .preset import _find_preset, _get_config_dirs, load_preset
+from .preset import _find_preset, _get_config_dirs, load_preset, server_origins
 from .rassum import (
     DEATH_GRACE_S,
     EXIT_GRACE_S,
@@ -565,6 +565,9 @@ async def run(report: Report, commands: list[list[str]]) -> int:
             return 0
         try:
             preset = load_preset(path)
+        except SpecError as e:
+            report.add('error', 'PRESET_IMPORT_ERROR', None, str(e))
+            return 0
         except Exception as e:  # noqa: BLE001 (the preset's own code)
             report.add(
                 'error',
@@ -588,10 +591,7 @@ async def run(report: Report, commands: list[list[str]]) -> int:
         }
         entries = list(preset.servers)
         preset_routes = getattr(preset, 'routes', None)
-        where = os.path.basename(preset.path)
-        origins = [
-            f'preset {where} servers()[{i}]' for i in range(len(entries))
-        ]
+        origins = server_origins(preset)
     else:
         base = LspLogic
         preset_routes = None

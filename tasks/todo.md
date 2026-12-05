@@ -3665,8 +3665,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-toml-presets.md §2 steps 4–5, Code Style (`origin`), §4 rule 1 (path form); SC 2, SC 5
 **Description:** Scenario `toml-preset-basic` first. `run.sh` sources `test/env.sh` (G2, F-2) and sets `XDG_CONFIG_HOME`/`HOME` to `mk_tmp` dirs: `rass ./p.toml` (env.sh's function) with two toy servers runs initialize, hover and shutdown, both servers answer, and rc is 0. Build the Python dict form (servers, `path_prepend`, `logic_class` dotted string) and run server-spec's normaliser with `origin = f'{path}: servers[{i}]'`. `preset.py` treats a name ending in `.toml`, or containing `/` and ending `.toml`, as a TOML path. Add one `toml-validate-errors` row where server-spec rejects an entry and the message carries `servers[2]: …`. Add one more where `rass ./bad.toml --log-level silent` exits 2 with the message on stderr.
 **Acceptance criteria:**
-- [ ] `toml-preset-basic` passes. The owner-error row and the silent-level row pass.
-- [ ] No child is started on any config error (`--pid-file` absent).
+- [x] `toml-preset-basic` passes. The owner-error row and the silent-level row pass.
+- [x] No child is started on any config error (`--pid-file` absent).
 **Verification:** `bash test/toml-preset-basic/run.sh`; `bash test/toml-validate-errors/run.sh`; std checks.
 **Dependencies:** TP-4.
 **Files likely touched:** `src/rassumfrassum/tomlpreset.py`, `src/rassumfrassum/preset.py`, `test/toml-preset-basic/{run.sh,client.py,p.toml}`, `test/toml-validate-errors/*`.

@@ -1,0 +1,10 @@
+# Two toy servers; ${env:...} finds this scenario's files.
+version = 1
+
+[[servers]]
+name = "s1"
+cmd = ["${env:PYTHON}", "${env:TOML_BASIC}/server.py", "--name", "s1"]
+
+[[servers]]
+name = "s2"
+cmd = ["${env:PYTHON}", "${env:TOML_BASIC}/server.py", "--name", "s2"]

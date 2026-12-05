@@ -10,7 +10,8 @@ import os
 import re
 from typing import Any, TypeVar
 
-from .serverspec import SpecError
+from .preset import Preset, _apply_path_prepend, resolve_logic_class
+from .serverspec import SpecError, normalize_servers
 
 VERSION = 1
 
@@ -240,3 +241,37 @@ def load_toml(path: str) -> dict[str, Any]:
     except SpecError as e:
         raise SpecError(f'{path}: {e}') from None
     return data
+
+
+# Keys whose owner module has not landed yet.
+_NOT_YET = {'routes': 'preset-routing', 'language_aliases': 'doc-filters'}
+
+
+def load_toml_preset(path: str) -> Preset:
+    """The `Preset` the TOML file PATH describes.
+
+    Runs the same validators as a `.py` preset before anything else
+    happens, then applies `[env] PATH.prepend`."""
+    data = load_toml(path)
+    for key, owner in _NOT_YET.items():
+        if key in data:
+            raise SpecError(
+                f'{path}: {key}: provided by {owner}, not available yet'
+            )
+    servers = data.get('servers', [])
+    normalize_servers(
+        servers, origins=[f'{path}: servers[{i}]' for i in range(len(servers))]
+    )
+    logic_class = None
+    if 'logic_class' in data:
+        logic_class = resolve_logic_class(
+            data['logic_class'], f'{path}: logic_class'
+        )
+    path_prepend = data.get('env', {}).get('PATH', {}).get('prepend', [])
+    _apply_path_prepend(path_prepend)
+    return Preset(
+        servers=servers,
+        logic_class=logic_class,
+        path=path,
+        path_prepend=path_prepend,
+    )

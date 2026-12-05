@@ -5,15 +5,14 @@ rassumfrassum - A simple LSP multiplexer that forwards JSONRPC messages.
 
 import argparse
 import asyncio
-import importlib
 import os
 import signal
 import sys
 
-from . import __version__, frassum
+from . import __version__
 from .frassum import LspLogic
 from .logsetup import protect_stdout
-from .preset import load_preset
+from .preset import load_preset, resolve_logic_class, server_origins
 from .rassum import run_multiplexer
 from .serverspec import (
     LaunchFailed,
@@ -35,34 +34,6 @@ from .util import (
     set_log_level,
     set_max_log_length,
 )
-
-
-def resolve_logic_class(name: str) -> type[LspLogic]:
-    """The logic class a --logic-class NAME means.
-
-    A bare name is looked up in `frassum`; a dotted `pkg.mod.Class` is
-    imported.  Anything that is not an LspLogic subclass is a SpecError."""
-    if '.' in name:
-        module_name, attr = name.rsplit('.', 1)
-        try:
-            module = importlib.import_module(module_name)
-        except ImportError as e:
-            raise SpecError(
-                f"--logic-class {name}: cannot import {module_name}: {e}"
-            ) from None
-    else:
-        module, attr = frassum, name
-    cls = getattr(module, attr, None)
-    if not (isinstance(cls, type) and issubclass(cls, LspLogic)):
-        raise SpecError(
-            f"--logic-class {name}: not a subclass of LspLogic"
-            + (
-                ""
-                if cls is not None
-                else f" (no {attr!r} in {module.__name__})"
-            )
-        )
-    return cls
 
 
 def parse_server_commands(argv: list[str]) -> tuple[list[str], list[list[str]]]:
@@ -274,10 +245,7 @@ def main(argv=None) -> None:
             sys.exit(2)
         preset_logic_class = preset.logic_class
         entries = list(preset.servers)
-        where = os.path.basename(preset.path)
-        origins = [
-            f"preset {where} servers()[{i}]" for i in range(len(entries))
-        ]
+        origins = server_origins(preset)
     entries += server_commands
     origins += [f"CLI server {i}" for i in range(len(server_commands))]
 
