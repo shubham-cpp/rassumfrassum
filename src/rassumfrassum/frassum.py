@@ -549,7 +549,7 @@ class LspLogic:
             for action in cast(list, payload):
                 self._stash_data(action, server, doc_state)
         elif (
-            method == 'textDocument/diagnostics'
+            method == 'textDocument/diagnostic'
             and (uri := request_params['textDocument']['uri'])
             and (doc_state := self.documents.get(uri))
         ):
