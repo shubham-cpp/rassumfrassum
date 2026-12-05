@@ -25,6 +25,8 @@ def progress(kind):
     value = {'kind': kind}
     if kind == 'begin':
         value['title'] = args.name
+    else:
+        value['message'] = args.name
     return {'method': '$/progress', 'params': {'token': 1, 'value': value}}
 
 

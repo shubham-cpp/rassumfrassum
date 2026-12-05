@@ -67,6 +67,36 @@ async def main():
             client, lambda m: m.get('method') == '$/progress', 'raw'
         )
         assert msg['params']['token'] == 1, msg
+
+    # E-24: the client refuses s1's create; s1's token is then verbatim
+    await client.notify('test/progressBegin', {})
+    seen = 0
+    while seen < 4:
+        msg = await asyncio.wait_for(client.read_message(), 30)
+        seen += 1
+        if msg.get('method') != 'window/workDoneProgress/create':
+            continue
+        if msg['params']['token'].startswith('0:'):
+            await client.send_raw(
+                {
+                    'jsonrpc': '2.0',
+                    'id': msg['id'],
+                    'error': {'code': -32603, 'message': 'no'},
+                }
+            )
+        else:
+            await client.respond(msg['id'], None)
+    req = await client.request('$/test/progressTokens', {})
+    tokens = (await asyncio.wait_for(client.read_response(req), 30))['result']
+    assert tokens == {'s1': [], 's2': ['1:1']}, tokens
+    await client.notify('test/progressRaw', {})
+    raw = {}
+    while len(raw) < 2:
+        msg = await read(
+            client, lambda m: m.get('method') == '$/progress', 'raw'
+        )
+        raw[msg['params']['value']['message']] = msg['params']['token']
+    assert raw == {'s1': 1, 's2': '1:1'}, raw
     log('client', 'ok')
     await client.byebye()
 

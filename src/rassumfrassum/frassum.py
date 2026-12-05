@@ -26,6 +26,12 @@ from .util import (
 )
 
 
+def _stream_token(server: 'Server') -> str:
+    """SERVER's $/streamDiagnostics token: from the label, which never
+    changes (SPEC-core-protocol §4.6)."""
+    return f'{server.label}-{id(server)}'
+
+
 @dataclass(eq=False)
 class Server:
     """Information about a logical LSP server.
@@ -193,6 +199,10 @@ class LspLogic:
         self.commands_map: dict[str, Server] = {}
         # Track file watchers: registration_id -> (server, list of expanded glob patterns)
         self.file_watchers: dict[str, tuple[Server, list[str]]] = {}
+
+    def progress_tokens_of(self, server: Server) -> list[str]:
+        """SERVER's live progress tokens, namespaced (CONVENTIONS)."""
+        return [t for t, (s, _) in self.progress.items() if s is server]
 
     def server(self, label: str) -> Server | None:
         """The server labelled LABEL, if any."""
@@ -516,6 +526,15 @@ class LspLogic:
         """
         Handle client responses to server requests.
         """
+        if (
+            method == 'window/workDoneProgress/create'
+            and is_error
+            and isinstance(tok := request_params.get('token'), str)
+            and self.progress.get(tok, (None,))[0] is server
+        ):
+            # The client refused the token: the server's later
+            # $/progress for it goes verbatim (SPEC-core-protocol §4.2)
+            del self.progress[tok]
         if method == 'workspace/configuration' and not is_error:
             items = cast(list, response_payload)
             for i, item in enumerate(items):
@@ -582,7 +601,7 @@ class LspLogic:
             # In streaming mode, send diagnostics immediately without aggregation
             if self.opts.stream_diagnostics:
                 # Add version if not present
-                params['token'] = f"{source.name}-{id(source)}"
+                params['token'] = _stream_token(source)
                 if 'version' not in params:
                     params['version'] = state.docver
                 await self.notify_client('$/streamDiagnostics', params)
@@ -625,7 +644,7 @@ class LspLogic:
             and self.opts.stream_diagnostics
         ):
             # no 'state' but still want to convert
-            params['token'] = f"{source.name}-{id(source)}"
+            params['token'] = _stream_token(source)
             method = '$/streamDiagnostics'
 
         if (
@@ -1061,7 +1080,7 @@ class LspLogic:
                 params = {
                     'uri': uri,
                     'version': state.docver,
-                    'token': f"{server.name}-{id(server)}",
+                    'token': _stream_token(server),
                     'kind': kind,
                 }
                 if diagnostics:

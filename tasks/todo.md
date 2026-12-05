@@ -1593,8 +1593,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Add `progress_tokens_of(server)`.
 - The stream-diagnostic token uses `server.label` instead of `server.name` (3 sites).
 **Acceptance criteria:**
-- [ ] `progress-token-namespacing` gains a case (E-24): the client answers s1's `create` with an error; a following `$/progress` from s1 with token `1` reaches the client verbatim (mapping dropped), and the scenario's `custom_logic.py` answers a client request `$/test/progressTokens` (`DirectResponse`) with `{label: progress_tokens_of(s)}`, which no longer lists s1's token.
-- [ ] `grep -n "server.name" src/rassumfrassum/frassum.py` has no hits on the stream-diagnostic token sites. `neighbour-diagnostics` is green.
+- [x] `progress-token-namespacing` gains a case (E-24): the client answers s1's `create` with an error; a following `$/progress` from s1 with token `1` reaches the client verbatim (mapping dropped), and the scenario's `custom_logic.py` answers a client request `$/test/progressTokens` (`DirectResponse`) with `{label: progress_tokens_of(s)}`, which no longer lists s1's token.
+- [x] `grep -n "server.name" src/rassumfrassum/frassum.py` has no hits on the stream-diagnostic token sites. `neighbour-diagnostics` is green.
 **Verification:** std with `bash test/progress-token-namespacing/run.sh` and `bash test/neighbour-diagnostics/run.sh`.
 **Dependencies:** CP-16a
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/progress-token-namespacing/{client.py,custom_logic.py}`.

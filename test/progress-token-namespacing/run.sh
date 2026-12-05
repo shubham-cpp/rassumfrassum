@@ -7,7 +7,8 @@ dir=$(mk_tmp)
 fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; }
 
 PYTHONPATH="$(pwd)${PYTHONPATH:+:$PYTHONPATH}" RASS_TEST_DIR=$dir \
-    "$PYTHON" ../yoyo.py --expect-rass-rc 0 ./client.py --rass-- ./toys.py \
+    "$PYTHON" ../yoyo.py --expect-rass-rc 0 ./client.py --rass-- \
+    --logic-class custom_logic.TokensLogic ./toys.py \
     2>"$dir/stderr" || fail "session"
 
 "$PYTHON" - "$dir" <<'PY' || fail "records"

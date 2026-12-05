@@ -7,6 +7,8 @@ from rassumfrassum.test2 import LspTestEndpoint
 
 A = 'file:///tmp/a.py'
 B = 'file:///tmp/b.py'
+# Default labels (the basename of argv[0]) of s1 and s2
+LABELS = {'python': 's1', 'python#1': 's2'}
 
 
 async def reports(client, n):
@@ -14,7 +16,9 @@ async def reports(client, n):
     got = set()
     for _ in range(n):
         p = await client.read_notification('$/streamDiagnostics')
-        got.add((p['uri'], p['version'], p['token'].split('-')[0]))
+        # The token starts with the server's label, in launch order
+        label = p['token'].rsplit('-', 1)[0]
+        got.add((p['uri'], p['version'], LABELS[label]))
     await client.assert_no_message_pending(timeout_sec=0.5)
     return got
 
