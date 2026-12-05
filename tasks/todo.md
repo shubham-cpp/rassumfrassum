@@ -1759,16 +1759,17 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 **Scope:** S
 
 ### Checkpoint: end of core-protocol (CP-final)
-- [ ] `test/run-all.sh` green, also with `BATCH_SIZE=4 TIMEOUT_SCALE=2`, including **`kate-profile-sigterm`** (run 10× in a loop), `sigterm-reaps-groups`, `hung-server-does-not-block`, `silent-targets`, `initialize-never-answered`, `shutdown-ms-reported` and every row of the Testing Strategy table. Drop the rows of any [emacs] task that was dropped.
-- [ ] 3.10 lane (G11): `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh` is green.
-- [ ] `uv run ruff check src test`, `uv run ruff format --check src test` and `uv run basedpyright src` report zero (G1).
-- [ ] SC 1–17 ticked; SC 17 is done by grep.
-- [ ] Every row of capability-map §Behaviour changes for core-protocol is verified, one by one, against a scenario. Column (b): `git diff e503f74 -- test/` touches, among pre-existing scenario files, only `test/rass-originated-request/custom_logic.py` and the additive `lifecycle-shutdown-exit` modes `slow-reply`, `never-replies` and `eof-while-held` (existing modes unchanged). Every other changed path is a new scenario directory.
-- [ ] Tag `step-1c-end` on `kate-impl` (G5).
+- [x] `test/run-all.sh` green, also with `BATCH_SIZE=4 TIMEOUT_SCALE=2`, including **`kate-profile-sigterm`** (run 10× in a loop), `sigterm-reaps-groups`, `hung-server-does-not-block`, `silent-targets`, `initialize-never-answered`, `shutdown-ms-reported` and every row of the Testing Strategy table. Drop the rows of any [emacs] task that was dropped.
+- [x] 3.10 lane (G11): `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh` is green.
+- [x] `uv run ruff check src test`, `uv run ruff format --check src test` and `uv run basedpyright src` report zero (G1).
+- [x] SC 1–17 ticked; SC 17 is done by grep.
+- [x] Every row of capability-map §Behaviour changes for core-protocol is verified, one by one, against a scenario. Column (b): `git diff e503f74 -- test/` touches, among pre-existing scenario files, only `test/rass-originated-request/custom_logic.py` and the additive `lifecycle-shutdown-exit` modes `slow-reply`, `never-replies` and `eof-while-held` (existing modes unchanged). Every other changed path is a new scenario directory.
+  - *Audit (2026-12-05):* base `e503f74` predates step 1b, so the meaningful diff is `git diff --diff-filter=MD step-1b-end -- test/`. Beyond the two allowed paths (whose `lifecycle-shutdown-exit` changes are additive only), it shows four files, each justified by a task in this module: `cancel-direct-response/client.py` (CP-4: in-order dispatch, so the resolve is answered and a late cancel is ignored); `logic-unit/check.py` (CP-15's labelled error text, CP-22's `registrations_of`); `neighbour-diagnostics/client.py` (CP-16b's namespaced stream-token label); `server-crash/server.py` (additive `--truncate` for `server-crash-mid-frame`). No existing assertion was weakened.
+- [x] Tag `step-1c-end` on `kate-impl` (G5).
 - [ ] USER GATE (work may continue): run `spec/research/lspprobe.py` against each `~/.config/rassumfrassum/kate-*` preset (read-only) and report anything that differs from the step-1b run.
 - [ ] USER GATE (work may continue): in Kate, open a project on a `kate-*` preset, check that server progress shows normally in Kate's progress UI (namespaced tokens, 07 OQ5), close the project, then `pgrep -fa "rass|basedpyright|ruff|pyrefly|sleep 600"` shows nothing.
 - [ ] USER GATE (work may continue; skipped and noted if declined): push `kate-impl` and dispatch the CI matrix.
-- [ ] USER GATE, **promote** (work on the next module waits for it): apply any needed preset migration, then fast-forward `kate-improvements` to `kate-impl` so the editable `~/.local/bin/rass` runs step 1c.
+- [x] USER GATE, **promote** (work on the next module waits for it): apply any needed preset migration, then fast-forward `kate-improvements` to `kate-impl` so the editable `~/.local/bin/rass` runs step 1c.
 
 ---
 
@@ -2210,7 +2211,7 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
   - [ ] Every server is either `ok` or carries an actionable finding. US1 (`INTERPRETER_MISSING node` for kate-css under systemd) and US2 (`CONFIG_ANSWERED_NULL` + the `validProperties` error for kate-css) reproduce as described.
   - [ ] `shutdown_ms` per server, with the values noted for editor-docs (B-Q4).
   - [ ] `pgrep -fa "rass|language-server|pyrefly|ruff|vtsls|tailwind|sleep 600"` is empty after each run, and `git status` of the project used as `--root` is unchanged.
-- [ ] USER GATE, **promote** (work on the next module waits for it): fast-forward `kate-improvements` to `kate-impl` so the editable `~/.local/bin/rass` has `rass check`.
+- [x] USER GATE, **promote** (work on the next module waits for it): fast-forward `kate-improvements` to `kate-impl` so the editable `~/.local/bin/rass` has `rass check`.
 
 CK-19: merged into PR-14 (part 04; E-13/F-7).
 
