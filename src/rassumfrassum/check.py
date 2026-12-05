@@ -347,6 +347,8 @@ def _server_lines(s: dict[str, Any]) -> list[str]:
 
 def human_report(report: Report) -> str:
     lines = [f'rass check {__version__}']
+    if report.opts.client == 'kate':
+        lines.append('client: kate 26.08.3 (max 5 pending server requests)')
     if report.servers:
         lines.append('SERVERS')
         for s in report.servers:
@@ -1179,6 +1181,65 @@ def make_recording_logic(base: type[LspLogic], rec: Recorder) -> type[LspLogic]:
     return RecordingLogic
 
 
+# Kate 26.08.3's shutdown: id-less, no reply awaited, exit at once
+# (lspclientserver.cpp:1723-1737)
+KATE_SHUTDOWN = (
+    {'jsonrpc': '2.0', 'method': 'shutdown'},
+    {'jsonrpc': '2.0', 'method': 'exit'},
+)
+
+KATE_TOKEN_TYPES = (
+    'namespace', 'type', 'class', 'enum', 'interface', 'struct',
+    'typeParameter', 'parameter', 'variable', 'property', 'enumMember',
+    'event', 'function', 'method', 'macro', 'keyword', 'modifier',
+    'comment', 'string', 'number', 'regexp', 'operator',
+)  # fmt: skip
+
+
+def kate_capabilities() -> dict[str, Any]:
+    """Kate 26.08.3's initialize capabilities, without workspace
+    folders and with snippets off: its defaults
+    (lspclientserver.cpp:1780-1850)."""
+    return {
+        'textDocument': {
+            'documentSymbol': {'hierarchicalDocumentSymbolSupport': True},
+            'publishDiagnostics': {'relatedInformation': True},
+            'codeAction': {
+                'codeActionLiteralSupport': {
+                    'codeActionKind': {
+                        'valueSet': ['quickfix', 'refactor', 'source']
+                    }
+                }
+            },
+            'semanticTokens': {
+                'requests': {'range': True, 'full': {'delta': True}},
+                'tokenTypes': list(KATE_TOKEN_TYPES),
+                'tokenModifiers': [],
+                'formats': ['relative'],
+            },
+            'synchronization': {'didSave': True},
+            'selectionRange': {'dynamicRegistration': False},
+            'hover': {'contentFormat': ['markdown', 'plaintext']},
+            'completion': {
+                'completionItem': {
+                    'snippetSupport': False,
+                    'resolveSupport': {
+                        'properties': ['additionalTextEdits', 'documentation']
+                    },
+                }
+            },
+            'inlayHint': {'dynamicRegistration': False},
+        },
+        'window': {
+            'workDoneProgress': True,
+            'showMessage': {
+                'messageActionItem': {'additionalPropertiesSupport': True}
+            },
+        },
+        'workspace': {'configuration': True},
+    }
+
+
 class _PipeWriter:
     """A StreamWriter look-alike that feeds a StreamReader."""
 
@@ -1348,6 +1409,14 @@ class Session:
 
     def initialize_params(self) -> dict[str, Any]:
         root = self.opts.root
+        if self.opts.client == 'kate':
+            return {
+                'rootPath': root,
+                'rootUri': Path(root).as_uri(),
+                'capabilities': kate_capabilities(),
+                'initializationOptions': None,
+                'processId': os.getpid(),
+            }
         caps: dict[str, Any] = {
             'workspace': {
                 'configuration': True,
@@ -1371,13 +1440,9 @@ class Session:
             'rootPath': root,
             'capabilities': caps,
         }
-        if self.opts.client == 'generic':
-            params['clientInfo'] = {
-                'name': 'rass-check',
-                'version': __version__,
-            }
-            params['workspaceFolders'] = [self.folder()]
-            caps['general'] = {'positionEncodings': ['utf-16']}
+        params['clientInfo'] = {'name': 'rass-check', 'version': __version__}
+        params['workspaceFolders'] = [self.folder()]
+        caps['general'] = {'positionEncodings': ['utf-16']}
         return params
 
     # -- the session --------------------------------------------------
@@ -1611,9 +1676,10 @@ class Session:
     async def shutdown(self) -> None:
         """The profile's shutdown and exit (§4)."""
         if self.opts.client == 'kate':
-            self.send({'method': 'shutdown'})
-        else:
-            await self.request('shutdown', None, SHUTDOWN_REPLY_TIMEOUT_S)
+            for msg in KATE_SHUTDOWN:
+                self.client.write(encode_message(msg))
+            return
+        await self.request('shutdown', None, SHUTDOWN_REPLY_TIMEOUT_S)
         self.send({'method': 'exit'})
 
     async def finish(self) -> None:

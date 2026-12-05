@@ -2136,8 +2136,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
   - `workspaceFolders` → `null`.
 - JSON `client.max_pending_server_requests: 5`, also shown in the header.
 **Acceptance criteria:**
-- [ ] `check-unit` asserts that the kate profile's shutdown sequence is exactly `[{"jsonrpc":"2.0","method":"shutdown"}, {"jsonrpc":"2.0","method":"exit"}]`.
-- [ ] New `test/check-kate-profile` passes. The server's `--record` shows rass's **id'd** `shutdown`, then `exit`, and the asserts are:
+- [x] `check-unit` asserts that the kate profile's shutdown sequence is exactly `[{"jsonrpc":"2.0","method":"shutdown"}, {"jsonrpc":"2.0","method":"exit"}]`.
+- [x] New `test/check-kate-profile` passes. The server's `--record` shows rass's **id'd** `shutdown`, then `exit`, and the asserts are:
   - the refresh, create and `showMessageRequest` replies are `null`, -32601, `null` and `{}`;
   - there is no `clientInfo`;
   - `max_pending_server_requests == 5`;

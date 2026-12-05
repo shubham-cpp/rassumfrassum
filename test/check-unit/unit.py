@@ -7,6 +7,7 @@ import tempfile
 
 from rassumfrassum.check import (
     FILE_MAX_BYTES,
+    KATE_SHUTDOWN,
     Recorder,
     Report,
     UsageError,
@@ -229,3 +230,10 @@ _msgs = [f.message for f in _report.findings]
 assert _msgs[0].startswith('workspace/applyEdit for 2 files'), _msgs
 assert _msgs[1].startswith('workspace/applyEdit "Fix" for 0 files'), _msgs
 print('apply_edit: 2 cases ok')
+
+# The kate profile's shutdown is exactly Kate's (C-11)
+assert [json.dumps(m, separators=(',', ':')) for m in KATE_SHUTDOWN] == [
+    '{"jsonrpc":"2.0","method":"shutdown"}',
+    '{"jsonrpc":"2.0","method":"exit"}',
+], KATE_SHUTDOWN
+print('kate shutdown: ok')
