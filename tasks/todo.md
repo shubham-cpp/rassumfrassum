@@ -91,6 +91,7 @@ Steps marked **USER GATE:** need Kate, the real servers, `lspprobe` against the 
 | `--pid-file FILE` | toy | UF-4 | UF-16, SS-10, SS-11 |
 | `--crash-on METHOD` (writes `{"exit":3}`, then `os._exit(3)`) | toy | UF-4 | SS-8b |
 | `--stall-stdin` | toy | UF-4 | SS-11 |
+| `--exit-after METHOD` (replies, writes `{"exit":0}`, then `os._exit(0)`) | toy | CI-4 | CI-4 |
 | `--initialize-delay MS` | toy | UF-4 | CK-5, CK-10, CI-21 |
 | `--report-env VAR` (repeatable; writes `{"env": {VAR: value-or-null}}` to the record at `initialize`) | toy | UF-4 | TP-8 |
 | `read_record(path)`, `pid_alive(pid)` | test2 | UF-4 | UF-16, UF-17 |
@@ -2818,7 +2819,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §1 process-exit row, Exit vs EOF (C-9), rc 0 rule; CONVENTIONS `EOF_GRACE_S`
 **Description:** Per-server `proc.wait()` watcher; on exit, let the reader run to EOF for at most `EOF_GRACE_S`, then `on_server_death` (first signal wins). Cause `exit code N` / `exited (rc 0)` / `signal SIGX`. Add toy-server `--exit-after METHOD` to harness H and a row for it in the harness flags table (G10).
 **Acceptance criteria:**
-- [ ] New scenario `crash-exit-after-reply` (servers from `toys.py`): s1 and s2 answer codeAction, s2 `--exit-after textDocument/codeAction` → reply contains s2's actions; then the Warning with `exited (rc 0)` naming `s2`; hover still works; rc 0.
+- [x] New scenario `crash-exit-after-reply` (servers from `toys.py`): s1 and s2 answer codeAction, s2 `--exit-after textDocument/codeAction` → reply contains s2's actions; then the Warning with `exited (rc 0)` naming `s2`; hover still works; rc 0.
 **Verification:** `bash test/crash-exit-after-reply/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-3
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/test2.py`, `src/rassumfrassum/util.py` (constant, or wherever CONVENTIONS constants live), harness flags table (UF module notes), `test/crash-exit-after-reply/` (new).

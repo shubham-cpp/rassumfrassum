@@ -367,6 +367,9 @@ async def _run_toy_server_async(
     async def reply(method: str, response: JSON) -> None:
         opts.record_msg('out', response, method)
         await write_message(writer, response)
+        if method == opts.exit_after:
+            log(name, f"exiting after replying to {method}")
+            opts.crash(0)
 
     async def handle_async_request(
         msg_id: int, method: str, params: JSON | None, handler
@@ -537,6 +540,11 @@ def toy_options(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         help='exit 3 at once when METHOD arrives',
     )
     g.add_argument(
+        '--exit-after',
+        metavar='METHOD',
+        help='exit 0 right after replying to METHOD',
+    )
+    g.add_argument(
         '--stall-stdin',
         action='store_true',
         help='after answering initialize, stop reading stdin',
@@ -591,6 +599,7 @@ class _ToyOpts:
         self.record: str | None = get('record')
         self.pid_file: str | None = get('pid_file')
         self.crash_on: str | None = get('crash_on')
+        self.exit_after: str | None = get('exit_after')
         self.stall_stdin: bool = bool(get('stall_stdin', False))
         self.initialize_delay: int = get('initialize_delay', 0) or 0
         self.report_env_vars: list[str] = list(get('report_env', []) or [])

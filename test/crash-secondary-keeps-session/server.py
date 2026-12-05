@@ -3,11 +3,13 @@
 action naming the server (after --action-delay MS), and with
 --definition a definition.  --die-in-action MS: codeAction exits 5
 after MS instead of answering.  --exit-at-start: exit 4 at once.
+--hold-stdout: start a sleeper that keeps our stdout open.
 Harness flags from toy_options."""
 
 import argparse
 import asyncio
 import os
+import subprocess
 import sys
 
 from rassumfrassum.test2 import run_toy_server, toy_options
@@ -18,10 +20,18 @@ parser.add_argument('--action-delay', metavar='MS', type=int, default=0)
 parser.add_argument('--definition', action='store_true')
 parser.add_argument('--die-in-action', metavar='MS', type=int)
 parser.add_argument('--exit-at-start', action='store_true')
+parser.add_argument('--hold-stdout', action='store_true')
 toy_options(parser)
 args = parser.parse_args()
 if args.exit_at_start:
     sys.exit(4)
+if args.hold_stdout:
+    # In our process group, so the reaper ends it
+    subprocess.Popen(
+        [sys.executable, '-c', 'import time; time.sleep(600)'],
+        stdin=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
 async def code_action(_id, _params):

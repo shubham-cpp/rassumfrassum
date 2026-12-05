@@ -107,6 +107,10 @@ HUNG_QUEUE_BYTES = 16 * 1024 * 1024
 # After a server's stdout hits EOF, how long to wait for its exit status
 DEATH_GRACE_S = 0.2
 
+# After a server's process exits, how long its reader may run to EOF
+# before the exit is its death (SPEC-crash-isolation §1, C-9)
+EOF_GRACE_S = 0.5
+
 
 # The 'shutdown' reply of a server whose stdout closed first
 _SERVER_EXITED: dict = {"message": "the server exited"}
@@ -487,6 +491,10 @@ async def run_multiplexer(
     shutdown_sent: dict[InferiorProcess, tuple[asyncio.Future, float]] = {}
     # Servers whose stdout hit EOF: no reply will ever come from them
     stdout_closed: set[InferiorProcess] = set()
+    # Set when a server's reader reaches EOF (SPEC-crash-isolation §1)
+    eof_seen: dict[InferiorProcess, asyncio.Event] = {
+        p: asyncio.Event() for p in procs
+    }
     # Set when rass ends the session itself (a hung server): the client
     # reader is cancelled and leaves through its normal cleanup
     quitting = False
@@ -1531,6 +1539,7 @@ async def run_multiplexer(
                     warn(f"[{proc.name}] dropping a message: {e}")
                     continue
                 if msg is None:
+                    eof_seen[proc].set()
                     # No reply will come: don't wait out the timeout
                     stdout_closed.add(proc)
                     for rid, info in list(rass_request_mapping.items()):
@@ -1565,6 +1574,24 @@ async def run_multiplexer(
             error(f"Error handling messages from {proc.name}: {e}")
             print(traceback.format_exc(), file=sys.stderr)
 
+    async def watch_exit(proc: InferiorProcess) -> None:
+        """The process-exit watcher (SPEC-crash-isolation §1, C-9).  The
+        reader gets EOF_GRACE_S to reach EOF, so replies written before
+        the exit are delivered; then the exit is the death."""
+        rc = await proc.process.wait()
+        try:
+            await asyncio.wait_for(eof_seen[proc].wait(), EOF_GRACE_S)
+            return  # the reader saw EOF and handles it
+        except asyncio.TimeoutError:
+            pass
+        if shutting_down or proc.server.dead:
+            return
+        debug(f"[{proc.name}] exited, but its stdout is still open")
+        if proc is procs[0]:
+            error(await exit_report(proc))
+            raise ServerCrashed(proc.name, rc)
+        on_server_death(proc, death_cause(rc))
+
     # Create all tasks
     tasks = [handle_client_messages()]
 
@@ -1578,6 +1605,7 @@ async def run_multiplexer(
 
     for p in procs:
         tasks.append(until_reaped(handle_server_messages(p)))
+        tasks.append(until_reaped(watch_exit(p)))
 
     running = [asyncio.ensure_future(t) for t in tasks]
     client_task = running[0]
