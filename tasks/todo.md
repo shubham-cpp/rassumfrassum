@@ -3772,8 +3772,8 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** S0
 **Description:** Split from the old ED-1 (F-21). Fix README: the F7 sentence at `README.md:330` ("When streaming is enabled (the default)" → streaming is off by default and opt-in with `--stream-diagnostics`); `ts-preset`; `presets.py` → `preset.py`; `test.py` → `test2.py`; LSP link → 3.18; remove or use the unused reference definitions (`[basedpyright]` `:449`, `[typos]` `:454`, `[python-preset]`, `[basedruff-preset]`, `[ts-preset]` `:457-459`); tag the existing Neovim block with a snippet marker. Switch `run.sh` to check the real README.
 **Acceptance criteria:**
-- [ ] `doc-snippets` passes on the fixed README, and the ED-1 self-tests still fail on their injected copies.
-- [ ] `grep -nE 'presets\.py|\btest\.py|ts-preset|default: enabled|enabled \(the default\)|--print-routes|--no-restart' README.md doc/` returns nothing.
+- [x] `doc-snippets` passes on the fixed README, and the ED-1 self-tests still fail on their injected copies.
+- [x] `grep -nE 'presets\.py|\btest\.py|ts-preset|default: enabled|enabled \(the default\)|--print-routes|--no-restart' README.md doc/` returns nothing.
 **Verification:** `bash test/doc-snippets/run.sh`; the grep above; std checks (lint form of the current step).
 **Dependencies:** ED-1.
 **Files likely touched:** `README.md`, `test/doc-snippets/run.sh`.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Snippet checker: self-tests on a clean fixture and injected faults,
-# then the real docs.
+# then the real docs, which must pass.
 cd "$(dirname "$0")"
 . ../env.sh
 tmp=$(mk_tmp)
@@ -101,24 +101,11 @@ else
     expect 0 "missing emacs skips and reports" clean.md "skip: emacs not found"
 fi
 
-# The real docs.  Until ED-1b fixes README.md, they must report exactly
-# these known faults.
-want="README.md:451: unused reference [basedpyright]
-README.md:456: unused reference [typos]
-README.md:459: unused reference [python-preset]
-README.md:460: unused reference [basedruff-preset]
-README.md:461: unused reference [ts-preset]
-README.md:234: forbidden string /presets\.py/
-README.md:258: forbidden string /\btest\.py/
-README.md:271: forbidden string /\btest\.py/
-README.md:332: forbidden string /enabled \(the default\)/
-README.md:461: forbidden string /ts-preset/"
-got=$("$PYTHON" check_snippets.py | grep -v ': skip: \|^doc-snippets: ')
-if [ "$got" = "$want" ]; then
-    echo "ok README reports the known faults (fixed by ED-1b)"
+# The real docs must be clean.
+if out=$("$PYTHON" check_snippets.py); then
+    echo "ok README.md and doc/editors.md"
 else
-    echo "FAIL: README faults changed:"; diff <(echo "$want") <(echo "$got")
-    fail=1
+    echo "FAIL: real docs:"; echo "$out"; fail=1
 fi
 [ $fail = 0 ] && echo "doc-snippets: ok"
 exit $fail

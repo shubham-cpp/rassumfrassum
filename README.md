@@ -27,8 +27,10 @@ Now teach your LSP client to call `rass`:
 * In Emacs's [Eglot][eglot], find a Python file in a project and `C-u
 M-x eglot RET rass python RET`.
 
-* In vanilla [Neovim][neovim], use this snippet (briefly tested with `nvim --clean -u snippet.lua`)
+* In vanilla [Neovim][neovim], use this snippet (unverified; try it
+  with `nvim --clean -u snippet.lua`)
 
+<!-- snippet: nvim-python lang=lua tested=unverified -->
 ```lua
 vim.lsp.config('rass-python', {
    cmd = {'rass','python'},
@@ -91,7 +93,8 @@ are very simple, and some are slightly more complex.
 
 * `tyruff`: for `ty` + `ruff` (simple)
 
-* `basedruff`: for `basedpyright-langserver` + `ruff` (simple)
+* [`basedruff`][basedruff-preset]: for
+  [`basedpyright-langserver`][basedpyright] + `ruff` (simple)
 
 * `tslint`: for `typescript-language-server` + `eslint` (complex)
 
@@ -231,7 +234,7 @@ The codebase lives in `src/rassumfrassum/` and is split into several modules:
   argument parsing. It calls `run_multiplexer` from `rassum.py` to
   start the multiplexer.
 
-- `presets.py` handles preset discovery and loading, searching user
+- `preset.py` handles preset discovery and loading, searching user
   config directories (XDG-compliant) and bundled presets.
 
 - `rassum.py` contains `run_multiplexer` which starts a bunch of async
@@ -255,7 +258,7 @@ The codebase lives in `src/rassumfrassum/` and is split into several modules:
   like dict merging for debugging and monitoring the multiplexer's
   operation.
 
-- `test.py` contains test utilities used by both client and server
+- `test2.py` contains test utilities used by both client and server
   test scripts.
 
 - `json.py` handles bare JSON-over-stdio logistics and is completely
@@ -268,7 +271,7 @@ There are tests under `test/`. Each test is a subdir, usually with a
 multiple servers) and a `run.sh`, which creates a FIFO special file to
 wire up the stdio connections and launches `client.py` connected to
 `rass`.  `client.py` has the test assertions.  Both `client.py` and
-`server.py` use common utils from `src/rassumfrassum/test.py`.
+`server.py` use common utils from `src/rassumfrassum/test2.py`.
 
 To run all tests, use `test/run-all.sh`.
 
@@ -329,9 +332,9 @@ subclassing `LspLogic`.
 
 The `--stream-diagnostics` and `--no-stream-diagnostics` options
 control whether diagnostics are streamed incrementally or aggregated
-before sending. When streaming is enabled (the default), clients
-receive `$/streamDiagnostics` notifications as each server responds.
-When disabled, diagnostics are aggregated and sent as standard
+before sending. Streaming is off by default; with
+`--stream-diagnostics`, clients receive `$/streamDiagnostics`
+notifications as each server responds.  When disabled, diagnostics are aggregated and sent as standard
 `textDocument/publishDiagnostics` notifications. See the [Streaming
 Diagnostics Protocol Extension](#streaming-diagnostics-protocol-extension)
 section for details.
@@ -444,7 +447,7 @@ in the `eglot-handle-notification` method for
 `$/streamDiagnostics`.
 
 [eglot]: https://github.com/joaotavora/eglot
-[lsp]: https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/
+[lsp]: https://microsoft.github.io/language-server-protocol/specifications/lsp/3.18/specification/
 [build-status]: https://github.com/joaotavora/rassumfrassum/actions/workflows/test.yml
 [lspx]: https://github.com/thefrontside/lspx
 [lsplex]: https://github.com/joaotavora/lsplex
@@ -453,10 +456,7 @@ in the `eglot-handle-notification` method for
 [ruff]: https://github.com/astral-sh/ruff
 [neovim]: https://neovim.io/
 [codebook]: https://github.com/blopker/codebook
-[typos]: https://github.com/tekumara/typos-lsp
 [vue-preset]: https://github.com/joaotavora/rassumfrassum/blob/master/src/rassumfrassum/presets/vue.py
 [tsserver-request]: https://github.com/vuejs/language-tools/discussions/5456
-[python-preset]: https://github.com/joaotavora/rassumfrassum/blob/master/src/rassumfrassum/presets/python.py
 [basedruff-preset]: https://github.com/joaotavora/rassumfrassum/blob/master/src/rassumfrassum/presets/basedruff.py
-[ts-preset]: https://github.com/joaotavora/rassumfrassum/blob/master/src/rassumfrassum/presets/ts.py
 [pylsp]: https://github.com/python-lsp/python-lsp-server
