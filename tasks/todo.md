@@ -2983,7 +2983,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §1 "death after shutdown" (+ A cross-spec 1, U1)
 **Description:** Ensure `shutting_down` is set for `shutdown` with and without id before any server can exit, so `on_server_death` returns early: no signalling, no cleanup messages.
 **Acceptance criteria:**
-- [ ] New scenario `crash-quiet-after-shutdown`: both servers exit right after answering `shutdown` (with id); run 2 sends id-less `shutdown` via `send_raw` → no `showMessage` in either run; rc 0.
+- [x] New scenario `crash-quiet-after-shutdown`: both servers exit right after answering `shutdown` (with id); run 2 sends id-less `shutdown` via `send_raw` → no `showMessage` in either run; rc 0.
 **Verification:** `bash test/crash-quiet-after-shutdown/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-4
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/crash-quiet-after-shutdown/` (new).
