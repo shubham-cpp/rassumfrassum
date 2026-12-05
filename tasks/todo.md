@@ -1146,9 +1146,9 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
 **Scope:** S.
 
 ### Checkpoint: end of logging
-- [ ] All nine logging scenarios plus the existing suite are green. Raw lint and types clean. No existing scenario was edited.
-- [ ] `grep -n 'os._exit' src/rassumfrassum/*.py | grep -v test2.py` is empty.
-- [ ] Every capability-map "logging (1)" behaviour change is verified:
+- [x] All nine logging scenarios plus the existing suite are green. Raw lint and types clean. No existing scenario was edited.
+- [x] `grep -n 'os._exit' src/rassumfrassum/*.py | grep -v test2.py` is empty.
+- [x] Every capability-map "logging (1)" behaviour change is verified:
   - one `rass: fatal:` line, even at `silent`;
   - `[label]` only with two or more servers;
   - preset `print()` goes to stderr;
@@ -1158,9 +1158,9 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
   - crash report at `warn`;
   - SIGTERM gives 143;
   - over-64 KiB stderr lines are truncated.
-- [ ] USER GATE (work may continue): in Kate, run from the worktree with `RASS_LOG_FILE=/tmp/rass.log` in the environment and `--log-level warn`; closing a project leaves a complete event trace and no crash lines.
-- [ ] Tag `step-1b-end` on `kate-impl`.
-- [ ] USER GATE (promote; blocks CP): `git merge --ff-only kate-impl` on `kate-improvements` in the main tree.
+- [ ] USER GATE (work may continue): in Kate, run from the worktree with `RASS_LOG_FILE=/tmp/rass.log` in the environment and `--log-level warn`; closing a project leaves a complete event trace and no crash lines. **Open (needs you in Kate).**
+- [x] Tag `step-1b-end` on `kate-impl`.
+- [x] USER GATE (promote; blocks CP): `git merge --ff-only kate-impl` on `kate-improvements` in the main tree.
 
 ---
 
