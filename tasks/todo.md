@@ -3036,8 +3036,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §6, Behaviour changes (b), SC 9, SC 10
 **Description:** Bring `server-crash` to the full §6 row (drop the Windows skip, Warning naming s2, hover from s1, rc 0). Re-check that `hung-server-fatal` is the primary case of CI-0 (b). Confirm the "unchanged, checked" list. Add a log check to the `crash-*` scenarios (or a loop over their logs): no `BrokenPipeError`, `ConnectionResetError` or "Task exception was never retrieved".
 **Acceptance criteria:**
-- [ ] `server-crash` matches CI §6 with no Windows skip.
-- [ ] No forbidden log line in any `crash-*` scenario; only the §6 scenarios differ from their pre-module expectations (`git diff step-3-end -- test/` reviewed).
+- [x] `server-crash` matches CI §6 with no Windows skip.
+- [x] No forbidden log line in any `crash-*` scenario; only the §6 scenarios differ from their pre-module expectations (`git diff step-3-end -- test/` reviewed).
 **Verification:** `bash test/server-crash/run.sh`; `bash test/hung-server-fatal/run.sh`; full scenario loop (also `TIMEOUT_SCALE=2`); `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`.
 - USER GATE (non-blocking; skipped and noted if declined): push `kate-impl` to the user's fork and dispatch the CI workflow; the Windows lane passes `server-crash` with no skip.
 **Dependencies:** CI-1 … CI-22
