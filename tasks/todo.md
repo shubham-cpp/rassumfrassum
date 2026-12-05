@@ -566,8 +566,8 @@ It also fails if any file *added* since `e503f74` is unformatted or has findings
 
 USER GATE: propose the diff to the user. Do not edit silently. Back up the old file by copying it, never by deleting. It is applied before the step-0 promote gate, because the promoted tree is what Kate runs.
 **Acceptance criteria:**
-- [ ] The user approves the diff.
-- [ ] `kate-css` and `kate-html` still hover through Tailwind under `lspprobe.py`.
+- [x] The user approves the diff.
+- [x] `kate-css` and `kate-html` still hover through Tailwind under `lspprobe.py`.
 **Verification:** USER GATE: manual `spec/research/lspprobe.py` run per affected preset.
 **Dependencies:** UF-15.
 **Files likely touched:** `~/.config/rassumfrassum/_mason.py` (outside the repo).
@@ -625,7 +625,7 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   The edited existing scenarios are `test/cancel-request` (signed off) and `test/server-crash/run.sh` (yoyo plumbing, same outcome).
 - [ ] Upstream issues and PRs: none opened. List the drafts for the user.
 - [x] Tag `step-0-end` on `kate-impl`.
-- [ ] USER GATE (promote; blocks SS): after UF-20 if accepted, in the main tree `git merge --ff-only kate-impl` on `kate-improvements`. Then `rass --version` from `~/.local/bin` runs the promoted code.
+- [x] USER GATE (promote; blocks SS): after UF-20 if accepted, in the main tree `git merge --ff-only kate-impl` on `kate-improvements`. Then `rass --version` from `~/.local/bin` runs the promoted code.
 
 ---
 
@@ -915,8 +915,8 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
 
 The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approves, and before the SS promote gate.
 **Acceptance criteria:**
-- [ ] The user approves the diff.
-- [ ] All five `kate-*.py` presets start under `lspprobe.py`, and `kate-css` hovers through Tailwind.
+- [x] The user approves the diff.
+- [x] All five `kate-*.py` presets start under `lspprobe.py`, and `kate-css` hovers through Tailwind.
 **Verification:** USER GATE: manual `spec/research/lspprobe.py` per preset; a final check in Kate.
 **Dependencies:** SS-6 (and UF-20 if done).
 **Files likely touched:** `~/.config/rassumfrassum/{_mason.py,kate-css.py,kate-html.py,kate-python.py,kate-ts.py,kate-vue.py}` (outside the repo).
@@ -938,10 +938,10 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
   - PDEATHSIG;
   - `rass: fatal:` launch lines;
   - unknown `--logic-class` exits 2.
-- [ ] USER GATE (work may continue): the five `kate-*.py` presets run under `lspprobe.py` from the worktree (`PYTHONPATH=src`).
+- [x] USER GATE (work may continue): the five `kate-*.py` presets run under `lspprobe.py` from the worktree (`PYTHONPATH=src`).
 - [ ] USER GATE (work may continue): CI matrix (push and `workflow_dispatch` on the fork). If declined, skipped and noted.
 - [x] Tag `step-1a-end` on `kate-impl`.
-- [ ] USER GATE (promote; blocks LG): after SS-12 if accepted, `git merge --ff-only kate-impl` on `kate-improvements` in the main tree.
+- [x] USER GATE (promote; blocks LG): after SS-12 if accepted, `git merge --ff-only kate-impl` on `kate-improvements` in the main tree.
 
 ---
 
