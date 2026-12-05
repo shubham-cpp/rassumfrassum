@@ -61,18 +61,17 @@ async def main():
                         'params': {'items': [{'section': 'myserver'}]},
                     }
                 )
-        elif msg_id is not None and method is None:
-            if msg_id == CONFIG_REQ_ID:
-                result = msg.get('result') or []
-                received = result[0] if result else None
-                log(args.name, f"Got config: {received}")
-                await send(
-                    {
-                        'jsonrpc': '2.0',
-                        'method': 'rass-test/configReceived',
-                        'params': {'server': args.name, 'config': received},
-                    }
-                )
+        elif msg_id is not None and method is None and msg_id == CONFIG_REQ_ID:
+            result = msg.get('result') or []
+            received = result[0] if result else None
+            log(args.name, f"Got config: {received}")
+            await send(
+                {
+                    'jsonrpc': '2.0',
+                    'method': 'rass-test/configReceived',
+                    'params': {'server': args.name, 'config': received},
+                }
+            )
 
 
 asyncio.run(main())

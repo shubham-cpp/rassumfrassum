@@ -4,8 +4,10 @@ On Windows, this is unfortunately more complicated
 """
 
 import asyncio
+import io
 import platform
 import sys
+from typing import cast
 
 
 async def create_stdin_reader() -> asyncio.StreamReader:
@@ -24,8 +26,9 @@ async def create_stdin_reader() -> asyncio.StreamReader:
                 """Blocking read1 from stdin buffer - reads available data."""
                 try:
                     # read1() reads whatever is available, doesn't block for full buffer
-                    return sys.stdin.buffer.read1(4096)
-                except Exception:
+                    stdin = cast(io.BufferedReader, sys.stdin.buffer)
+                    return stdin.read1(4096)
+                except Exception:  # noqa: BLE001 (treat any error as EOF)
                     return b''
 
             try:
@@ -35,7 +38,7 @@ async def create_stdin_reader() -> asyncio.StreamReader:
                         break
                     reader.feed_data(chunk)
                 reader.feed_eof()
-            except Exception:
+            except Exception:  # noqa: BLE001 (treat any error as EOF)
                 reader.feed_eof()
 
         # Start the reading task in the background
@@ -72,7 +75,7 @@ class _WindowsStdoutWriter:
             try:
                 sys.stdout.buffer.write(data)
                 sys.stdout.buffer.flush()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 (client is gone)
                 pass
 
         await self._loop.run_in_executor(None, blocking_write, data)
@@ -94,7 +97,8 @@ async def create_stdout_writer() -> asyncio.StreamWriter:
 
     if platform.system() == 'Windows':
         # Windows: Use custom wrapper with run_in_executor
-        return _WindowsStdoutWriter(loop)
+        # Duck-typed: it has the StreamWriter methods rass uses
+        return cast(asyncio.StreamWriter, _WindowsStdoutWriter(loop))
     else:
         # Unix: Direct connection works fine
         transport, protocol = await loop.connect_write_pipe(

@@ -165,7 +165,7 @@ def main(argv=None) -> None:
         rc = asyncio.run(run_multiplexer(server_commands, opts))
     except KeyboardInterrupt:
         log("\nShutting down...")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 (last resort: report, exit 1)
         error(f"Fatal error: {e}")
         sys.exit(1)
     else:

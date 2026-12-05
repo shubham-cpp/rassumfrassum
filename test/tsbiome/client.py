@@ -5,6 +5,7 @@ Test client for TypeScript preset with Biome.
 
 import asyncio
 import os
+from pathlib import Path
 
 from rassumfrassum.test2 import LspTestEndpoint, log
 
@@ -69,8 +70,7 @@ async def main():
 
     # Open the JavaScript file
     file_path = os.path.join(test_project, "simple.js")
-    with open(file_path, 'r') as f:
-        file_content = f.read()
+    file_content = Path(file_path).read_text()
     file_uri = f"file://{file_path}"
 
     log(client.name, f"Opening {file_uri}")

@@ -12,6 +12,7 @@ simply getting answers out of it is proof that the brokering works.
 import asyncio
 import json
 import os
+from pathlib import Path
 
 from rassumfrassum.test2 import LspTestEndpoint, log, scaled_timeout
 
@@ -80,8 +81,7 @@ async def main():
 
     # Open the .vue single-file component
     file_path = os.path.join(test_project, "src/App.vue")
-    with open(file_path, 'r') as f:
-        file_content = f.read()
+    file_content = Path(file_path).read_text()
     file_uri = f"file://{file_path}"
 
     log(client.name, f"Opening {file_uri}")

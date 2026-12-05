@@ -56,9 +56,10 @@ def did_open(params):
 
 def did_change(params):
     changes = params['contentChanges']
-    if args.text_document_sync == 1:
-        if not (len(changes) == 1 and 'range' not in changes[0]):
-            state['errors'].append(f"full-sync server got {changes}")
+    if args.text_document_sync == 1 and not (
+        len(changes) == 1 and 'range' not in changes[0]
+    ):
+        state['errors'].append(f"full-sync server got {changes}")
     state['doc'] = apply_changes(state['doc'], changes)
 
 

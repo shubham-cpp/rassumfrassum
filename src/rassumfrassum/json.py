@@ -59,7 +59,7 @@ def read_message_sync(stream: BinaryIO | None = None) -> JSON | None:
     Returns None on EOF.
     """
     if stream is None:
-        stream = sys.stdin.buffer
+        stream = cast(BinaryIO, sys.stdin.buffer)
     headers: dict[str, str] = {}
     while True:
         line = stream.readline()
@@ -83,7 +83,7 @@ def write_message_sync(message: JSON, stream: BinaryIO | None = None) -> None:
     Write a single JSONRPC message to stdout (or provided stream) synchronously.
     """
     if stream is None:
-        stream = sys.stdout.buffer
+        stream = cast(BinaryIO, sys.stdout.buffer)
     content = json.dumps(message, ensure_ascii=False)
     content_bytes = content.encode('utf-8')
     header = f"Content-Length: {len(content_bytes)}\r\n\r\n"

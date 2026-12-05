@@ -79,15 +79,16 @@ class InferiorProcess:
 
     @property
     def stdin(self) -> asyncio.StreamWriter:
-        return self.process.stdin  # ty:ignore[invalid-return-type]
+        # Never None: launch_server() opens all three as pipes
+        return cast(asyncio.StreamWriter, self.process.stdin)
 
     @property
     def stdout(self) -> asyncio.StreamReader:
-        return self.process.stdout  # ty:ignore[invalid-return-type]
+        return cast(asyncio.StreamReader, self.process.stdout)
 
     @property
     def stderr(self) -> asyncio.StreamReader:
-        return self.process.stderr  # ty:ignore[invalid-return-type]
+        return cast(asyncio.StreamReader, self.process.stderr)
 
     @property
     def name(self) -> str:
@@ -141,7 +142,7 @@ async def forward_server_stderr(
             # Decode and strip only the trailing newline (preserve other whitespace)
             line_str = line.decode("utf-8", errors="replace").rstrip("\n\r")
             log(f"[{proc.name}] {line_str}")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 (stderr is only logged)
         log(f"[{proc.name}] Error reading stderr: {e}")
 
 
@@ -462,14 +463,17 @@ async def run_multiplexer(
 
         # Check if we should respond immediately without forwarding
         # (if we weren't cancelled, that is).
-        if isinstance(result, DirectResponse) and inflight_requests.get(req_id):
-            await _respond_to_client(
-                req_id,
-                {
-                    "error" if result.is_error else "result": result.payload,
-                },
-                method,
-            )
+        if isinstance(result, DirectResponse):
+            if inflight_requests.get(req_id):
+                await _respond_to_client(
+                    req_id,
+                    {
+                        "error"
+                        if result.is_error
+                        else "result": result.payload,
+                    },
+                    method,
+                )
             return
 
         # Otherwise, forward to selected servers
@@ -724,7 +728,7 @@ async def run_multiplexer(
                         # Unknown response, log error
                         warn(f"Unknown request for response with id={id}!")
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 (log it, then clean up)
             error(f"Error handling client messages: {e}")
         finally:
             # Close all server stdin.  Never wait for it to drain: a
@@ -856,7 +860,7 @@ async def run_multiplexer(
         except RuntimeError:
             # Server crashed - re-raise to propagate to main
             raise
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 (log it with a traceback)
             error(f"Error handling messages from {proc.name}: {e}")
             print(traceback.format_exc(), file=sys.stderr)
         finally:

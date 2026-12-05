@@ -928,7 +928,7 @@ class LspLogic:
         """
 
         async def doit(server: Server, uri: str, state: LspDocument):
-            req = {'textDocument': {'uri': uri}}
+            req: dict[str, Any] = {'textDocument': {'uri': uri}}
             if (prev_id := state.inflight_pulls.get(id(server))) is not None:
                 req['previousResultId'] = prev_id
             is_error, pull_response = await self.request_server(
@@ -1092,6 +1092,6 @@ def _uri_matches_pattern(uri: str, pattern: str) -> bool:
 
     try:
         return posix_path.match(pattern)
-    except Exception:
+    except Exception:  # noqa: BLE001 (any bad pattern: forward)
         # Pattern matching error - be conservative and forward
         return True

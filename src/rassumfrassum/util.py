@@ -146,6 +146,5 @@ def expand_braces(pattern: str) -> list[str]:
     # Recursively expand remaining braces
     results = []
     for alt in alternatives:
-        for expanded in expand_braces(prefix + alt + suffix):
-            results.append(expanded)
+        results.extend(expand_braces(prefix + alt + suffix))
     return results

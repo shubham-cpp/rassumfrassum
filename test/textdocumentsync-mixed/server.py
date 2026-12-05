@@ -67,9 +67,8 @@ def did_change(params):
     if sync_kind == 1:
         if not (len(changes) == 1 and 'range' not in changes[0]):
             state['errors'].append(f"full-sync server got {changes}")
-    elif args.name == 'Ruby LSP':
-        if not all('range' in c for c in changes):
-            state['errors'].append(f"ranged-only server got {changes}")
+    elif args.name == 'Ruby LSP' and not all('range' in c for c in changes):
+        state['errors'].append(f"ranged-only server got {changes}")
     state['rangeless'] += any('range' not in c for c in changes)
     state['doc'] = apply_changes(state['doc'], changes)
 

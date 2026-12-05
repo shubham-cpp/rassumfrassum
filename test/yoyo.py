@@ -46,7 +46,7 @@ async def relay_stream(reader, writer, name):
                     file=sys.stderr,
                     flush=True,
                 )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 (report any relay failure)
         print(
             f"[yoyo.py][{name}] Relay error: {e}", file=sys.stderr, flush=True
         )
@@ -54,7 +54,7 @@ async def relay_stream(reader, writer, name):
         try:
             writer.close()
             await writer.wait_closed()
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 (peer already gone)
             pass
 
 

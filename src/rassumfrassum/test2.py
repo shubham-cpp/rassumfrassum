@@ -368,7 +368,7 @@ async def _run_toy_server_async(
             result = await handler(msg_id, params)
             response = {'jsonrpc': '2.0', 'id': msg_id, 'result': result}
             await reply(method, response)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 (a toy: log and go on)
             log(name, f"Error in async handler for {method}: {e}")
 
     while not should_stop:
@@ -495,7 +495,7 @@ async def _run_toy_server_async(
                 else:
                     log(name, f"Response validation FAILED: {result}")
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 (a toy: log and stop)
             log(name, f"Error: {e}")
             break
 
