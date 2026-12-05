@@ -11,6 +11,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import shutil
 import signal
 import string
@@ -641,6 +642,78 @@ def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
 
 # A shebang line is read from at most this many bytes (§3)
 SHEBANG_BYTES = 256
+
+
+# languageId by extension (§5.4); anything else is plaintext
+LANGUAGE_IDS = {
+    'py': 'python', 'pyi': 'python', 'ts': 'typescript',
+    'tsx': 'typescriptreact', 'js': 'javascript', 'jsx': 'javascriptreact',
+    'vue': 'vue', 'css': 'css', 'scss': 'scss', 'less': 'less',
+    'html': 'html', 'json': 'json', 'md': 'markdown', 'rs': 'rust',
+    'go': 'go', 'lua': 'lua', 'sh': 'shellscript', 'toml': 'toml',
+    'yaml': 'yaml', 'yml': 'yaml', 'c': 'c', 'cpp': 'cpp', 'nix': 'nix',
+}  # fmt: skip
+
+
+def language_id(path: str) -> str:
+    ext = os.path.splitext(path)[1].lstrip('.').lower()
+    return LANGUAGE_IDS.get(ext, 'plaintext')
+
+
+# A FILE over this size is not opened (FILE_SKIPPED)
+FILE_MAX_BYTES = 1 << 20
+
+
+def file_skip_reason(data: bytes) -> str | None:
+    """Why a FILE with contents DATA gets no didOpen, or None."""
+    if len(data) > FILE_MAX_BYTES:
+        return 'over 1 MiB'
+    try:
+        data.decode('utf-8')
+    except UnicodeDecodeError:
+        return 'not UTF-8'
+    return None
+
+
+_IDENT = re.compile(r'[^\W\d]\w*')
+_COMMENT_STARTS = ('#', '//', '/*', '--', ';')
+_IMPORT = re.compile(
+    r'(import|from|use|using|package|require|@import|@use)\b'
+    r'|(const|let|var)\b.*\brequire\('
+)
+# Leading words to step over, so the hover lands on a name
+_KEYWORDS = frozenset({
+    'def', 'class', 'async', 'function', 'fn', 'pub', 'export', 'default',
+    'const', 'let', 'var', 'static', 'public', 'private', 'protected', 'local',
+    'type', 'interface', 'struct', 'enum', 'impl', 'mod', 'func', 'val',
+    'final', 'abstract',
+})  # fmt: skip
+
+
+def hover_position(text: str) -> tuple[int, int] | None:
+    """The hover sample's 1-based (line, column) in TEXT (§5.4): the
+    first identifier, skipping blank, comment and import lines, block
+    comments and Python docstrings, and leading keywords.  The column
+    counts code points."""
+    closer = None  # the end of the block comment or docstring we are in
+    for n, line in enumerate(text.splitlines(), 1):
+        s = line.strip()
+        if closer is not None:
+            if closer in s:
+                closer = None
+            continue
+        for opener, close in (('/*', '*/'), ('"""', '"""'), ("'''", "'''")):
+            if s.startswith(opener):
+                if close not in s[len(opener) :]:
+                    closer = close
+                break
+        else:
+            if not s or s.startswith(_COMMENT_STARTS) or _IMPORT.match(s):
+                continue
+            for m in _IDENT.finditer(line):
+                if m.group() not in _KEYWORDS:
+                    return n, m.start() + 1
+    return None
 
 
 def parse_shebang(head: bytes) -> tuple[str, bool] | None:

@@ -2031,7 +2031,7 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
   - the `FILE_SKIPPED` rule: non-UTF-8 or over 1 MiB.
 - Create `test/check-unit/{run.sh,unit.py}` if CK-7 has not yet.
 **Acceptance criteria:**
-- [ ] `check-unit` covers the languageId table, the position heuristic (including a file that starts with comments and imports) and the `FILE_SKIPPED` rule (non-UTF-8 bytes; a 1 MiB + 1 file).
+- [x] `check-unit` covers the languageId table, the position heuristic (including a file that starts with comments and imports) and the `FILE_SKIPPED` rule (non-UTF-8 bytes; a 1 MiB + 1 file).
 **Verification:** std with `bash test/check-unit/run.sh`.
 **Dependencies:** CK-1
 **Files likely touched:** `src/rassumfrassum/check.py`, `test/check-unit/{run.sh,unit.py}`.

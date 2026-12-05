@@ -1,6 +1,13 @@
 """Unit tests for rass check's pure helpers."""
 
-from rassumfrassum.check import parse_shebang, parse_show_environment
+from rassumfrassum.check import (
+    FILE_MAX_BYTES,
+    file_skip_reason,
+    hover_position,
+    language_id,
+    parse_shebang,
+    parse_show_environment,
+)
 
 ELF = b'\x7fELF\x02\x01\x01\x00' + bytes(64)
 MACHO = b'\xcf\xfa\xed\xfe' + bytes(64)
@@ -46,3 +53,79 @@ for text, want in ENV_CASES:
     got = parse_show_environment(text)
     assert got == want, (text, got, want)
 print(f'parse_show_environment: {len(ENV_CASES)} cases ok')
+
+LANG_CASES = [
+    ('a.py', 'python'),
+    ('a.pyi', 'python'),
+    ('src/A.TS', 'typescript'),
+    ('a.tsx', 'typescriptreact'),
+    ('a.js', 'javascript'),
+    ('a.jsx', 'javascriptreact'),
+    ('a.vue', 'vue'),
+    ('a.css', 'css'),
+    ('a.scss', 'scss'),
+    ('a.less', 'less'),
+    ('a.html', 'html'),
+    ('a.json', 'json'),
+    ('a.md', 'markdown'),
+    ('a.rs', 'rust'),
+    ('a.go', 'go'),
+    ('a.lua', 'lua'),
+    ('a.sh', 'shellscript'),
+    ('a.toml', 'toml'),
+    ('a.yaml', 'yaml'),
+    ('a.yml', 'yaml'),
+    ('a.c', 'c'),
+    ('a.cpp', 'cpp'),
+    ('a.nix', 'nix'),
+    ('Makefile', 'plaintext'),
+    ('a.unknown', 'plaintext'),
+]
+for path, want in LANG_CASES:
+    assert language_id(path) == want, (path, language_id(path), want)
+print(f'language_id: {len(LANG_CASES)} cases ok')
+
+POS_CASES = [
+    ('x = 1\n', (1, 1)),
+    ('\n\n  foo()\n', (3, 3)),
+    ('# c\n// c\n-- c\n; c\nbar\n', (5, 1)),
+    ('/* a\n * b\n */\nbaz\n', (4, 1)),
+    ('/* one line */\nqux\n', (2, 1)),
+    (
+        '#!/usr/bin/env python\n"""Doc."""\nimport os\nfrom a import b\n\nVALUE = 1\n',
+        (6, 1),
+    ),
+    ('"""Doc\n\nmore words\n"""\nimport os\nclass Foo:\n', (6, 7)),
+    ("'''one'''\nx\n", (2, 1)),
+    ('import os\nfrom x import y\n\ndef main():\n    pass\n', (4, 5)),
+    ('use std::io;\npub fn run() {}\n', (2, 8)),
+    (
+        "const x = require('x');\nimport y from 'y';\nexport const z = 1;\n",
+        (3, 14),
+    ),
+    ('@import "a.css";\n.box { color: red; }\n', (2, 2)),
+    ('#include <stdio.h>\nint main() {}\n', (2, 1)),
+    ('def\n', None),
+    ('  \u00e9t\u00e9 = 1\n', (1, 3)),
+    ('1 + 2\n', None),
+    ('', None),
+    ('# only\n# comments\n', None),
+]
+for text, want in POS_CASES:
+    got = hover_position(text)
+    assert got == want, (text, got, want)
+print(f'hover_position: {len(POS_CASES)} cases ok')
+
+SKIP_CASES = [
+    (b'x = 1\n', None),
+    (b'', None),
+    ('caf\u00e9\n'.encode(), None),
+    (b'caf\xe9\n', 'not UTF-8'),
+    (b'x' * FILE_MAX_BYTES, None),
+    (b'x' * (FILE_MAX_BYTES + 1), 'over 1 MiB'),
+]
+assert FILE_MAX_BYTES == 1 << 20
+for data, want in SKIP_CASES:
+    got = file_skip_reason(data)
+    assert got == want, (data[:20], got, want)
+print(f'file_skip_reason: {len(SKIP_CASES)} cases ok')

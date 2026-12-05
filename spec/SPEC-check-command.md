@@ -166,7 +166,7 @@ No handler is called on a throwaway instance, and there is no `vars()` diffing. 
 
 #### 5.4 Hover sample
 
-One hover per FILE, at `--position` or else at the first identifier (`[A-Za-z_][A-Za-z0-9_]*`). The heuristic skips lines that are blank, comments (`#`, `//`, `/*`, `--`, `;`) or imports.
+One hover per FILE, at `--position` or else at the first identifier (a Unicode identifier, `[^\W\d]\w*`). The heuristic skips lines that are blank, comments (`#`, `//`, `/*`, `--`, `;`) or imports (including `const x = require(…)`), block comments and Python docstrings, and steps over leading keywords (`def`, `class`, `fn`, `export const`, …) so the hover lands on a name.
 - Per **targeted** server (R12, C-6): the servers in the list the recorder's `on_client_request` returned for that hover. `{ms, kind: result|null|error|timeout|not-routed, chars}` (`timeout`: a target gave no reply within `--settle-ms`). Every other live server is `not-routed`, with no finding. Before response-aggregation (step 2) hover targets the primary only; from step 3 it reaches every hover-capable server. An error gives `REQUEST_ERROR` (error), a timeout `REQUEST_TIMEOUT` (warn). Non-UTF-8 or over 1 MiB FILEs give `FILE_SKIPPED` (warn).
 - languageId comes from a fixed extension table (py, pyi, ts, tsx, js, jsx, vue, css, scss, less, html, json, md, rs, go, lua, sh, toml, yaml, c, cpp, nix).
 - check never sends `didChange`, `didSave`, `codeAction`, `executeCommand`, formatting or `*/resolve`.
