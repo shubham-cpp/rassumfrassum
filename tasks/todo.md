@@ -1426,9 +1426,9 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
   - notifications other than `exit` are dropped with a debug log, except `$/cancelRequest` for a still-inflight id, which is handled as before (CP-0).
 - An id-less `shutdown` without `exit` still gets no timer.
 **Acceptance criteria:**
-- [ ] New `test/request-after-shutdown` passes (`--record`). A hover after the `shutdown` reply gets `-32600`, and no server record contains it. A `didChange` after `shutdown` appears in no record.
-- [ ] A slow definition sent before `shutdown` and cancelled after it: the server's record has the `$/cancelRequest`, and the client gets exactly one reply for it.
-- [ ] `lifecycle-shutdown-exit` is still green in all modes.
+- [x] New `test/request-after-shutdown` passes (`--record`). A hover after the `shutdown` reply gets `-32600`, and no server record contains it. A `didChange` after `shutdown` appears in no record.
+- [x] A slow definition sent before `shutdown` and cancelled after it: the server's record has the `$/cancelRequest`, and the client gets exactly one reply for it.
+- [x] `lifecycle-shutdown-exit` is still green in all modes.
 **Verification:** std with `bash test/request-after-shutdown/run.sh`.
 **Dependencies:** CP-7
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/request-after-shutdown/*`.

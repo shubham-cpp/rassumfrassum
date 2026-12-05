@@ -25,6 +25,7 @@ from .json import (
     write_message as write_lsp_message,
 )
 from .protocol import (
+    INVALID_REQUEST,
     METHOD_NOT_FOUND,
     REQUEST_CANCELLED,
     REQUEST_FAILED,
@@ -943,6 +944,29 @@ async def run_multiplexer(
                         if enqueue(p, {"jsonrpc": "2.0", "method": "exit"}):
                             log_message(f"[{p.name}] -->", msg, method)
                     break
+
+                if shutting_down and method is not None:
+                    # After 'shutdown' (§2.2): requests are refused;
+                    # notifications are dropped, except a cancel for a
+                    # request still inflight
+                    log_message("-->", msg, method)
+                    if id is not None:
+                        await _respond_to_client(
+                            cast(ReqId, id),
+                            {
+                                "error": {
+                                    "code": INVALID_REQUEST,
+                                    "message": "[rass] request after shutdown",
+                                }
+                            },
+                            method,
+                            forwarded=False,
+                        )
+                    elif method == "$/cancelRequest":
+                        await handle_client_cancel(msg)
+                    else:
+                        debug(f"Dropping {method}: after shutdown")
+                    continue
 
                 if id is None and method is not None:
                     # Notification.  A cancel follows its request here.
