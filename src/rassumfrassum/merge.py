@@ -110,6 +110,31 @@ def merge_generic(items: Sequence[Item], ctx: MergeCtx) -> Any:
     return payloads[0]
 
 
+def merge_workspace_symbols(items: Sequence[Item], ctx: MergeCtx) -> Any:
+    """Symbols concatenated by rank, deduped on (name, kind,
+    containerName, uri, range); SymbolInformation and WorkspaceSymbol
+    may mix."""
+    seen: set[str] = set()
+    out: list = []
+    for it in items:
+        for sym in it.payload if isinstance(it.payload, list) else []:
+            loc = sym.get('location') if isinstance(sym, dict) else None
+            key = _canon(
+                [
+                    sym.get(k) if isinstance(sym, dict) else sym
+                    for k in ('name', 'kind', 'containerName')
+                ]
+                + [
+                    loc.get(k) if isinstance(loc, dict) else None
+                    for k in ('uri', 'range')
+                ]
+            )
+            if key not in seen:
+                seen.add(key)
+                out.append(sym)
+    return out
+
+
 def add_source_attribution(diags: Any, server: Any) -> None:
     """Give each diagnostic in DIAGS without a 'source' SERVER's name."""
     for d in diags if isinstance(diags, list) else []:
@@ -135,4 +160,5 @@ MERGES: dict[str, Callable[[Sequence[Item], MergeCtx], Any]] = {
     'concat': merge_concat,
     'generic': merge_generic,
     'pull_diagnostics': merge_pull_diagnostics,
+    'workspace_symbols': merge_workspace_symbols,
 }

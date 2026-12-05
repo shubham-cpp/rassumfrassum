@@ -1353,12 +1353,12 @@ async def run_multiplexer(
                 # No state (not expected): relay it as is
                 await _respond_to_client(req_id, msg, method)
                 return
-            # A single target's reply is forwarded verbatim
+            # A single target's reply goes through process_responses
+            # too (SPEC-RA §6); an error stays byte-identical
             if len(responders) == 1:
                 record_reply(ag, proc, item)
                 debug(outstanding_text(ag))
-                logic.process_responses(method, [item])
-                await _respond_to_client(req_id, msg, method)
+                await _respond_to_client(req_id, _reconstruct(ag), method)
                 return
             await _continue_aggregation(item, ag)
         else:

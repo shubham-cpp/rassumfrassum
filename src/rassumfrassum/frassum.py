@@ -13,6 +13,7 @@ from urllib.parse import unquote, urlparse
 
 from .json import JSON
 from .logsetup import attribute_message
+from .merge import MERGES, MergeCtx, merge_first, merge_generic
 from .protocol import (
     REQUEST_FAILED,
     SERVER_CANCELLED,
@@ -980,122 +981,109 @@ class LspLogic:
         method: str,
         items: list[PayloadItem],
     ) -> tuple[JSON | list, bool]:
-        """
-        Aggregate payloads (which may be only one!)
-        Returns tuple of (aggregate payload, is_error).
-        """
-
-        def reduce_maybe(items, fn, initial):
-            """Reduce items, or return single payload directly if only one."""
-            if len(items) == 1:
-                return items[0].payload
-            return reduce(fn, items, initial)
+        """Shape the reply to METHOD from ITEMS, one per server that
+        answered (SPEC-RA §6).  Returns (payload, is_error)."""
+        spec = self.method_spec(method)
+        last = len(self._rank)
+        items = sorted(items, key=lambda i: self._rank.get(id(i.server), last))
 
         # Error precedence (SPEC-core-protocol §3.5)
-        error, dropped = pick_error(
-            items, [s.label for s in self.servers.values()]
-        )
+        error, dropped = pick_error(items, [s.label for s in self.ordered])
         for d in dropped:
             debug(f'[{d.server.label}] dropped error for {method}: {d.payload}')
         if error is not None:
             return (error, True)
+        ok = [i for i in items if not i.is_error]
 
-        # Otherwise, skip errors and aggregate successful responses
-        items = [item for item in items if (not item.is_error) and item.payload]
+        # Route filter on list results (§6 step 2)
+        if self.routes is not NO_ROUTES:
+            for i in ok:
+                if isinstance(i.payload, list):
+                    i.payload = [
+                        x
+                        for x in i.payload
+                        if self.routes.keeps(method, i.server, x)
+                    ]
 
-        if method in (
-            'textDocument/definition',
-            'textDocument/typeDefinition',
-            'textDocument/implementation',
-            'textDocument/declaration',
-            'textDocument/references',
-        ):
-            res = reduce_maybe(
-                items,
-                lambda acc, item: self._merge_locations(
-                    acc, cast(JSON, item.payload), item.server
-                ),
-                [],
-            )
+        if method == 'initialize':
+            return (self._initialize_result(ok), False)
+        if method == 'shutdown':
+            return ({}, False)
+        # A single answer passes through (§6 step 4)
+        if len(ok) == 1:
+            return (ok[0].payload, False)
 
-        elif method == 'textDocument/diagnostic':
-            all_items = []
-            for item in items:
-                p = cast(JSON, item.payload)
-                diagnostics = p.get('items', [])
-                _add_source_attribution(diagnostics, item.server)
-                all_items.extend(diagnostics)
-            # FIXME: JT@2026-01-05: we elide any 'resultId', which
-            # means we're missing out on that optimization.  Not too
-            # serious if we can convince the client to support
-            # streaming, which should support 'resultId'.
-            res = {'items': all_items, 'kind': "full"}
-
-        elif method == 'textDocument/codeAction':
-            res = reduce_maybe(
-                items,
-                lambda acc, item: acc + (cast(list, item.payload) or []),
-                [],
-            )
-
-        elif method == 'textDocument/completion':
-
-            def normalize(x):
-                return x if isinstance(x, dict) else {'items': x}
-
-            # FIXME: Deep merging CompletionList properties is wrong
-            # for many fields (e.g., isIncomplete should probably be OR'd)
-            res = reduce_maybe(
-                items,
-                lambda acc, item: dmerge(acc, normalize(item.payload)),
-                {},
-            )
-
-        elif method == 'initialize':
-            res = reduce_maybe(
-                items,
-                lambda acc, item: self._merge_initialize_payloads(
-                    acc, cast(JSON, item.payload), item.server
-                ),
-                {},
-            )
-            res = cast(JSON, res)
-
-            # In streaming mode, advertise our custom streaming capability
-            if self.opts.stream_diagnostics:
-                res['capabilities']['$streamingDiagnosticsProvider'] = True
-
-            # Decide the text sync kind advertised to the client (#55).
-            # Prefer incremental when any server needs it; didChange is
-            # translated per server in _forward_did_change.
-            kinds = {s.sync_kind for s in self.servers.values()} - {None, 0}
-            if (
-                kinds
-                and (caps := cast(JSON, res.get('capabilities')))
-                and (sync := caps.get('textDocumentSync'))
-            ):
-                chosen = 2 if 2 in kinds else 1
-                caps['textDocumentSync'] = (
-                    {**sync, 'change': chosen}
-                    if isinstance(sync, dict)
-                    else {'change': chosen, 'openClose': True}
-                )
-
-        elif method == 'shutdown':
-            res = {}
-
-        else:
-            payloads = [item.payload for item in items]
-            if len(payloads) == 1:
-                res = payloads[0]
-            elif payloads and all(isinstance(p, list) for p in payloads):
-                res = [x for p in payloads for x in cast(list, p)]
-            else:
-                res = reduce(
-                    dmerge, [p for p in payloads if isinstance(p, dict)], {}
-                )
-
+        name = spec.merge or 'generic'
+        fn = (
+            MERGES.get(name)
+            or self._transitional_merges.get(name)
+            or merge_generic
+        )
+        ctx = MergeCtx(method, spec)
+        try:
+            res = fn(ok, ctx)
+        except Exception as e:  # noqa: BLE001 (a merge must never stop a reader)
+            warn(f'merge {name} failed for {method}: {e!r}')
+            res = merge_first(ok, ctx)
         return (res, False)
+
+    def _initialize_result(self, items: list[PayloadItem]) -> JSON:
+        """Transitional (RA-8 replaces it): the merged initialize result."""
+        res: JSON = {}
+        for item in items:
+            if isinstance(item.payload, dict):
+                res = self._merge_initialize_payloads(
+                    res, item.payload, item.server
+                )
+        caps = res.setdefault('capabilities', {})
+
+        # In streaming mode, advertise our custom streaming capability
+        if self.opts.stream_diagnostics:
+            caps['$streamingDiagnosticsProvider'] = True
+
+        # Decide the text sync kind advertised to the client (#55).
+        # Prefer incremental when any server needs it; didChange is
+        # translated per server in _forward_did_change.
+        kinds = {s.sync_kind for s in self.ordered} - {None, 0}
+        if kinds and (sync := caps.get('textDocumentSync')):
+            chosen = 2 if 2 in kinds else 1
+            caps['textDocumentSync'] = (
+                {**sync, 'change': chosen}
+                if isinstance(sync, dict)
+                else {'change': chosen, 'openClose': True}
+            )
+        return res
+
+    def _merge_locations_items(
+        self, items: list[PayloadItem], ctx: MergeCtx
+    ) -> JSON | list:
+        """Transitional (RA-18): today's location merge."""
+        acc: list = []
+        for i in items:
+            if i.payload:
+                acc = self._merge_locations(
+                    acc, cast(JSON, i.payload), i.server
+                )
+        return acc
+
+    def _merge_completion_items(
+        self, items: list[PayloadItem], ctx: MergeCtx
+    ) -> JSON | list:
+        """Transitional (RA-20b): today's completion deep merge."""
+        acc: JSON = {}
+        for i in items:
+            p = i.payload
+            if p:
+                acc = dmerge(acc, p if isinstance(p, dict) else {'items': p})
+        return acc
+
+    @property
+    def _transitional_merges(self) -> dict[str, Callable[..., Any]]:
+        return {
+            'locations': self._merge_locations_items,
+            'references': self._merge_locations_items,
+            'completion': self._merge_completion_items,
+        }
 
     def process_request(
         self, method: str, params: JSON, server: Server

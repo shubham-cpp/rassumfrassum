@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from rassumfrassum.frassum import (
     DirectResponse,
     LspLogic,
+    PayloadItem,
     RouteTargetDead,
     Server,
 )
@@ -250,7 +251,7 @@ SHAPES = [
     [[[]]],
     {'contents': [{}]},
 ]
-for name, fn in MERGES.items():
+for fn in MERGES.values():
     for m in ('textDocument/hover', 'x/unknown', 'textDocument/completion'):
         ctx = MergeCtx(m, method_spec(m))
         for a in SHAPES:
@@ -314,4 +315,30 @@ for full in (
     {'a': 1},
 ):
     assert not is_empty(full), full
+
+# workspace/symbol: deduped on name/kind/container/uri/range, rank order
+loc = {'uri': 'file:///a', 'range': {'start': {'line': 1, 'character': 0}}}
+sym = {'name': 'f', 'kind': 12, 'location': loc}
+ws_ctx = MergeCtx('workspace/symbol', METHODS['workspace/symbol'])
+ws = MERGES['workspace_symbols'](
+    [
+        SimpleNamespace(payload=[sym, {**sym, 'kind': 6}], server=s1),
+        SimpleNamespace(payload=[dict(sym), 'junk'], server=s2),
+        SimpleNamespace(payload=None, server=s3),
+    ],
+    ws_ctx,
+)
+assert ws == [sym, {**sym, 'kind': 6}, 'junk'], ws
+
+# A merge that raises degrades to first-by-rank, never to an exception
+saved = MERGES['concat']
+MERGES['concat'] = lambda items, ctx: 1 / 0
+try:
+    got = logic.process_responses(
+        'textDocument/codeAction',
+        [PayloadItem([2], s2, False), PayloadItem([1], s1, False)],
+    )
+finally:
+    MERGES['concat'] = saved
+assert got == ([1], False), got
 print('merge-unit: ok')

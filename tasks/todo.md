@@ -2372,9 +2372,9 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §6 steps 1–4 and 6, §4 (errors), §1 class-made merge rule (+ R7, D-01, A-n4, B-M6; CP §3.5 byte-identical single-target errors)
 **Description:** Rewrite `process_responses`: sort by rank, set errors/empties aside, `protocol.pick_error(items, order)` when all errored, route filter hook `routes.keeps` (no-op with `NO_ROUTES`), merge with `spec.merge` (fallback `generic` for class-made fan-outs of methods without one), wrap each named merge in `try/except` → `warn` + first non-empty by rank. In `rassum.py` the single-responder path sends `process_responses`' result instead of the raw message; a single responder's error must stay byte-identical (no `[label]` prefix from `pick_error`). Keep today's per-method merge bodies registered as transitional entries where the family has not flipped yet.
 **Acceptance criteria:**
-- [ ] New scenario `list-fanout-no-crash`: a scenario logic fans out `foldingRange` to both servers → reply is s1's list only; it fans out extension method `x/list` → deduped concatenation; a later hover is answered.
-- [ ] `list-fanout-no-crash` single-server error case (E-27): one target returns an error → the client's error is byte-identical to the server's (`code`, `message`, `data`), with no `[label]` prefix.
-- [ ] `generic-list-merge`, `drop-tardy-response`, `duplicate-response`, `parallel-server-requests` stay green; all-error fan-out returns one error with an int `code`.
+- [x] New scenario `list-fanout-no-crash`: a scenario logic fans out `foldingRange` to both servers → reply is s1's list only; it fans out extension method `x/list` → deduped concatenation; a later hover is answered.
+- [x] `list-fanout-no-crash` single-server error case (E-27): one target returns an error → the client's error is byte-identical to the server's (`code`, `message`, `data`), with no `[label]` prefix.
+- [x] `generic-list-merge`, `drop-tardy-response`, `duplicate-response`, `parallel-server-requests` stay green; all-error fan-out returns one error with an int `code`.
 **Verification:** `bash test/list-fanout-no-crash/run.sh`; `bash test/generic-list-merge/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-2, RA-3
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/rassum.py`, `src/rassumfrassum/merge.py`, `test/list-fanout-no-crash/` (run.sh, client.py, server.py + logic).

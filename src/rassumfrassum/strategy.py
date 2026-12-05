@@ -139,6 +139,14 @@ METHODS: dict[str, MethodSpec] = {
         merge='references',
         empty=[],
     ),
+    'workspace/symbol': _row(
+        S.MERGE,
+        'workspace-symbols',
+        cap='workspaceSymbolProvider',
+        merge='workspace_symbols',
+        empty=[],
+        wrap='global',
+    ),
     TD + 'diagnostic': _row(
         S.MERGE,
         cap='diagnosticProvider',
@@ -151,7 +159,6 @@ METHODS: dict[str, MethodSpec] = {
     TD + 'documentHighlight': _row(S.ONE, 'document-highlight'),
     TD + 'selectionRange': _row(S.ONE, 'selection-range'),
     TD + 'inlayHint': _row(S.ONE, 'inlay-hints', empty=[]),
-    'workspace/symbol': _row(S.ONE, 'workspace-symbols', empty=[]),
     TD + 'prepareRename': _row(S.ONE, 'rename'),
     TD + 'rangesFormatting': _row(S.ONE, 'format'),
     TD + 'onTypeFormatting': _row(S.ONE, 'format-on-type'),
