@@ -138,7 +138,7 @@ Stdout rule: CONVENTIONS §Stdout rule. `protect_stdout() -> BinaryIO` runs in `
 2. If `os.fstat(2)` succeeds, `os.dup2(2, 1)`; otherwise `os.devnull` goes onto fd 1.
 3. `sys.stdout = sys.stderr`.
 4. `proto = open(proto_fd, "wb", buffering=0)`, after `msvcrt.setmode(proto_fd, os.O_BINARY)` on Windows.
-5. Return `proto`. `stdio.create_stdout_writer(proto)` uses it on Unix (`connect_write_pipe`) and in `_WindowsStdoutWriter` (replacing `sys.stdout.buffer`, `stdio.py:75-76`).
+5. Return `proto`. `stdio.create_stdout_writer(proto: BinaryIO | None = None)` uses it on Unix (`connect_write_pipe`) and in `_ThreadedStdoutWriter` (replacing `sys.stdout.buffer`). `None` keeps the `sys.stdout` path, because `test2.py` and `test/rass-workspace-config/server.py` call it with no argument (amended in LG-0).
 
 `logsetup.protocol_out()` returns the same file for code that must write to the real stdout after protection, which is `rass check`'s report (check-command decides which path it uses). If `os.dup(1)` fails, rass calls `fatal("stdout is closed; no protocol channel")` and exits 1.
 
@@ -146,7 +146,7 @@ Stdout rule: CONVENTIONS §Stdout rule. `protect_stdout() -> BinaryIO` runs in `
 
 `attribute_message(method, params, label)` prefixes `params["message"]` with `"[label] "` for `window/logMessage`, `$/logTrace`, `window/showMessage` (`frassum.py:514`) and `window/showMessageRequest` (in `on_server_request`; `actions` untouched, so the reply is unaffected).
 
-- **Only when the session has two or more servers** (R12, logging OQ1; D §5). With one server the text is unchanged, which keeps output identical for single-server users. There is no flag.
+- **Only when the session has two or more servers** (R12, logging OQ1; D §5): `len(logic.servers)` after optional servers that failed to launch are dropped (amended in LG-0). With one server the text is unchanged, which keeps output identical for single-server users. There is no flag.
 - Idempotent: no prefix if the message already starts with `[label]`. `$/logTrace` `verbose` is untouched. `type` passes through unchanged (including 5, Debug).
 - This is a visible output change for multi-server sessions, listed in Behaviour changes.
 
@@ -176,14 +176,16 @@ Captured stderr is `python ../yoyo.py … 2> "$tmp/err"` (yoyo passes rass stder
 | Scenario | Setup | Asserts |
 |---|---|---|
 | `test/fatal-line/` | `rass --log-level silent -- no-such-ls --stdio` and the same at `warn`, run directly, stdin `/dev/null` | exit 1; at `silent` stderr is **exactly** the line `rass: fatal: cannot launch server 'no-such-ls' (no-such-ls --stdio): 'no-such-ls' not found in PATH=$PATH` (the same line server-spec's `launch-error-missing-binary` asserts); at `warn` that line is present once |
-| `test/server-stderr-modes/` | server prints `MARK-<mode>` after `initialize`; modes `log`, `discard`, `inherit`; the `discard` run also writes 300 000 bytes of stderr inside `initialize`; the `log` run first writes one 200 000-byte line `LONG…` (no newline inside) | `log`: stderr has one truncated `[s1] LONG…` line, then `[s1] MARK-log` (the drain survived the over-long line; C-7); `discard`: `initialize` answered, no `MARK`; `inherit`: a line exactly `MARK-inherit` |
-| `test/crash-report-at-warn/` | s1 and s2; the **primary** s1 prints `thread 'main' panicked at FAKE-PANIC` then exits 101 after `initialized`; `--log-level warn`; `exit 77` on Windows | rass exit 1; stderr has an `E[` line with `s1`, `101`, `FAKE-PANIC`, then the line `rass: fatal: server 's1' exited with code 101`. Primary death stays fatal after crash-isolation (D5), so this expectation is unchanged at crash-isolation (R5) |
+| `test/server-stderr-modes/` | scenario-local `toys.py` preset, entry `{'name': 's1', 'cmd': [PY, 'server.py', …]}`; server prints `MARK-<mode>` after `initialize`; modes `log`, `discard`, `inherit`; the `discard` run also writes 300 000 bytes of stderr inside `initialize`; the `log` run first writes one 200 000-byte line `LONG…` (no newline inside) | `log`: stderr has one truncated `[s1] LONG…` line, then `[s1] MARK-log` (the drain survived the over-long line; C-7); `discard`: `initialize` answered, no `MARK`; `inherit`: a line exactly `MARK-inherit` |
+| `test/crash-report-at-warn/` | scenario-local `toys.py` preset naming `s1` and `s2`; the **primary** s1 prints `thread 'main' panicked at FAKE-PANIC` then exits 101 after `initialized`; `--log-level warn`; `exit 77` on Windows | rass exit 1; stderr has an `E[` line with `s1`, `101`, `FAKE-PANIC`, then the line `rass: fatal: server 's1' exited with code 101`. Primary death stays fatal after crash-isolation (D5), so this expectation is unchanged at crash-isolation (R5) |
 | `test/preset-print-stdout/` | `printy.py` preset prints at import, in `servers()`, and via `subprocess.run([sys.executable, "-c", "print('PRESET-CHILD')"])`; initialize → hover → shutdown | every client read parses as LSP framing; stderr has both markers; runs on Windows too |
 | `test/log-file/` | run A `--log-level silent --log-file $tmp/a.log`; run B `RASS_LOG_FILE=$tmp/b.log --log-level silent`; run C both, CLI wins | stderr empty; each file has an `e[` line containing `initialize`; mode `0600` on POSIX; run C writes only the CLI file |
 | `test/log-file-durable/` | POSIX only. Preset s1 + optional `no-such-ls` (server-spec D7 WARN); `--log-file $tmp/x.log`; after the `initialize` reply, `kill -KILL` rass | the file already contains the `optional server 'no-such-ls' not started` WARN line |
 | `test/log-file-signal-flush/` | POSIX only. `--log-file $tmp/x.log --log-level silent`; after the `initialize` reply, `kill -TERM` rass | rass exit 143; the file contains the buffered `e[` line for `initialize` |
-| `test/message-attribution/` | two servers each send `logMessage` `hello`, `$/logTrace`, `showMessage` (type 5) and `showMessageRequest`; a single-server run | `[s1] hello` / `[s2] hello`, prefixed once, type 5 kept, the request reply reaches the right server; the single-server run is **not** prefixed (text exactly `hello`) |
+| `test/message-attribution/` | scenario-local `toys.py` preset naming `s1` and `s2`; two servers each send `logMessage` `hello`, `$/logTrace`, `showMessage` (type 5) and `showMessageRequest`; a single-server run | `[s1] hello` / `[s2] hello`, prefixed once, type 5 kept, the request reply reaches the right server; the single-server run is **not** prefixed (text exactly `hello`) |
 | `test/log-helpers/` (pure) | plain asserts | `StderrRing` line/byte/line-length limits and `total_lines`; `fatal()` writes at `silent`; a file-sink write error disables the sink without raising |
+
+`log-file`, `log-file-durable` and `log-file-signal-flush` run rass through `test/driver.py` (`--after-init exit|kill|term`, `--stderr FILE`), not yoyo, so rass's own stderr lands in a file and yoyo's lines never reach the asserted stream (amended in LG-0).
 
 Tests assert order and outcome, not wall-clock time. The 33 existing scenarios stay green with no expectation edits (none asserts forwarded log text; checked with grep).
 
@@ -200,8 +202,8 @@ Tests assert order and outcome, not wall-clock time. The 33 existing scenarios s
 3. At `--log-level warn`, a crashing primary produces an `E` line with label, exit code (or signal), uptime and the last stderr lines including one printed just before exit, followed by one `fatal()` line (`crash-report-at-warn`).
 4. `print()` and subprocess output from a preset never reach the client's stdout on Linux, macOS and Windows CI; `rass --help` and `--version` still print to stdout (`preset-print-stdout`).
 5. `--log-file PATH` and `RASS_LOG_FILE` append the session's event trace, CLI first, file mode `0600` (`log-file`).
-6. Every rass-decided failure exit prints exactly one `fatal()` line; `exit` without `shutdown` and signal exits print none. A child stderr line over 64 KiB is recorded truncated and the drain continues (`server-stderr-modes`). A warn+ record is on disk before rass is SIGKILLed (`log-file-durable`). A SIGTERM flushes buffered records and exits 143 through normal interpreter exit (`log-file-signal-flush`). `grep -n '_exit' src/` is empty.
-7. With two or more servers, the four forwarded message kinds are prefixed `[label] ` exactly once, type 5 kept; with one server they are unchanged (`message-attribution`).
+6. Every rass-decided failure exit prints exactly one `fatal()` line; `exit` without `shutdown` and signal exits print none. A child stderr line over 64 KiB is recorded truncated and the drain continues (`server-stderr-modes`). A warn+ record is on disk before rass is SIGKILLed (`log-file-durable`). A SIGTERM flushes buffered records and exits 143 through normal interpreter exit (`log-file-signal-flush`). `grep -n 'os._exit' src/rassumfrassum/*.py | grep -v test2.py` is empty (amended in LG-0).
+7. With two or more servers (counted after optional servers are dropped), the four forwarded message kinds are prefixed `[label] ` exactly once, type 5 kept; with one server they are unchanged (`message-attribution`).
 8. `StderrRing`, `drain_stderr`, `exit_report`, `fatal` and `flush_logs` exist with the shapes above; `crash-isolation` can use them without importing `logsetup` (`log-helpers`).
 9. `test/run-all.sh`, ruff and basedpyright are green on all CI platforms, with no existing scenario edited.
 
