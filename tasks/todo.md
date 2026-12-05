@@ -1736,8 +1736,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 **Description:**
 - In the `initialize` branch, walk the client's `capabilities` and set every `dynamicRegistration: true` to `false`. The exceptions are `workspace.didChangeWatchedFiles` and `workspace.didChangeConfiguration`. Client-facing merged capabilities are untouched.
 **Acceptance criteria:**
-- [ ] New `test/dynamic-registration-stripped` passes. The `initialize` params recorded by the server have every `textDocument.*.dynamicRegistration` set to `false`, and `didChangeWatchedFiles` is still `true`.
-- [ ] `file-watcher-filtering` and `tsbiome` (77 if absent) are green (E-42).
+- [x] New `test/dynamic-registration-stripped` passes. The `initialize` params recorded by the server have every `textDocument.*.dynamicRegistration` set to `false`, and `didChangeWatchedFiles` is still `true`.
+- [x] `file-watcher-filtering` and `tsbiome` (77 if absent) are green (E-42).
 **Verification:** std with `bash test/dynamic-registration-stripped/run.sh`, `bash test/file-watcher-filtering/run.sh` and `bash test/tsbiome/run.sh`. USER GATE (work may continue; A-m18): on a machine with the real servers, run `bash test/tsbiome/run.sh` (it must pass, not skip), and format a JS file with vscode-eslint under lsp-mode through rass. Report both results.
 **Dependencies:** CP-11 (same `initialize` branch; listed late because [emacs])
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/dynamic-registration-stripped/*`.

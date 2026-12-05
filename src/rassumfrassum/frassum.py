@@ -340,6 +340,9 @@ class LspLogic:
 
                 info("Client requested streaming diagnostics mode")
 
+            # Servers advertise statically what rass routes (§6)
+            _strip_dynamic_registration(caps)
+
             # Force UTF-16 encoding to avoid position mismatches (#8)
             if g := caps.get('general'):
                 g['positionEncodings'] = ['utf-16']
@@ -1269,6 +1272,30 @@ def _add_source_attribution(diags, server):
     for d in diags:
         if 'source' not in d:
             d['source'] = server.name
+
+
+# Notification features rass forwards or filters itself, so servers
+# may register them dynamically (SPEC-core-protocol §6)
+_KEEP_DYNAMIC = frozenset(
+    {
+        ('workspace', 'didChangeWatchedFiles'),
+        ('workspace', 'didChangeConfiguration'),
+    }
+)
+
+
+def _strip_dynamic_registration(node: object, path: tuple = ()) -> None:
+    """Set every dynamicRegistration: true under NODE to false, in
+    place, except under _KEEP_DYNAMIC."""
+    if isinstance(node, list):
+        for item in node:
+            _strip_dynamic_registration(item, path)
+    if not isinstance(node, dict) or path in _KEEP_DYNAMIC:
+        return
+    if node.get('dynamicRegistration') is True:
+        node['dynamicRegistration'] = False
+    for key, value in node.items():
+        _strip_dynamic_registration(value, (*path, key))
 
 
 def _process_watcher(watcher: JSON) -> Watch | None:
