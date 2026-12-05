@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from functools import reduce
 from pathlib import PurePosixPath
-from typing import Optional, cast
+from typing import Any, Optional, cast
 from urllib.parse import unquote, urlparse
 
 from .json import JSON
@@ -75,6 +75,23 @@ class DirectResponse:
 # Incremental servers that reject range-less didChange contentChanges
 # (matched by serverInfo.name).  Resync them by reopening (#55).
 _RANGED_ONLY_SERVERS = frozenset({'Ruby LSP'})
+
+
+def _rass_overlay(obj: Any, server: Server) -> Any:
+    """Strip the 'rass' key from OBJ and merge in SERVER's overlay.
+
+    The 'rass' value maps regexps to overlays; the first regexp matching
+    the server's name selects the overlay, which wins over OBJ's own
+    settings.  OBJ is returned as is if it has no 'rass' key."""
+    if not isinstance(obj, dict) or 'rass' not in obj:
+        return obj
+    rass = obj['rass']
+    generic = {k: v for k, v in obj.items() if k != 'rass'}
+    if isinstance(rass, dict):
+        for pattern, overlay in rass.items():
+            if re.search(pattern, server.name) and isinstance(overlay, dict):
+                return dmerge(overlay, generic)
+    return generic
 
 
 class LspLogic:
@@ -313,6 +330,18 @@ class LspLogic:
                 state.text = text
 
             await forward_all()
+        elif method == 'workspace/didChangeConfiguration' and isinstance(
+            params, dict
+        ):
+            for server in self.servers.values():
+                await self.notify_server(
+                    server,
+                    method,
+                    {
+                        **params,
+                        'settings': _rass_overlay(params.get('settings'), server),
+                    },
+                )
         elif method == 'workspace/didChangeWatchedFiles' and (
             changes := params.get("changes")
         ):
@@ -399,19 +428,7 @@ class LspLogic:
         if method == 'workspace/configuration' and not is_error:
             items = cast(list, response_payload)
             for i, item in enumerate(items):
-                if not isinstance(item, dict) or 'rass' not in item:
-                    continue
-                rass = item['rass']
-                generic = {k: v for k, v in item.items() if k != 'rass'}
-                new_item = generic
-                if isinstance(rass, dict):
-                    for pattern, overlay in rass.items():
-                        if re.search(pattern, server.name) and isinstance(
-                            overlay, dict
-                        ):
-                            new_item = dmerge(overlay, generic)
-                            break
-                items[i] = new_item
+                items[i] = _rass_overlay(item, server)
 
     async def on_server_request(
         self, method: str, params: JSON, source: Server
@@ -750,22 +767,13 @@ class LspLogic:
                     _, orig_data, _ = stashed
                     d['data'] = orig_data
 
-        if (
-            method == 'initialize'
-            and (init_opts := params.get('initializationOptions'))
-            and 'rass' in init_opts
+        if method == 'initialize' and (
+            init_opts := params.get('initializationOptions')
         ):
-            rass = init_opts['rass']
-            generic_opts = {k: v for k, v in init_opts.items() if k != 'rass'}
-            new_init_opts = generic_opts
-            if isinstance(rass, dict):
-                for pattern, overlay in rass.items():
-                    if re.search(pattern, server.name) and isinstance(
-                        overlay, dict
-                    ):
-                        new_init_opts = dmerge(overlay, generic_opts)
-                        break
-            params = {**params, 'initializationOptions': new_init_opts}
+            params = {
+                **params,
+                'initializationOptions': _rass_overlay(init_opts, server),
+            }
 
         return params
 
