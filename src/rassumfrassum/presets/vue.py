@@ -223,21 +223,27 @@ class Vue3Logic(LspLogic):
 
     async def _broker(self, seq, command, payload) -> None:
         """Do one 'tsserver/request' round-trip."""
-        is_error, response = await self.request_server(
-            self.ts,
-            'workspace/executeCommand',
-            {
-                'command': 'typescript.tsserverRequest',
-                'arguments': [command, payload],
-            },
-        )
-        if is_error:
-            warn(f"tsserver relay: '{command}' failed: {response}")
-        body = None if is_error else (cast(JSON, response) or {}).get('body')
-        # Always answer, else vue-language-server hangs forever
-        await self.notify_server(
-            self.vue, 'tsserver/response', cast(JSON, [[seq, body]])
-        )
+        body = None
+        try:
+            is_error, response = await self.request_server(
+                self.ts,
+                'workspace/executeCommand',
+                {
+                    'command': 'typescript.tsserverRequest',
+                    'arguments': [command, payload],
+                },
+            )
+            if is_error:
+                warn(f"tsserver relay: '{command}' failed: {response}")
+            elif isinstance(response, dict):
+                body = response.get('body')
+        except asyncio.TimeoutError:
+            pass  # request_server warned
+        finally:
+            # Always answer, else vue-language-server hangs forever
+            await self.notify_server(
+                self.vue, 'tsserver/response', cast(JSON, [[seq, body]])
+            )
 
 
 def servers():

@@ -646,6 +646,9 @@ async def run_multiplexer(
 
         # Get the proc for this server
         proc = cast(InferiorProcess, server.cookie)
+        if server.dead:
+            # No reply would come (SPEC-crash-isolation §2 #4)
+            return (True, exited_error(proc))
 
         # Allocate a unique string request ID
         rass_req_id = f"rass-{RASS_ID_NONCE}-{next_rass_request_id}"
@@ -1046,6 +1049,12 @@ async def run_multiplexer(
     # Cleanup tasks of dead secondaries (SPEC-crash-isolation §2)
     cleanups: set[asyncio.Task] = set()
 
+    def exited_error(proc: InferiorProcess) -> JSON:
+        return {
+            "code": -32803,
+            "message": f"[rass] {proc.server.label} exited",
+        }
+
     def on_server_death(proc: InferiorProcess, cause: str) -> None:
         """PROC, a secondary, died of CAUSE: mark it dead before any
         await, then clean up in a tracked task (SPEC-CI Code Style)."""
@@ -1058,6 +1067,12 @@ async def run_multiplexer(
             if (data := proc.outq.get_nowait()) is not None:
                 proc.queued_bytes -= len(data)
         proc.outq.put_nowait(None)
+        # Row 4: rass's own requests to it fail now, not at the timeout
+        for rid, info in list(rass_request_mapping.items()):
+            if info[0] is proc:
+                del rass_request_mapping[rid]
+                if not info[3].done():
+                    info[3].set_result((True, exited_error(proc)))
         task = asyncio.ensure_future(cleanup_dead_server(proc))
         cleanups.add(task)
         task.add_done_callback(cleanups.discard)

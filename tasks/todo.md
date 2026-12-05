@@ -2877,7 +2877,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §2 #4, user story kate-vue
 **Description:** On death resolve every pending `rass_request_mapping` future for the server with `(True, {"code": -32803, "message": "[rass] <label> exited"})`; `request_server` to a dead server returns that at once without writing. `Vue3Logic._broker` wraps its call in `try/finally` and always sends `tsserver/response [[seq, body]]` (`body = null` on failure).
 **Acceptance criteria:**
-- [ ] New scenario `crash-vue-broker-answers`: `Vue3Logic`; s1 sends `tsserver/request [[7,"quickinfo",{}]]`; s2 `--crash-on workspace/executeCommand` → s1 receives `tsserver/response [[7, null]]` (exit 77 if the logic cannot be built).
+- [x] New scenario `crash-vue-broker-answers`: `Vue3Logic`; s1 sends `tsserver/request [[7,"quickinfo",{}]]`; s2 `--crash-on workspace/executeCommand` → s1 receives `tsserver/response [[7, null]]` (exit 77 if the logic cannot be built).
 **Verification:** `bash test/crash-vue-broker-answers/run.sh` (red phase: `timeout 30 bash test/crash-vue-broker-answers/run.sh`); `bash test/rass-originated-request/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-2
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/presets/vue.py`, `test/crash-vue-broker-answers/` (new).
