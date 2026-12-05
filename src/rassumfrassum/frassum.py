@@ -146,7 +146,15 @@ def _is_stash_id(value: object) -> TypeGuard[int]:
 
 
 class LspLogic:
-    """Decide on message routing and response aggregation."""
+    """Decide on message routing and response aggregation.
+
+    Hook rule (SPEC-core-protocol §1.5).  Client hooks run in client
+    order, in the dispatcher: anything they await delays every later
+    client message, 'shutdown' and '$/cancelRequest' included.  A hook
+    may await notify_client, notify_server or another cheap write.  It
+    must not await request_server or request_client: a hook that needs
+    a reply spawns a task for it (as Vue3Logic does with _broker).
+    The dispatcher cannot deadlock only under this rule."""
 
     def __init__(
         self,

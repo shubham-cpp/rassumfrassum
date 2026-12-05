@@ -583,7 +583,8 @@ async def run_multiplexer(
     async def handle_client_request(
         req_id: ReqId, method: str, params: JSON | None
     ):
-        """Handle a single client request (spawned task to avoid blocking)."""
+        """Handle a single client request, inline in the dispatcher: it
+        only enqueues, so it never waits on a server."""
         # The logic sees {} for absent params; {} is forwarded as no params
         params = params if params is not None else {}
         # Determine which servers to route to or get direct response
@@ -591,19 +592,14 @@ async def run_multiplexer(
             method, params, [proc.server for proc in procs]
         )
 
-        # Check if we should respond immediately without forwarding
-        # (if we weren't cancelled, that is).
+        # Respond at once without forwarding?  A cancel for REQ_ID is
+        # dispatched after this, so it cannot have been cancelled yet.
         if isinstance(result, DirectResponse):
-            if inflight_requests.get(req_id):
-                await _respond_to_client(
-                    req_id,
-                    {
-                        "error"
-                        if result.is_error
-                        else "result": result.payload,
-                    },
-                    method,
-                )
+            await _respond_to_client(
+                req_id,
+                {"error" if result.is_error else "result": result.payload},
+                method,
+            )
             return
 
         # Otherwise, forward to selected servers
@@ -623,15 +619,12 @@ async def run_multiplexer(
                 enqueue(cast(InferiorProcess, t.cookie), msg)
                 log_message(f"[{t.name}] -->", msg, method)
 
-            # Update tracking to include server procs, but only if we
-            # weren't cancelled already.
-            if existing := inflight_requests.get(req_id):
-                method_stored, params_stored, _ = existing
-                inflight_requests[req_id] = (
-                    method_stored,
-                    params_stored,
-                    {cast(InferiorProcess, s.cookie) for s in target_servers},
-                )
+            # Record who must answer
+            inflight_requests[req_id] = (
+                method,
+                params,
+                {cast(InferiorProcess, s.cookie) for s in target_servers},
+            )
         else:
             await _respond_to_client(
                 req_id,
@@ -870,10 +863,8 @@ async def run_multiplexer(
                         set(),  # Will be updated by handler if forwarded to servers
                     )
 
-                    # Spawn request handling as task to avoid blocking
-                    asyncio.create_task(
-                        handle_client_request(id, method, params)
-                    )
+                    # Inline, so later messages reach every server after it
+                    await handle_client_request(id, method, params)
 
         except asyncio.CancelledError:
             if not quitting:

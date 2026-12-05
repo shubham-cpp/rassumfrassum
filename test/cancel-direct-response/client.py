@@ -1,9 +1,11 @@
 #!/usr/bin/env python
 """
 A completionItem/resolve that rass answers itself (a DirectResponse from
-its stash), cancelled before rass answers it, gets exactly one reply:
-the -32800 for the cancel.  rass does not crash on it, and keeps
-serving.
+its stash), followed in the same write by its cancel, gets exactly one
+reply.  The dispatcher handles messages in order and a DirectResponse
+is always answered (SPEC-core-protocol §3), so that reply is the
+result; the late cancel is ignored.  rass does not crash on it, and
+keeps serving.
 """
 
 import asyncio
@@ -39,8 +41,7 @@ async def main():
     item = (await client.read_response(req))['result']['items'][0]
     assert isinstance(item.get('data'), int), item  # rass stashed it
 
-    # The resolve and its cancel arrive in one write, so rass reads
-    # the cancel before the resolve's task computes its DirectResponse.
+    # The resolve and its cancel arrive in one write.
     resolve = {
         'jsonrpc': '2.0',
         'id': 500,
@@ -56,8 +57,8 @@ async def main():
     await client.writer.drain()
 
     resp = await asyncio.wait_for(client.read_response(500), timeout=5)
-    assert resp.get('error', {}).get('code') == -32800, resp
-    log('client', 'cancelled resolve got -32800')
+    assert resp.get('result', {}).get('detail') == 'from s1', resp
+    log('client', 'resolve answered once; late cancel ignored')
     await client.assert_no_message_pending(1.0)
 
     # rass still serves: an uncancelled resolve is answered from the stash

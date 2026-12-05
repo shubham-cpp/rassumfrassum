@@ -1321,9 +1321,9 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Move U1's `shutdown`/`exit` intercept into the dispatcher. Both still bypass hooks.
 - Write the hook rule (§1.5) into the `LspLogic` docstring.
 **Acceptance criteria:**
-- [ ] New `test/pipelined-hover-didchange` passes. s1 and s2 run with `--record`. All 20 iterations run in **one session**; iteration *i* opens a fresh document `f<i>.py`, and hover replies with the number of `didChange`s seen **for the hovered URI** (F-23). Each iteration writes hover, `didChange` v2 and a fan-out definition back to back. Hover therefore reports 0 in every iteration, and each record reads hover < didChange < definition for every *i*.
-- [ ] New `test/cancel-ordered` passes. A definition and its cancel are written back to back. s1's record shows the request, then the cancel, and the client gets exactly one `-32800`.
-- [ ] `lifecycle-shutdown-exit` (all modes), `cancel-request`, `cancel-replies-once` and `rass-originated-request` are unchanged and green.
+- [x] New `test/pipelined-hover-didchange` passes. s1 and s2 run with `--record`. All 20 iterations run in **one session**; iteration *i* opens a fresh document `f<i>.py`, and hover replies with the number of `didChange`s seen **for the hovered URI** (F-23). Each iteration writes hover, `didChange` v2 and a fan-out definition back to back. Hover therefore reports 0 in every iteration, and each record reads hover < didChange < definition for every *i*.
+- [x] New `test/cancel-ordered` passes. A definition and its cancel are written back to back. s1's record shows the request, then the cancel, and the client gets exactly one `-32800`.
+- [x] `lifecycle-shutdown-exit` (all modes), `cancel-request`, `cancel-replies-once` and `rass-originated-request` are unchanged and green.
 **Verification:** std with `bash test/pipelined-hover-didchange/run.sh` and `bash test/cancel-ordered/run.sh`. Run `pipelined-hover-didchange` 5× in a loop to catch flakiness.
 **Dependencies:** CP-3
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/frassum.py` (docstring), `test/pipelined-hover-didchange/*`, `test/cancel-ordered/*`.
