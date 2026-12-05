@@ -9,7 +9,7 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from functools import reduce
-from typing import Any, TypeGuard, cast
+from typing import Any, cast
 from urllib.parse import unquote, urlparse
 
 from .json import JSON
@@ -30,7 +30,14 @@ from .protocol import (
     watch_mask,
 )
 from .serverspec import ServerSpec, default_label, supported
-from .stash import MISSING, TOKEN_KEY, ResolveStash, token_of
+from .stash import (
+    MISSING,
+    TOKEN_KEY,
+    DiagIndex,
+    ResolveStash,
+    fingerprint,
+    token_of,
+)
 from .strategy import (
     CAP_METHODS,
     METHODS,
@@ -141,9 +148,6 @@ class LspDocument:
     docver: int
     text: str = ""
     language_id: str = ""
-    stashed_items: set[int] = field(
-        default_factory=set
-    )  # lean_ids of stashed completion/codeAction items
     inflight_pushes: dict[int, list] = field(
         default_factory=dict
     )  # server_id -> diagnostics
@@ -194,15 +198,7 @@ def _rass_overlay(obj: Any, server: Server) -> Any:
     return generic
 
 
-def _is_stash_id(value: object) -> TypeGuard[int]:
-    """Whether VALUE can be a lean id from LspLogic._stash_data.
-
-    A bool is an int subclass, but never a lean id."""
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
 # The resolves routed by token: their parents' rows set `wrap`
-# (diagnostics stay on the lean-id stash until RA-26)
 _TOKEN_RESOLVES = frozenset(
     m for m, spec in METHODS.items() if spec.strategy is Strategy.ORIGIN
 )
@@ -314,8 +310,8 @@ class LspLogic:
         self.index: dict[int, int] = {id(s): i for i, s in enumerate(servers)}
         # Server progress tokens: ns token -> (server, original token)
         self.progress: dict[str, tuple[Server, int | str]] = {}
-        # Stash for lean identifiers: lean_id -> (payload, original_data, server)
-        self.stash: dict[int, tuple[JSON, JSON | None, Server]] = {}
+        # Diagnostics' original data, by fingerprint (SPEC-RA §8)
+        self.diag_index = DiagIndex()
         # Resolve tokens (SPEC-RA §7)
         self.resolve_stash = ResolveStash()
         self.commands_map: dict[str, Server] = {}
@@ -417,24 +413,6 @@ class LspLogic:
             List of servers that should receive the request, or
             DirectResponse to send immediately without forwarding
         """
-        # Check for data recovery from stash
-        if (
-            method.endswith("resolve")
-            and _is_stash_id(data := params.get('data'))
-            and (stashed := self.stash.get(data))
-        ):
-            payload, original_data, server = stashed
-            if original_data is not None:
-                # Happy case: restore original data and route to original server
-                params['data'] = original_data
-                return [server]
-            elif payload:
-                # Happier case: respond immediately with stashed payload
-                return DirectResponse(payload=payload)
-            else:
-                # Oops!  This will be an error to the client
-                return []
-
         spec = self.method_spec(method)
         if spec.strategy is Strategy.ORIGIN and _token_routed(method, params):
             return self._route_resolve(method, spec, params)
@@ -672,9 +650,6 @@ class LspLogic:
             if state := self.documents.get(uri):
                 if state.push_diags_timer:
                     state.push_diags_timer.cancel()
-                # Clean up stashed items for this document
-                for lean_id in state.stashed_items:
-                    self.stash.pop(lean_id, None)
                 self.documents.pop(uri, None)
 
         def reset_state(uri: str, version: int | None) -> LspDocument:
@@ -686,9 +661,6 @@ class LspLogic:
             if state := self.documents.get(uri):
                 if state.push_diags_timer:
                     state.push_diags_timer.cancel()
-                # Clean up stashed items for this document
-                for lean_id in state.stashed_items:
-                    self.stash.pop(lean_id, None)
                 if isinstance(version, int):
                     # Preserve inflight_pulls in streaming mode
                     old_pulls = (
@@ -711,6 +683,7 @@ class LspLogic:
             uri = params["textDocument"]["uri"]
             close_state(uri)
             self.resolve_stash.drop_uri(uri)
+            self.diag_index.drop_uri(uri)
             await forward_all()
         elif method == 'textDocument/didOpen':
             uri = params["textDocument"]["uri"]
@@ -907,7 +880,7 @@ class LspLogic:
             and (state := self.documents.get(uri))
         ):
             diagnostics = params.get('diagnostics', [])
-            self._stash_diagnostics_data(diagnostics, source, state)
+            self._wrap_diagnostics(diagnostics, source, uri)
             _add_source_attribution(diagnostics, source)
 
             # Check version - drop stale diagnostics
@@ -1003,9 +976,8 @@ class LspLogic:
             and (uri := request_params['textDocument']['uri'])
             and (doc_state := self.documents.get(uri))
         ):
-            self._stash_diagnostics_data(
-                payload.get('items', []), server, doc_state
-            )
+            if payload.get('kind') != 'unchanged':
+                self._wrap_diagnostics(payload.get('items'), server, uri)
             doc_state.inflight_pulls[id(server)] = cast(
                 str | int, payload.get("resultId")
             )
@@ -1346,15 +1318,19 @@ class LspLogic:
             and (context := params.get('context'))
             and (diags := context.get('diagnostics'))
         ):
-            # TODO: as a further optimization we could use the stashed
-            # data prevent that context diagnostics from other sources
-            # don't travel as context.
-            for d in diags:
-                if _is_stash_id(lean_id := d.get('data')) and (
-                    stashed := self.stash.get(lean_id)
-                ):
-                    _, orig_data, _ = stashed
-                    d['data'] = orig_data
+            # Each target gets its own diagnostics' data back, on its
+            # own copy (SPEC-RA §8)
+            doc = params.get('textDocument')
+            uri = doc.get('uri') if isinstance(doc, dict) else None
+            params = {
+                **params,
+                'context': {
+                    **context,
+                    'diagnostics': [
+                        self._restore_diagnostic(d, server, uri) for d in diags
+                    ],
+                },
+            }
 
         if method == 'initialize' and (
             init_opts := params.get('initializationOptions')
@@ -1397,19 +1373,6 @@ class LspLogic:
                 result.append(v)
 
         return aggregate + result
-
-    def _stash_data(
-        self, payload: JSON, server: Server, doc_state: LspDocument
-    ):
-        """Stash data field with lean identifier.  Mutate payload."""
-        # Stash original data (or None) and server, replace with lean id
-        original_data = payload.get('data')
-        lean_id = id(payload)
-        self.stash[lean_id] = (payload, original_data, server)
-        payload['data'] = lean_id
-
-        # Track lean_id in document state for cleanup
-        doc_state.stashed_items.add(lean_id)
 
     def _pushdiags_complete(self, state: LspDocument) -> bool:
         """Check if diagnostic aggregation is complete for a document."""
@@ -1489,7 +1452,8 @@ class LspLogic:
                 # only make it re-report the same diagnostics.
                 if kind == 'unchanged' and uri != orig_uri:
                     return
-                self._stash_diagnostics_data(diagnostics, server, state)
+                if kind != 'unchanged':
+                    self._wrap_diagnostics(diagnostics, server, uri)
                 _add_source_attribution(diagnostics, server)
                 # Send as streamDiagnostics notification
                 params = {
@@ -1521,9 +1485,46 @@ class LspLogic:
                     if uri != orig_uri:
                         asyncio.create_task(doit(server, uri, other))
 
-    def _stash_diagnostics_data(self, diags, source, state):
-        for diag in diags:
-            self._stash_data(diag, source, state)
+    def _wrap_diagnostics(
+        self, diags: object, server: Server, uri: str
+    ) -> None:
+        """Index DIAGS, SERVER's whole list for URI, and wrap their
+        data in tokens, in place (SPEC-RA §8)."""
+        if not isinstance(diags, list):
+            return
+        self.diag_index.replace(server, uri, diags, server.name)
+        scope = ('diag', uri, server.label)
+        self.resolve_stash.new_generation(scope)
+        for d in diags:
+            if isinstance(d, dict):
+                d['data'] = self.resolve_stash.wrap(d, server, scope)
+
+    def _restore_diagnostic(
+        self, diag: object, server: Server, uri: object
+    ) -> object:
+        """DIAG, a codeAction context diagnostic, as SERVER should see
+        it: a token becomes SERVER's original data or goes; a data-less
+        one gets the data of SERVER's diagnostic it fingerprints to."""
+        if not isinstance(diag, dict):
+            return diag
+        data = diag.get('data', MISSING)
+        if token_of(data) is not None:
+            entry = self.resolve_stash.lookup(data)
+            diag = {k: v for k, v in diag.items() if k != 'data'}
+            if (
+                entry is not None
+                and entry.server is server
+                and entry.scope[0] == 'diag'
+                and entry.data is not MISSING
+            ):
+                diag['data'] = copy.deepcopy(entry.data)
+        elif data is MISSING and isinstance(uri, str):
+            orig = self.diag_index.find(
+                server, uri, fingerprint(diag, server.name)
+            )
+            if orig is not MISSING:
+                diag = {**diag, 'data': copy.deepcopy(orig)}
+        return diag
 
 
 def _utf16_offset(s: str, u16_index: int) -> int:

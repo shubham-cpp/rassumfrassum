@@ -7,6 +7,7 @@ scope it was produced in.  Pure: no IO, no clock.
 
 import copy
 import itertools
+import json
 from collections import deque
 from dataclasses import dataclass
 from typing import Any
@@ -125,3 +126,60 @@ class ResolveStash:
     def _evict(self, gen: int) -> None:
         for n in self._members.pop(gen, ()):
             self._entries.pop(n, None)
+
+
+# Diagnostic data restoration (SPEC-response-aggregation §8)
+Fingerprint = tuple[Any, ...]
+
+
+def fingerprint(diag: dict, attribution: str | None) -> Fingerprint:
+    """What identifies DIAG once a client has echoed it: range, code as
+    a string, message, and source, with ATTRIBUTION (the source rass
+    adds) taken as absent.  Severity and tags are ignored."""
+    code = diag.get('code')
+    source = diag.get('source')
+    if source == attribution:
+        source = None
+    return (
+        json.dumps(diag.get('range'), sort_keys=True),
+        None if code is None else str(code),
+        diag.get('message'),
+        source,
+    )
+
+
+class DiagIndex:
+    """Per (server, uri), the last diagnostic list the server published:
+    (fingerprint, original data) pairs."""
+
+    def __init__(self) -> None:
+        self._lists: dict[tuple[Any, str], list[tuple[Fingerprint, Any]]] = {}
+
+    def replace(
+        self, server: Any, uri: str, diags: list, attribution: str | None
+    ) -> None:
+        """Index DIAGS as SERVER's whole list for URI."""
+        self._lists[server, uri] = [
+            (
+                fingerprint(d, attribution),
+                copy.deepcopy(d.get('data', MISSING)),
+            )
+            for d in diags
+            if isinstance(d, dict)
+        ]
+
+    def find(self, server: Any, uri: str, fp: Fingerprint) -> Any:
+        """The original data of SERVER's first diagnostic on URI with
+        fingerprint FP; MISSING if none or it had no data."""
+        for got, data in self._lists.get((server, uri), ()):
+            if got == fp:
+                return data
+        return MISSING
+
+    def drop_uri(self, uri: str) -> None:
+        for key in [k for k in self._lists if k[1] == uri]:
+            del self._lists[key]
+
+    def drop_server(self, server: Any) -> None:
+        for key in [k for k in self._lists if k[0] is server]:
+            del self._lists[key]

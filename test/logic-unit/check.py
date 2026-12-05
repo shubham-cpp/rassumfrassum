@@ -89,21 +89,15 @@ except Exception as e:  # noqa: BLE001 (report any crash as a failure)
 got = route(logic, 'textDocument/completion', {'context': {'triggerKind': 1}})
 check(got == [t, o], f'invoked completion goes to both, got {got!r}')
 
-# 4. A bool 'data' is not a stash id (bool is an int subclass): it
-#    follows the miss rule, so the only resolver gets it.
+# 4. Non-token 'data' (bools, ints: the old lean ids are gone) is left
+#    alone and follows the miss rule, so the only resolver gets it.
 s = srv('s', caps={'completionProvider': {'resolveProvider': True}})
 logic = make_logic([s])
-logic.stash[1] = ({'label': 'x'}, 'orig', s)
-logic.stash[0] = ({'label': 'y'}, 'orig', s)
-for data in (True, False):
+for data in (True, False, 0, 1):
     p = {'label': 'z', 'data': data}
     got = route(logic, 'completionItem/resolve', p)
     check(p['data'] is data, f'data {data!r} left alone, got {p["data"]!r}')
     check(got == [s], f'data {data!r} routed normally, got {got!r}')
-# an int id still restores
-p = {'label': 'z', 'data': 1}
-got = route(logic, 'completionItem/resolve', p)
-check(p['data'] == 'orig' and got == [s], f'int id restores: {p!r} {got!r}')
 
 # registrations_of: each server's live, namespaced registration ids
 a, b = srv('a'), srv('b')

@@ -20,7 +20,7 @@ from rassumfrassum.merge import (
     is_empty,
 )
 from rassumfrassum.serverspec import ServerSpec
-from rassumfrassum.stash import MISSING, ResolveStash
+from rassumfrassum.stash import MISSING, DiagIndex, ResolveStash, fingerprint
 from rassumfrassum.strategy import (
     METHODS,
     NO_ROUTES,
@@ -686,5 +686,26 @@ assert isinstance(nope, DirectResponse) and nope.payload is None, nope
 # a live emitter brings a buried command back
 xl._record_command({'command': {'title': 'B', 'command': 'b'}}, x2)
 assert run_cmd(xl, 'b') == [x2] and 'b' not in xl.command_tombstones
+
+# RA-26: diagnostic fingerprints and the index
+R = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 3}}
+R2 = {'end': R['end'], 'start': R['start']}  # same range, keys reordered
+orig = {'range': R, 'code': 401, 'message': 'm', 'severity': 1, 'tags': [1]}
+echo = {'range': R2, 'code': '401', 'message': 'm', 'source': 'ruff'}
+assert fingerprint(orig, 'ruff') == fingerprint(echo, 'ruff')  # int vs str
+assert fingerprint(echo, 'ruff') != fingerprint(echo, 'other')
+assert fingerprint({**echo, 'severity': 4}, 'ruff') == fingerprint(echo, 'ruff')
+assert fingerprint({**orig, 'code': None}, 'x')[1] is None
+assert fingerprint({**orig, 'code': 402}, 'x') != fingerprint(orig, 'x')
+assert fingerprint({**orig, 'source': 'lint'}, 'x') != fingerprint(orig, 'x')
+ix = DiagIndex()
+ix.replace(s1, 'u', [{**orig, 'data': 1}, {**orig, 'data': 2}, 'junk'], 's1')
+assert ix.find(s1, 'u', fingerprint(echo, 'ruff')) == 1  # first match
+assert ix.find(s2, 'u', fingerprint(echo, 'ruff')) is MISSING
+ix.replace(s1, 'u', [{**orig}], 's1')  # a publish replaces the list
+assert ix.find(s1, 'u', fingerprint(orig, 's1')) is MISSING
+ix.replace(s1, 'u', [{**orig, 'data': 3}], 's1')
+ix.drop_uri('u')
+assert ix.find(s1, 'u', fingerprint(orig, 's1')) is MISSING
 
 print('merge-unit: ok')

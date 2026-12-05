@@ -2642,9 +2642,9 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §8 index, rule 2, pushed-diagnostic wrap (+ A-M1, Story 3, OQ1, Behaviour change 10)
 **Description:** `DiagIndex` in `stash.py`: per `(server, uri)` list of (fingerprint, original data), replaced on each publish/full pull (`unchanged` keeps the previous). Fingerprint = (range, `str(code)` or None, message, source minus rass attribution). Wrap pushed and pulled diagnostics' `data` (`('diag', uri, label)` scope) at the publish point. In `process_request` for codeAction, on a per-target copy of params, restore `data` for data-less context diagnostics by fingerprint match in that target's index (first match). Replace `_stash_diagnostics_data`. This is the last user of the int lean-id stash, so remove `_stash_data`, `self.stash`, `LspDocument.stashed_items`, their clearing in `close_state`/`reset_state` (`frassum.py:249-252`, `:263-266`), and the int lookups (`:125-127` in `on_client_request`, `:744-750` in `process_request`).
 **Acceptance criteria:**
-- [ ] New scenario `codeaction-data-restore` (Kate cases): s1 publishes `{code: 401, data: {"fix": 1}}`, s2 publishes an equal-text diagnostic with its own `data`; client echoes Kate shape → s1's record has `{"fix":1}`, s2's has its own; unmatched diagnostic forwarded unchanged; empty context forwarded empty.
-- [ ] `merge-unit` covers fingerprinting (code int vs string, attribution stripped, severity ignored).
-- [ ] `grep -n "_stash_data\|stashed_items\|lean_id" src` is empty.
+- [x] New scenario `codeaction-data-restore` (Kate cases): s1 publishes `{code: 401, data: {"fix": 1}}`, s2 publishes an equal-text diagnostic with its own `data`; client echoes Kate shape → s1's record has `{"fix":1}`, s2's has its own; unmatched diagnostic forwarded unchanged; empty context forwarded empty.
+- [x] `merge-unit` covers fingerprinting (code int vs string, attribution stripped, severity ignored).
+- [x] `grep -n "_stash_data\|stashed_items\|lean_id" src` is empty.
 **Verification:** `bash test/codeaction-data-restore/run.sh`; `bash test/be-careful-when-merging-dianostics/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-22, RA-19
 **Files likely touched:** `src/rassumfrassum/stash.py`, `src/rassumfrassum/frassum.py`, `test/codeaction-data-restore/` (new), `test/merge-unit/check.py`.
