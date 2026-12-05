@@ -11,6 +11,8 @@ def _cmd(name):
     cmd = [sys.executable, SERVER, '--name', name, '--lsp-exit']
     if rec := os.environ.get('CHECK_OK_RECORD_DIR'):
         cmd += ['--record', os.path.join(rec, f'{name}.jsonl')]
+    if name == 'beta' and os.environ.get('CHECK_OK_NO_SERVER_INFO'):
+        cmd.append('--no-server-info')
     return cmd
 
 

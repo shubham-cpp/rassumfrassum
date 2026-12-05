@@ -1858,11 +1858,11 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Record per server: `init_ms`, `serverInfo` as given (or `NO_SERVER_INFO`, info), the capability summary, and `shutdown_ms` from `Server.shutdown_ms`.
 - `--verbose` sends rass's own log and live server stderr to stderr; otherwise rass logs at `silent`.
 **Acceptance criteria:**
-- [ ] `check-ok` asserts:
+- [x] `check-ok` asserts:
   - each server's own `server_info.name`;
   - `init_ms` is a number, and `shutdown_ms` is a number or `null` (E-49);
   - a third run with a scenario-local `server.py --no-server-info` gives `NO_SERVER_INFO` (info) for that server and still exit 0.
-- [ ] `--verbose` (E-36): without it, stderr has no line with rass's log prefix; with it, stderr has rass's log lines and the toy servers' stderr marker.
+- [x] `--verbose` (E-36): without it, stderr has no line with rass's log prefix; with it, stderr has rass's log lines and the toy servers' stderr marker.
 **Verification:** std with `bash test/check-ok/run.sh`.
 **Dependencies:** CK-3a
 **Files likely touched:** `src/rassumfrassum/check.py`, `test/check-ok/{run.sh,assert.py,server.py}`.

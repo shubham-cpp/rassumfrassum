@@ -286,12 +286,36 @@ def emit_report(out: BinaryIO, report: Report) -> None:
     out.flush()
 
 
+def _server_lines(s: dict[str, Any]) -> list[str]:
+    head = f"  {s['label']}: {s['status']}"
+    info = s['server_info']
+    if isinstance(info, dict) and info.get('name'):
+        head += f" ({info['name']}"
+        head += f" {info['version']})" if info.get('version') else ')'
+    times = []
+    if s['init_ms'] is not None:
+        times.append(f"initialize {s['init_ms']} ms")
+    if s['shutdown_ms'] is not None:
+        times.append(f"shutdown {s['shutdown_ms']} ms")
+    if times:
+        head += ', ' + ', '.join(times)
+    lines = [head]
+    caps = s['capabilities']
+    if caps and caps['providers']:
+        names = [p.removesuffix('Provider') for p in caps['providers']]
+        lines.append(f"    provides: {' '.join(names)}")
+    if s['status'] != 'ok' and s['stderr_tail']:
+        lines.append('    stderr:')
+        lines += [f'    | {x}' for x in s['stderr_tail'][-STDERR_TAIL_REPORT:]]
+    return lines
+
+
 def human_report(report: Report) -> str:
     lines = [f'rass check {__version__}']
     if report.servers:
         lines.append('SERVERS')
         for s in report.servers:
-            lines.append(f"  {s['label']}: {s['status']}")
+            lines.extend(_server_lines(s))
     lines.append('FINDINGS')
     for f in report.findings:
         who = f' [{f.server}]' if f.server else ''
