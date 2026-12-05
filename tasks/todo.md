@@ -1304,12 +1304,13 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - EOF is a sentinel on the queue, so the dispatcher runs the existing `finally` (U1 close and reap) after the messages that are already queued.
 - This isolates the plumbing from the ordering change in CP-4.
 **Acceptance criteria:**
-- [ ] All existing scenarios plus CP-1 and CP-2 scenarios pass unchanged.
-- [ ] Client responses never enter the dispatcher queue: `server-request`, `parallel-server-requests` and `rass-workspace-config` stay green, and the reader's response branch returns before the `put` on the dispatcher queue (code review of the diff).
+- [x] All existing scenarios plus CP-1 and CP-2 scenarios pass unchanged.
+- [x] Client responses never enter the dispatcher queue: `server-request`, `parallel-server-requests` and `rass-workspace-config` stay green, and the reader's response branch returns before the `put` on the dispatcher queue (code review of the diff).
 **Verification:** std (the full loop is the test). The earlier manual task-dump check is removed (E-46): it named no command and proves nothing the loop does not.
 **Dependencies:** CP-2
 **Files likely touched:** `src/rassumfrassum/rassum.py`.
 **Scope:** S
+**Note (impl):** `$/cancelRequest` already goes through the dispatcher in CP-3. Handling it in the reader would let a cancel overtake its queued request, which the old single loop never did, so this is behaviour-preserving.
 
 ## Task CP-4: Ordered dispatch: requests, cancels and lifecycle handled inline in client order
 **Spec:** SPEC-core-protocol.md §1.1–§1.3, §2.1, §3.1 (D4; B-m11)

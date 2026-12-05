@@ -732,15 +732,99 @@ async def run_multiplexer(
     for p in procs:
         p.on_hung = _on_hung
 
-    async def handle_client_messages():
-        """Read from client and route to appropriate servers."""
-        nonlocal shutting_down, exit_rc
-        try:
-            while True:
-                msg = await read_lsp_message(client_reader)
-                if msg is None:
-                    break
+    async def handle_client_response(msg: JSON) -> None:
+        """Route a client response to whoever asked: rass or a server."""
+        id = cast(ReqId, msg.get("id"))
+        if info := rass_client_request_mapping.get(id):
+            # This is a response to a rass-originated request to client
+            req_method, req_params, future = info
+            del rass_client_request_mapping[id]
 
+            # Extract the response
+            is_error = "error" in msg
+            response_payload = (
+                msg.get("error") if is_error else msg.get("result")
+            )
+            log_message("r->", msg, req_method)
+
+            # Resolve the future
+            future.set_result((is_error, cast(JSON, response_payload)))
+
+        elif info := server_request_mapping.get(id):
+            # This is a response to a server request - remap ID and route to correct server
+            original_id, target_proc, req_method, req_params = info
+            del server_request_mapping[id]
+
+            # Inform LspLogic
+            is_error = "error" in msg
+            response_payload = (
+                msg.get("error") if is_error else msg.get("result")
+            )
+            await logic.on_client_response(
+                req_method,
+                req_params,
+                cast(JSON, response_payload),
+                is_error,
+                target_proc.server,
+            )
+
+            # Remap ID back to original
+            msg["id"] = original_id
+            enqueue(target_proc, msg)
+            log_message(f"[{target_proc.name}] s->", msg, req_method)
+        else:
+            # Unknown response, log error
+            warn(f"Unknown request for response with id={id}!")
+
+    async def handle_client_cancel(msg: JSON) -> None:
+        """'$/cancelRequest' from the client; the logic never sees it."""
+        method = "$/cancelRequest"
+        cancelled_id = msg.get("params", {}).get("id")
+        probe = inflight_requests.get(cancelled_id)
+        if probe and probe[0] in _NON_IDEMPOTENT:
+            # The server may have done the work anyway:
+            # relay its reply, whatever it is (D6)
+            for p in probe[2]:
+                enqueue(p, msg)
+                log_message(f"[{p.name}] -->", msg, method)
+            asyncio.create_task(cancel_fallback(cancelled_id, probe[0]))
+        elif probe:
+            # Prevents responses to the cancelled
+            # request from making it to the client...
+            cancelled_method, _, target_procs = inflight_requests.pop(
+                cancelled_id
+            )
+            # ...but still forward $/cancelRequest to
+            # servers that got the request, of course.
+            for p in target_procs:
+                enqueue(p, msg)
+                log_message(f"[{p.name}] -->", msg, method)
+            await reply_cancelled(cancelled_id, cancelled_method)
+
+    async def read_client_messages(
+        dispatch_q: 'asyncio.Queue[JSON | None]',
+    ) -> None:
+        """Read client frames.  Responses are routed here; everything
+        else goes to the dispatcher, in order.  None marks the end."""
+        try:
+            while (msg := await read_lsp_message(client_reader)) is not None:
+                method = msg.get("method")
+                if method is None and msg.get("id") is not None:
+                    await handle_client_response(msg)
+                    continue
+                dispatch_q.put_nowait(msg)
+        except Exception as e:  # noqa: BLE001 (log it, then clean up)
+            error(f"Error reading client messages: {e}")
+        finally:
+            dispatch_q.put_nowait(None)
+
+    async def handle_client_messages():
+        """Dispatch client messages in order, then close and reap."""
+        nonlocal shutting_down, exit_rc
+        dispatch_q: asyncio.Queue[JSON | None] = asyncio.Queue()
+        reader = asyncio.ensure_future(read_client_messages(dispatch_q))
+        try:
+            while (msg := await dispatch_q.get()) is not None:
                 method = msg.get("method")
                 id = msg.get("id")
 
@@ -764,36 +848,10 @@ async def run_multiplexer(
                     break
 
                 if id is None and method is not None:
-                    # Notification
+                    # Notification.  A cancel follows its request here.
                     log_message("-->", msg, method)
-                    # Intercept '$/cancelRequest' and don't let the
-                    # LspLogic decide this one
                     if method == "$/cancelRequest":
-                        cancelled_id = msg.get("params", {}).get("id")
-                        probe = inflight_requests.get(cancelled_id)
-                        if probe and probe[0] in _NON_IDEMPOTENT:
-                            # The server may have done the work anyway:
-                            # relay its reply, whatever it is (D6)
-                            for p in probe[2]:
-                                enqueue(p, msg)
-                                log_message(f"[{p.name}] -->", msg, method)
-                            asyncio.create_task(
-                                cancel_fallback(cancelled_id, probe[0])
-                            )
-                        elif probe:
-                            # Prevents responses to the cancelled
-                            # request from making it to the client...
-                            cancelled_method, _, target_procs = (
-                                inflight_requests.pop(cancelled_id)
-                            )
-                            # ...but still forward $/cancelRequest to
-                            # servers that got the request, of course.
-                            for p in target_procs:
-                                enqueue(p, msg)
-                                log_message(f"[{p.name}] -->", msg, method)
-                            await reply_cancelled(
-                                cancelled_id, cancelled_method
-                            )
+                        await handle_client_cancel(msg)
                     else:
                         await logic.on_client_notification(
                             method, msg.get("params", {})
@@ -816,53 +874,6 @@ async def run_multiplexer(
                     asyncio.create_task(
                         handle_client_request(id, method, params)
                     )
-                else:
-                    # Response from client
-                    id = cast(ReqId, id)
-                    if info := rass_client_request_mapping.get(id):
-                        # This is a response to a rass-originated request to client
-                        req_method, req_params, future = info
-                        del rass_client_request_mapping[id]
-
-                        # Extract the response
-                        is_error = "error" in msg
-                        response_payload = (
-                            msg.get("error") if is_error else msg.get("result")
-                        )
-                        log_message("r->", msg, req_method)
-
-                        # Resolve the future
-                        future.set_result(
-                            (is_error, cast(JSON, response_payload))
-                        )
-
-                    elif info := server_request_mapping.get(id):
-                        # This is a response to a server request - remap ID and route to correct server
-                        original_id, target_proc, req_method, req_params = info
-                        del server_request_mapping[id]
-
-                        # Inform LspLogic
-                        is_error = "error" in msg
-                        response_payload = (
-                            msg.get("error") if is_error else msg.get("result")
-                        )
-                        await logic.on_client_response(
-                            req_method,
-                            req_params,
-                            cast(JSON, response_payload),
-                            is_error,
-                            target_proc.server,
-                        )
-
-                        # Remap ID back to original
-                        msg["id"] = original_id
-                        enqueue(target_proc, msg)
-                        log_message(
-                            f"[{target_proc.name}] s->", msg, req_method
-                        )
-                    else:
-                        # Unknown response, log error
-                        warn(f"Unknown request for response with id={id}!")
 
         except asyncio.CancelledError:
             if not quitting:
@@ -870,6 +881,9 @@ async def run_multiplexer(
         except Exception as e:  # noqa: BLE001 (log it, then clean up)
             error(f"Error handling client messages: {e}")
         finally:
+            # No more client messages after 'exit'
+            reader.cancel()
+            await asyncio.gather(reader, return_exceptions=True)
             # Close every server's stdin after what is queued for it
             # ('exit' last).  Never wait for that: a server that
             # stopped reading would block us forever.
