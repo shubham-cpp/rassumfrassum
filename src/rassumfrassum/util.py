@@ -72,6 +72,14 @@ log = info
 def is_scalar(v):
     return not isinstance(v, (dict, list, set, tuple))
 
+
+def supported(value) -> bool:
+    """Whether a server capability VALUE means support.
+
+    LSP capabilities are absent, `false`, `true` or an options object.
+    An empty options object `{}` still means support."""
+    return value is not None and value is not False
+
 def dmerge(d1: dict, d2: dict):
     """Merge d2 into d1 destructively.
     Non-scalars win over scalars; d1 wins on scalar conflicts."""

@@ -18,6 +18,7 @@ from .util import (
     expand_braces,
     info,
     is_scalar,
+    supported,
     warn,
 )
 
@@ -165,7 +166,7 @@ class LspLogic:
 
         # Route codeAction to all supporting servers
         elif method == 'textDocument/codeAction':
-            return [s for s in servers if s.caps.get('codeActionProvider')]
+            return [s for s in servers if supported(s.caps.get('codeActionProvider'))]
 
         # Route location-based requests to all supporting servers
         elif cap := {
@@ -175,7 +176,7 @@ class LspLogic:
             'textDocument/declaration': 'declarationProvider',
             'textDocument/references': 'referencesProvider',
         }.get(method):
-            return [s for s in servers if s.caps.get(cap) is not None]
+            return [s for s in servers if supported(s.caps.get(cap))]
 
         elif method == 'workspace/executeCommand':
             probe = self.commands_map.get(cast(str, params.get('command')))
@@ -183,7 +184,7 @@ class LspLogic:
 
         # Completions is special
         elif method == 'textDocument/completion':
-            cands = [s for s in servers if s.caps.get('completionProvider')]
+            cands = [s for s in servers if supported(s.caps.get('completionProvider'))]
             if len(cands) <= 1:
                 return cands
             if k := params.get("context", {}).get("triggerCharacter"):
@@ -204,7 +205,7 @@ class LspLogic:
             'textDocument/documentSymbol': 'documentSymbolProvider',
         }.get(method):
             for s in servers:
-                if s.caps.get(cap) is not None:
+                if supported(s.caps.get(cap)):
                     return [s]
             return []
 
@@ -215,7 +216,7 @@ class LspLogic:
                 (text_doc := params.get('textDocument'))
                 and (uri := text_doc.get('uri'))
                 and (state := self.documents.get(uri))
-                and (targets := [s for s in servers if s.caps.get('diagnosticProvider')])
+                and (targets := [s for s in servers if supported(s.caps.get('diagnosticProvider'))])
             ):
                 # Register inflight pulls for all target servers
                 for target in targets:
@@ -939,14 +940,18 @@ class LspLogic:
                 await self.notify_client('$/streamDiagnostics', params)
 
         for server in self.servers.values():
-            if not (provider := server.caps.get('diagnosticProvider')):
+            if not supported(provider := server.caps.get('diagnosticProvider')):
                 continue
             # Use as background task to avoid blocking other
             # servers.
             asyncio.create_task(doit(server, orig_uri, state))
             # Neighbours can only change if the server's diagnostics
             # depend on other files.
-            inter_file = provider.get('interFileDependencies', True)
+            inter_file = (
+                provider.get('interFileDependencies', True)
+                if isinstance(provider, dict)
+                else True
+            )
             if include_neighbours and inter_file:
                 for uri, other in self.documents.items():
                     if uri != orig_uri:
