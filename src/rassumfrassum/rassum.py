@@ -481,8 +481,16 @@ async def run_multiplexer(
         await _send_to_client(message, method)
         log_message("<-r", message, method)
 
-        # Wait for the response
-        is_error, response_payload = await future
+        # Wait for the response, up to the request deadline
+        try:
+            is_error, response_payload = await asyncio.wait_for(
+                future, request_timeout_s
+            )
+        except asyncio.TimeoutError:
+            rass_client_request_mapping.pop(rass_req_id, None)
+            warn(f"No reply from the client to {method} {rass_req_id}")
+            await notify_client("$/cancelRequest", {"id": rass_req_id})
+            raise
         return (is_error, response_payload)
 
     async def request_server(

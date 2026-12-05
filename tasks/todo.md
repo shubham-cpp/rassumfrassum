@@ -1404,10 +1404,10 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - Add a `request-server-deadline` test logic. It awaits `request_server(s1, …)` inline in one notification hook and `request_client(…)` inline in another, breaking the rule on purpose.
 - Change `test/rass-originated-request/custom_logic.py` to spawn a task. This is the scenario change listed in Behaviour changes (b), and it needs sign-off.
 **Acceptance criteria:**
-- [ ] New `test/request-server-deadline` passes. Servers come from `toys.py`; s1 runs with `--silent` (answers `initialize` at once), and rass runs with `--request-timeout-ms $(scaled_ms 2000)`.
+- [x] New `test/request-server-deadline` passes. Servers come from `toys.py`; s1 runs with `--silent` (answers `initialize` at once), and rass runs with `--request-timeout-ms $(scaled_ms 2000)`.
   - Case 1 (`request_server`): the hook sees `asyncio.TimeoutError`, s1's record has `$/cancelRequest` for the rass id, and a hover sent after the notification is answered (`null`), so the dispatcher resumed.
   - Case 2 (`request_client`): the client never answers the rass request; the hook sees `asyncio.TimeoutError`, the client receives `$/cancelRequest` for that id, and a following hover is answered.
-- [ ] `test/rass-originated-request` is green with the spawned task, and its client side is unchanged (diff touches only `custom_logic.py`).
+- [x] `test/rass-originated-request` is green with the spawned task, and its client side is unchanged (diff touches only `custom_logic.py`).
 **Verification:** Red phase: `timeout 30 bash test/request-server-deadline/run.sh`. Then std with `bash test/request-server-deadline/run.sh` and `bash test/rass-originated-request/run.sh`.
 **Dependencies:** CP-6
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/request-server-deadline/{run.sh,client.py,custom_logic.py,toys.py}`, `test/rass-originated-request/custom_logic.py`.
