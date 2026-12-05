@@ -31,3 +31,50 @@ def cancel_stragglers(agg: Any, enqueue: Callable[[Any, dict], Any]) -> list:
         enqueue(proc, msg)
         sent.append(proc)
     return sent
+
+
+def _code(item: Any) -> object:
+    p = item.payload
+    return p.get('code') if isinstance(p, dict) else None
+
+
+def pick_error(items: list, order: list[str]) -> tuple[dict | None, list]:
+    """Error precedence for a fan-out reply (SPEC-core-protocol §3.5).
+
+    ITEMS are the replies (duck-typed PayloadItems: payload, is_error,
+    server.label); ORDER is the server labels in launch order.  Return
+    (ERROR, DROPPED): ERROR is the error payload to answer with, or
+    None when the merged success is the answer; DROPPED are the error
+    items not chosen, for the caller to log.
+
+    (a) All errored: ContentModified, then ServerCancelled (data kept),
+        then the first in launch order, its message prefixed '[label] '.
+    (b) Some succeeded: no error, unless every success is empty (null,
+        [] or {}) and some error is ContentModified.
+    (d) A single reply is returned verbatim."""
+    rank = {label: i for i, label in enumerate(order)}
+    errors = sorted(
+        (i for i in items if i.is_error),
+        key=lambda i: rank.get(i.server.label, len(rank)),
+    )
+    if not errors:
+        return None, []
+    if len(items) == 1:
+        return items[0].payload, []
+    successes = [i for i in items if not i.is_error]
+    modified = [e for e in errors if _code(e) == CONTENT_MODIFIED]
+    if successes:
+        if modified and all(not s.payload for s in successes):
+            return modified[0].payload, [
+                e for e in errors if e is not modified[0]
+            ]
+        return None, errors
+    cancelled = [e for e in errors if _code(e) == SERVER_CANCELLED]
+    chosen = (modified or cancelled or errors)[0]
+    payload = chosen.payload
+    if not (modified or cancelled) and isinstance(payload, dict):
+        payload = {
+            **payload,
+            'message': f'[{chosen.server.label}] {payload.get("message", "")}',
+        }
+    return payload, [e for e in errors if e is not chosen]

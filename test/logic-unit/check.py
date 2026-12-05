@@ -56,9 +56,12 @@ for method in (
     res, is_error = logic.process_responses(
         method, [PayloadItem(err_a, a, True), PayloadItem(err_b, b, True)]
     )
+    # Neither is ContentModified/ServerCancelled: the first in launch
+    # order, labelled (SPEC-core-protocol §3.5)
+    want = {**err_a, 'message': f'[{a.label}] {err_a["message"]}'}
     check(
-        is_error and res == err_a,
-        f'{method}: all errors -> first error, got {res!r}',
+        is_error and res == want,
+        f'{method}: all errors -> first error, labelled, got {res!r}',
     )
 # a mix still merges the successes
 res, is_error = logic.process_responses(

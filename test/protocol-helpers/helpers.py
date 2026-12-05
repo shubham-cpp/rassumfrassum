@@ -2,7 +2,7 @@
 """Plain-assert checks of rass's per-request protocol helpers."""
 
 from rassumfrassum.frassum import PayloadItem
-from rassumfrassum.protocol import cancel_stragglers
+from rassumfrassum.protocol import cancel_stragglers, pick_error
 from rassumfrassum.rassum import open_request, outstanding_text, record_reply
 
 
@@ -51,6 +51,67 @@ def case_cancel_stragglers():
     # Nothing outstanding: nothing sent
     done = open_request(8, 'textDocument/hover', [])
     assert cancel_stragglers(done, lambda p, m: sent.append(m)) == []
+
+
+class Srv:
+    def __init__(self, label):
+        self.label = label
+
+
+def err(label, code, message='m', **extra):
+    return PayloadItem(
+        {'code': code, 'message': message, **extra}, Srv(label), True
+    )  # type: ignore[arg-type]
+
+
+def ok(label, payload):
+    return PayloadItem(payload, Srv(label), False)  # type: ignore[arg-type]
+
+
+def case_pick_error():
+    order = ['s1', 's2', 's3']
+    # (a) all errored: ContentModified beats ServerCancelled beats the rest
+    cm, sc, rf = (
+        err('s3', -32801),
+        err('s2', -32802, data={'retriggerRequest': True}),
+        err('s1', -32803),
+    )
+    got, dropped = pick_error([rf, sc, cm], order)
+    assert got == cm.payload and {id(d) for d in dropped} == {id(rf), id(sc)}, (
+        got,
+        dropped,
+    )
+    got, dropped = pick_error([rf, sc], order)
+    assert got == {
+        'code': -32802,
+        'message': 'm',
+        'data': {'retriggerRequest': True},
+    }, got
+    assert dropped == [rf]
+    # ... else the first in launch order (not arrival), message prefixed
+    late, early = err('s2', -32803, 'late'), err('s1', -32603, 'early')
+    got, dropped = pick_error([late, early], order)
+    assert got == {'code': -32603, 'message': '[s1] early'}, got
+    assert dropped == [late] and early.payload['message'] == 'early'
+    # Two ContentModified: the first in launch order
+    cm1, cm2 = err('s1', -32801, 'a'), err('s2', -32801, 'b')
+    assert pick_error([cm2, cm1], order)[0] is cm1.payload
+    # (b) some succeeded: the success wins, errors are dropped
+    got, dropped = pick_error([ok('s1', [{'x': 1}]), cm], order)
+    assert got is None and dropped == [cm], (got, dropped)
+    got, dropped = pick_error([ok('s1', None), rf], order)
+    assert got is None and dropped == [rf]
+    # ... unless every success is empty and one error is ContentModified
+    for empty in (None, [], {}):
+        got, dropped = pick_error(
+            [ok('s1', empty), ok('s2', []), cm, rf], order
+        )
+        assert got is cm.payload and dropped == [rf], (empty, got, dropped)
+    # No errors at all
+    assert pick_error([ok('s1', []), ok('s2', [1])], order) == (None, [])
+    # (d) a single reply is verbatim (no prefix)
+    assert pick_error([rf], order) == (rf.payload, [])
+    assert rf.payload['message'] == 'm'
 
 
 for name, fn in list(globals().items()):

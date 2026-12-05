@@ -1557,8 +1557,8 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - The single-target path is unchanged (verbatim).
 - Add all cases (a)–(d) to `test/protocol-helpers`.
 **Acceptance criteria:**
-- [ ] `test/protocol-helpers` covers `pick_error` (a)–(d).
-- [ ] New `test/error-precedence` (wiring only, `raw_request_handlers` scripted errors) passes. Servers come from `toys.py` with entries `s1` and `s2` (G4):
+- [x] `test/protocol-helpers` covers `pick_error` (a)–(d).
+- [x] New `test/error-precedence` (wiring only, `raw_request_handlers` scripted errors) passes. Servers come from `toys.py` with entries `s1` and `s2` (G4):
   - fan-out definition with `-32802 {data}` + `-32803` gives `-32802` with data;
   - both `-32803` gives s1's error, with its message prefixed `[s1] ` (`Server.label`).
 **Verification:** std with `bash test/protocol-helpers/run.sh` and `bash test/error-precedence/run.sh`.

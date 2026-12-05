@@ -14,6 +14,7 @@ from urllib.parse import unquote, urlparse
 
 from .json import JSON
 from .logsetup import attribute_message
+from .protocol import pick_error
 from .serverspec import ServerSpec, default_label, supported
 from .util import (
     debug,
@@ -729,9 +730,14 @@ class LspLogic:
                 return items[0].payload
             return reduce(fn, items, initial)
 
-        # If all responses are errors, return the first error
-        if items and all(item.is_error for item in items):
-            return (items[0].payload, True)
+        # Error precedence (SPEC-core-protocol §3.5)
+        error, dropped = pick_error(
+            items, [s.label for s in self.servers.values()]
+        )
+        for d in dropped:
+            debug(f'[{d.server.label}] dropped error for {method}: {d.payload}')
+        if error is not None:
+            return (error, True)
 
         # Otherwise, skip errors and aggregate successful responses
         items = [item for item in items if (not item.is_error) and item.payload]
