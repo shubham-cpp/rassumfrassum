@@ -35,6 +35,10 @@ PY
 
 expect 2 'missing --settings file' -- --settings "$dir/no-such.json" \
     -- "$PYTHON" -c pass
+expect 2 'missing --root dir' -- --root "$dir/no-such-dir" \
+    -- "$PYTHON" -c pass
+grep -q 'not a directory' "$dir/err" ||
+    { echo "FAIL: missing --root dir: no message" >&2; fail=1; }
 expect 2 'no servers' --
 expect 2 'empty preset' -- "$PWD/empty.py"
 expect 2 'bad flag' -- --no-such-flag x

@@ -1,11 +1,14 @@
 """Unit tests for rass check's pure helpers."""
 
+import argparse
 import json
 import os
 import tempfile
 
 from rassumfrassum.check import (
     FILE_MAX_BYTES,
+    Recorder,
+    Report,
     UsageError,
     answer_kind,
     config_section,
@@ -216,3 +219,13 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             raise AssertionError(args)
 print(f'load_settings: {len(LOAD_CASES) + 8} cases ok')
+
+# APPLY_EDIT_REFUSED counts the files of either WorkspaceEdit form
+_report = Report(argparse.Namespace())
+_rec = Recorder(_report)
+_rec.apply_edit('s1', {'edit': {'changes': {'file:///a': [], 'file:///b': []}}})
+_rec.apply_edit('s1', {'label': 'Fix', 'edit': {}})
+_msgs = [f.message for f in _report.findings]
+assert _msgs[0].startswith('workspace/applyEdit for 2 files'), _msgs
+assert _msgs[1].startswith('workspace/applyEdit "Fix" for 0 files'), _msgs
+print('apply_edit: 2 cases ok')

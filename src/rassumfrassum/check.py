@@ -21,7 +21,7 @@ import time
 import traceback
 from collections.abc import Callable
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, BinaryIO, cast
 
@@ -261,6 +261,12 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[list[str]]]:
     opts = build_parser().parse_args(own)
     opts.files = [*opts.file, *opts.files]
     opts.root = os.path.abspath(opts.root or os.getcwd())
+    if not os.path.isdir(opts.root):
+        print(
+            f'rass check: error: --root {opts.root}: not a directory',
+            file=sys.stderr,
+        )
+        sys.exit(2)
     if opts.position is not None:
         line, _, col = opts.position.partition(':')
         if not (line.isdigit() and col.isdigit() and int(line) and int(col)):
@@ -507,6 +513,8 @@ async def run(report: Report, commands: list[list[str]]) -> int:
     except SpecError as e:
         report.add('error', 'PRESET_IMPORT_ERROR', None, str(e))
         return 0
+    # --root is the children's cwd unless the spec has its own (§1)
+    specs = [s if s.cwd else replace(s, cwd=opts.root) for s in specs]
     report.servers = [_new_record(i, s) for i, s in enumerate(specs)]
     passed = [
         s for s, rec in zip(specs, report.servers) if preflight(report, s, rec)
@@ -971,6 +979,31 @@ class Recorder:
         self.null_answer: dict[str, tuple[float, list[Any]]] = {}
         self.null_then_error: dict[str, tuple[list[Any], str]] = {}
 
+    def apply_edit(self, label: str, params: Any) -> None:
+        """A server asked for an edit; check refuses it (§4)."""
+        edit = params.get('edit') if isinstance(params, dict) else None
+        uris: set[str] = set()
+        if isinstance(edit, dict):
+            if isinstance(changes := edit.get('changes'), dict):
+                uris.update(map(str, changes))
+            for c in edit.get('documentChanges') or []:
+                if isinstance(c, dict):
+                    doc = c.get('textDocument')
+                    uri = doc.get('uri') if isinstance(doc, dict) else None
+                    uri = uri or c.get('uri') or c.get('newUri')
+                    if uri:
+                        uris.add(str(uri))
+        title = params.get('label') if isinstance(params, dict) else None
+        what = f' "{_cut(str(title))}"' if title else ''
+        n = len(uris)
+        self.report.add(
+            'warn',
+            'APPLY_EDIT_REFUSED',
+            label,
+            f"workspace/applyEdit{what} for {n} file{'s' if n != 1 else ''} "
+            'refused: rass check is read-only',
+        )
+
     def configuration(self, label: str, params: Any, answers: Any) -> None:
         """Record the sections a server asked and the kind of each
         answer, after rass's overlay; never the values (§4)."""
@@ -1107,6 +1140,11 @@ def make_recording_logic(base: type[LspLogic], rec: Recorder) -> type[LspLogic]:
         async def on_server_notification(self, method, params, source):
             rec.notification(source.label, method, params)  # read-only
             return await super().on_server_notification(method, params, source)
+
+        async def on_server_request(self, method, params, source):
+            if method == 'workspace/applyEdit':
+                rec.apply_edit(source.label, params)
+            return await super().on_server_request(method, params, source)
 
         async def on_client_request(self, method, params, servers):
             out = await super().on_client_request(method, params, servers)

@@ -2114,7 +2114,7 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
   - `showMessageRequest` → `null`;
   - `workspaceFolders` → `[root]`.
 **Acceptance criteria:**
-- [ ] New `test/check-readonly` passes. It runs from a different cwd with `--root "$TESTDIR/fixture"` (E-36). The server sends `workspace/applyEdit` after `didOpen` and `workspace/workspaceFolders`, and echoes the replies to stderr. The asserts are:
+- [x] New `test/check-readonly` passes. It runs from a different cwd with `--root "$TESTDIR/fixture"` (E-36). The server sends `workspace/applyEdit` after `didOpen` and `workspace/workspaceFolders`, and echoes the replies to stderr. The asserts are:
   - `applied: false`;
   - `APPLY_EDIT_REFUSED` is raised;
   - the `workspaceFolders` reply and the `initialize` `rootUri` name the fixture dir, not the cwd;
