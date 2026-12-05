@@ -313,6 +313,9 @@ class LspLogic:
         self.progress: dict[str, tuple[Server, int | str]] = {}
         # ...of which a begin reached the client
         self.progress_begun: set[str] = set()
+        # server id -> URIs without document state whose last raw
+        # publish from it was non-empty (SPEC-crash-isolation §2 #11)
+        self.raw_diag_uris: dict[int, set[str]] = {}
         # Diagnostics' original data, by fingerprint (SPEC-RA §8)
         self.diag_index = DiagIndex()
         # Resolve tokens (SPEC-RA §7)
@@ -450,6 +453,14 @@ class LspLogic:
                 not state.push_dispatched and self._pushdiags_complete(state)
             ):
                 await self._publish_pushdiags(uri, state)
+        # Raw-forwarded: clear what only it had flagged (§2 #11)
+        mine = self.raw_diag_uris.pop(id(server), set())
+        for uri in sorted(mine - set(self.documents)):
+            if not any(uri in u for u in self.raw_diag_uris.values()):
+                await self.notify_client(
+                    'textDocument/publishDiagnostics',
+                    {'uri': uri, 'diagnostics': []},
+                )
 
     def server(self, label: str) -> Server | None:
         """The server labelled LABEL, if any."""
@@ -1009,6 +1020,15 @@ class LspLogic:
             elif kind == 'end':
                 del self.progress[token]
                 self.progress_begun.discard(token)
+
+        if method == 'textDocument/publishDiagnostics' and isinstance(
+            uri := params.get('uri'), str
+        ):
+            uris = self.raw_diag_uris.setdefault(id(source), set())
+            if params.get('diagnostics'):
+                uris.add(uri)
+            else:
+                uris.discard(uri)
 
         # Forward other notifications immediately
         self._attribute(method, params, source)

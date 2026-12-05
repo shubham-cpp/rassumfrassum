@@ -2951,7 +2951,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §2 #11 (+ OQ3; CI ambiguity 4)
 **Description:** Track per server the URIs (no document state) whose last publish was non-empty; on death send `publishDiagnostics {uri, diagnostics: []}` for URIs where only the dead server has a non-empty last publish; leave shared URIs.
 **Acceptance criteria:**
-- [ ] `crash-diagnostics-cleared` gains: unopened URI C with only s2's non-empty diagnostics → `[]`; unopened URI D with s1 and s2 non-empty → no publish.
+- [x] `crash-diagnostics-cleared` gains: unopened URI C with only s2's non-empty diagnostics → `[]`; unopened URI D with s1 and s2 non-empty → no publish.
 **Verification:** `bash test/crash-diagnostics-cleared/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-15
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/crash-diagnostics-cleared/` (client, server).

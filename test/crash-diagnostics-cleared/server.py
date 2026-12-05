@@ -2,7 +2,8 @@
 """Toy for crash-diagnostics-cleared.  For an opened document, and for
 each URI in the notification 'test/publishRaw {uris}', it publishes
 one diagnostic "<name> says" if the URI's basename was given with
---diag, else [].  --quiet-on BASENAME: publish nothing for it.
+--diag, else [] (always [] with "clear": true; only the server
+named "only", if given).  --quiet-on BASENAME: publish nothing for it.
 Harness flags from toy_options."""
 
 import argparse
@@ -19,12 +20,12 @@ toy_options(parser)
 args = parser.parse_args()
 
 
-def publish(uri):
+def publish(uri, clear=False):
     if os.path.basename(uri) in args.quiet_on:
         return
     diags = (
         [make_diagnostic(0, 0, 1, 1, f'{args.name} says', args.name)]
-        if os.path.basename(uri) in args.diag
+        if os.path.basename(uri) in args.diag and not clear
         else []
     )
     write_message_sync(
@@ -43,7 +44,11 @@ run_toy_server(
     },
     notification_handlers={
         'textDocument/didOpen': lambda p: publish(p['textDocument']['uri']),
-        'test/publishRaw': lambda p: [publish(u) for u in p['uris']],
+        'test/publishRaw': lambda p: [
+            publish(u, p.get('clear', False))
+            for u in p['uris']
+            if p.get('only', args.name) == args.name
+        ],
     },
     opts=args,
 )
