@@ -54,7 +54,8 @@ async def main():
     )
 
     await client.notify('test/unregister', {})
-    await answer_all(client, 'client/unregisterCapability', 3)
+    # s3 unregisters nothing: rass answers it, the client never sees it
+    await answer_all(client, 'client/unregisterCapability', 2)
     await client.notify(
         'workspace/didChangeWatchedFiles',
         {'changes': [ch('src/d.py', CREATED), ch('y.toml', DELETED)]},

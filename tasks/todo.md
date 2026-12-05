@@ -1708,12 +1708,12 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 - **Client error reply to a register.** Drop those registrations.
 - Add `registrations_of(server)`.
 **Acceptance criteria:**
-- [ ] New `test/registration-id-namespacing` passes. s1 and s2 both register watcher id `"w"`, with `*.py` and `*.toml` respectively.
+- [x] New `test/registration-id-namespacing` passes. s1 and s2 both register watcher id `"w"`, with `*.py` and `*.toml` respectively.
   - The client sees `"0:w"` and `"1:w"`.
   - A change to an absolute `…/pkg/a.py` reaches only s1.
   - After s1 unregisters, `.py` reaches no one and `.toml` still reaches s2.
-- [ ] Error-reply and unregister cases (E-24): the client answers s2's second register (id `"v"`, `*.md`) with an error, and a change to `x.md` then reaches no one. s2 unregistering only an unknown id gets `null` from rass directly, and the client sees no `unregisterCapability`.
-- [ ] `file-watcher-filtering` and `watched-files-per-server` are green.
+- [x] Error-reply and unregister cases (E-24): the client answers s2's second register (id `"v"`, `*.md`) with an error, and a change to `x.md` then reaches no one. s2 unregistering only an unknown id gets `null` from rass directly, and the client sees no `unregisterCapability`.
+- [x] `file-watcher-filtering` and `watched-files-per-server` are green.
 **Verification:** std with `bash test/registration-id-namespacing/run.sh`.
 **Dependencies:** CP-21, CP-16a
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/registration-id-namespacing/*`.

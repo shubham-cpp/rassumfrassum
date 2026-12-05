@@ -139,7 +139,7 @@ class PayloadItem:
 class DirectResponse:
     """A direct response payload to send immediately without forwarding."""
 
-    payload: JSON
+    payload: Any  # a result may be null
     is_error: bool = False
 
 
@@ -216,7 +216,75 @@ class LspLogic:
         self.commands_map: dict[str, Server] = {}
         # Track file watchers: registration_id -> (server, list of expanded glob patterns)
         # (server, registration id) -> its watchers
-        self.file_watchers: dict[tuple[Server, object], list[Watch]] = {}
+        # ns registration id -> (server, original id, method, options)
+        self.registrations: dict[str, tuple[Server, object, str, object]] = {}
+        # ns registration id -> its watchers
+        self.file_watchers: dict[str, list[Watch]] = {}
+
+    def registrations_of(self, server: Server) -> list[str]:
+        """SERVER's live registration ids, namespaced (CONVENTIONS)."""
+        return [r for r, (s, *_) in self.registrations.items() if s is server]
+
+    def _register(self, params: JSON, source: Server) -> None:
+        """Namespace the ids of SOURCE's registrations in PARAMS, in
+        place, and record them; track watchers (§4.1, §5)."""
+        regs = params.get("registrations")
+        for reg in regs if isinstance(regs, list) else []:
+            if not isinstance(reg, dict) or not isinstance(
+                orig := reg.get("id"), (int, str)
+            ):
+                continue
+            reg_id = ns(self.index[id(source)], orig)
+            reg["id"] = reg_id
+            method = reg.get("method")
+            opts = reg.get("registerOptions")
+            self.registrations[reg_id] = (source, orig, str(method), opts)
+            if (
+                method == "workspace/didChangeWatchedFiles"
+                and isinstance(opts, dict)
+                and isinstance(watchers := opts.get("watchers"), list)
+                and (ws := [w for x in watchers if (w := _process_watcher(x))])
+            ):
+                self.file_watchers[reg_id] = ws
+
+    def _unregister(self, params: JSON, source: Server) -> bool:
+        """Map SOURCE's unregistrations in PARAMS to namespaced ids, in
+        place, forgetting them; drop unknown ones.  Return whether any
+        remain."""
+        # The LSP spells it 'unregisterations'
+        key = (
+            "unregisterations"
+            if "unregisterations" in params
+            else "unregistrations"
+        )
+        unregs = params.get(key)
+        kept = []
+        for unreg in unregs if isinstance(unregs, list) else []:
+            if not isinstance(unreg, dict) or not isinstance(
+                orig := unreg.get("id"), (int, str)
+            ):
+                continue
+            reg_id = ns(self.index[id(source)], orig)
+            if self.registrations.get(reg_id, (None,))[0] is not source:
+                debug(f"[{source.label}] unregistering unknown id {orig!r}")
+                continue
+            del self.registrations[reg_id]
+            self.file_watchers.pop(reg_id, None)
+            kept.append({**unreg, "id": reg_id})
+        params[key] = kept
+        return bool(kept)
+
+    def _forget_registrations(self, params: JSON, server: Server) -> None:
+        """The client refused a registerCapability: drop its ids."""
+        regs = params.get("registrations")
+        for reg in regs if isinstance(regs, list) else []:
+            if (
+                isinstance(reg, dict)
+                and isinstance(reg_id := reg.get("id"), str)
+                and self.registrations.get(reg_id, (None,))[0] is server
+            ):
+                del self.registrations[reg_id]
+                self.file_watchers.pop(reg_id, None)
 
     def progress_tokens_of(self, server: Server) -> list[str]:
         """SERVER's live progress tokens, namespaced (CONVENTIONS)."""
@@ -455,7 +523,8 @@ class LspLogic:
         ):
             # One notification per server, with only its changes (§5.3)
             watches: dict[Server, list[Watch]] = {}
-            for (server, _), ws in self.file_watchers.items():
+            for reg, ws in self.file_watchers.items():
+                server = self.registrations[reg][0]
                 watches.setdefault(server, []).extend(ws)
             for server, ws in watches.items():
                 mine = [c for c in changes if _change_matches(c, ws)]
@@ -554,6 +623,8 @@ class LspLogic:
             # The client refused the token: the server's later
             # $/progress for it goes verbatim (SPEC-core-protocol §4.2)
             del self.progress[tok]
+        if method == 'client/registerCapability' and is_error:
+            self._forget_registrations(request_params, server)
         if method == 'workspace/configuration' and not is_error:
             items = cast(list, response_payload)
             for i, item in enumerate(items):
@@ -578,30 +649,15 @@ class LspLogic:
             token = ns(self.index[id(source)], tok)
             self.progress[token] = (source, tok)
             params['token'] = token
-        # Track file watcher registrations
-        if method == "client/registerCapability" and (
-            registrations := params.get("registrations")
+        if method == "client/registerCapability" and isinstance(params, dict):
+            self._register(params, source)
+        elif (
+            method == "client/unregisterCapability"
+            and isinstance(params, dict)
+            and not self._unregister(params, source)
         ):
-            for reg in registrations:
-                if (
-                    reg.get("method") == "workspace/didChangeWatchedFiles"
-                    and (reg_id := reg.get("id"))
-                    and (opts := reg.get("registerOptions"))
-                    and (watchers := opts.get("watchers"))
-                ):
-                    ws = [w for x in watchers if (w := _process_watcher(x))]
-                    if ws:
-                        self.file_watchers[(source, reg_id)] = ws
-        elif method == "client/unregisterCapability" and isinstance(
-            params, dict
-        ):
-            # The LSP spells it 'unregisterations'
-            unregs = params.get("unregisterations") or params.get(
-                "unregistrations"
-            )
-            for unreg in unregs if isinstance(unregs, list) else []:
-                if isinstance(unreg, dict):
-                    self.file_watchers.pop((source, unreg.get("id")), None)
+            # Nothing of SOURCE's left to unregister (§4.1)
+            return DirectResponse(payload=None)
         return None
 
     async def on_server_notification(

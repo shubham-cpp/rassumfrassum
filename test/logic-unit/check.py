@@ -104,6 +104,43 @@ p = {'label': 'z', 'data': 1}
 got = route(logic, 'completionItem/resolve', p)
 check(p['data'] == 'orig' and got == [s], f'int id restores: {p!r} {got!r}')
 
+# registrations_of: each server's live, namespaced registration ids
+a, b = srv('a'), srv('b')
+logic = make_logic([a, b])
+
+
+def server_req(method: str, params: dict, source: Server):
+    return asyncio.run(logic.on_server_request(method, params, source))
+
+
+for source in (a, b):
+    server_req(
+        'client/registerCapability',
+        {
+            'registrations': [
+                {'id': 'w', 'method': 'x'},
+                {'id': 2, 'method': 'y'},
+            ]
+        },
+        source,
+    )
+check(
+    logic.registrations_of(a) == ['0:w', '0:2'],
+    f'a: {logic.registrations_of(a)}',
+)
+check(
+    logic.registrations_of(b) == ['1:w', '1:2'],
+    f'b: {logic.registrations_of(b)}',
+)
+server_req(
+    'client/unregisterCapability', {'unregisterations': [{'id': 'w'}]}, a
+)
+check(
+    logic.registrations_of(a) == ['0:2'],
+    f'a after: {logic.registrations_of(a)}',
+)
+check(len(logic.registrations_of(b)) == 2, 'b keeps its "w"')
+
 if failures:
     print(f'{len(failures)} failure(s)', file=sys.stderr)
     sys.exit(1)
