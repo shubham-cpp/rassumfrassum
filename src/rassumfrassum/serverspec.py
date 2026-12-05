@@ -5,6 +5,7 @@ This module imports nothing from `frassum` or `rassum`.
 """
 
 import asyncio
+import ctypes
 import difflib
 import ntpath
 import os
@@ -12,8 +13,11 @@ import posixpath
 import re
 import shlex
 import shutil
-from collections.abc import Mapping, Sequence
+import signal
+import sys
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 ALLOWED_KEYS = frozenset({'cmd', 'name', 'env', 'cwd', 'optional'})
 # Error text only, not a registry.  A module that lands adds its key to
@@ -374,16 +378,67 @@ def check_launchable(spec: ServerSpec) -> str:
     return resolve_executable(spec, effective_env(spec))
 
 
+PR_SET_PDEATHSIG = 1
+
+
+def _pdeathsig_hook() -> Callable[[], None] | None:
+    """A pre-exec hook asking Linux to SIGTERM the child when rass dies.
+
+    None off Linux or if prctl cannot be found.  The ctypes lookup
+    happens here, in the parent: the hook itself runs between fork and
+    exec and must do as little as possible."""
+    if not sys.platform.startswith('linux'):
+        return None
+    try:
+        prctl = ctypes.CDLL(None, use_errno=True).prctl
+    except (OSError, AttributeError):
+        return None
+    parent = os.getpid()
+
+    def hook() -> None:
+        # PDEATHSIG fires when the *thread* that forked exits, not the
+        # process.  The fork happens on the event-loop thread, which
+        # lives as long as rass; launch() must never run in an executor
+        # thread, or children would get SIGTERM when that thread ends.
+        try:
+            prctl(PR_SET_PDEATHSIG, signal.SIGTERM, 0, 0, 0)
+            if os.getppid() != parent:  # rass died before prctl
+                os.kill(os.getpid(), signal.SIGTERM)
+        except Exception:  # noqa: BLE001, S110 (best effort)
+            pass
+
+    return hook
+
+
+def _process_group_kwargs() -> dict[str, Any]:
+    """Popen keyword arguments for a new process group (POSIX)."""
+    pdeathsig = _pdeathsig_hook()
+    if sys.version_info >= (3, 11):
+        kwargs: dict[str, Any] = {'process_group': 0}
+        if pdeathsig is not None:
+            kwargs['preexec_fn'] = pdeathsig
+        return kwargs
+
+    def setpgrp_then_pdeathsig() -> None:
+        os.setpgrp()
+        if pdeathsig is not None:
+            pdeathsig()
+
+    return {'preexec_fn': setpgrp_then_pdeathsig}
+
+
 async def launch(
-    spec: ServerSpec, *, new_process_group: bool = False
+    spec: ServerSpec, *, new_process_group: bool = os.name == 'posix'
 ) -> asyncio.subprocess.Process:
     """Start SPEC's server with piped stdio.
 
     The child's argv[0] stays cmd[0] while the resolved file is run.
-    Raise ServerLaunchError if it cannot start.  NEW_PROCESS_GROUP is
-    not acted on yet."""
-    del new_process_group  # TODO(SS-11)
+    With NEW_PROCESS_GROUP (the POSIX default) the child leads its own
+    process group (not a new session: it keeps the terminal), so a
+    terminal Ctrl-C reaches only rass; on Linux it also gets SIGTERM
+    when rass dies.  Raise ServerLaunchError if it cannot start."""
     env = effective_env(spec)
+    extra = _process_group_kwargs() if new_process_group else {}
     resolved = check_launchable(spec)
     try:
         return await asyncio.create_subprocess_exec(
@@ -395,6 +450,7 @@ async def launch(
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            **extra,
         )
     except OSError as e:
         raise ServerLaunchError(

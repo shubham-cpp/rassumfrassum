@@ -899,8 +899,8 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   - On ≥3.11, use `process_group=0`; on 3.10, `preexec_fn=os.setpgrp`.
   - Linux: a `preexec_fn` calls `prctl(PR_SET_PDEATHSIG, SIGTERM)` through a ctypes function resolved in the parent, then checks `getppid()`. Any failure is skipped silently. Add a comment explaining why the fork stays on the loop thread.
 **Acceptance criteria:**
-- [ ] The scenario passes on Linux with the default Python and in the 3.10 lane (G11). It fails before this task (same pgid as rass, and children survive the SIGKILL).
-- [ ] No `start_new_session` in `src/`.
+- [x] The scenario passes on Linux with the default Python and in the 3.10 lane (G11). It fails before this task (same pgid as rass, and children survive the SIGKILL).
+- [x] No `start_new_session` in `src/`.
 **Verification:** `bash test/process-group/run.sh`; `PYTHON=/tmp/rass-py310/bin/python bash test/process-group/run.sh` (lane from `test/env.sh`); std checks 1–3.
 **Dependencies:** SS-9, UF-4 (`--pid-file`, `--stall-stdin`).
 **Files likely touched:** `src/rassumfrassum/serverspec.py`, `test/driver.py`, `test/process-group/{run.sh,server.py}`.
