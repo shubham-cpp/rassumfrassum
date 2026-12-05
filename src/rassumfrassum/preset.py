@@ -105,9 +105,18 @@ def _find_preset(name_or_path: str) -> str:
     # dict.fromkeys: XDG_CONFIG_HOME is often ~/.config itself
     searched = list(dict.fromkeys([*_get_config_dirs(), Path(_bundled_dir())]))
     for d in searched:
-        candidate = d / f'{name_or_path}.py'
-        if candidate.is_file():
-            return str(candidate.absolute())
+        found = [
+            d / f'{name_or_path}{suffix}'
+            for suffix in ('.toml', '.py')
+            if (d / f'{name_or_path}{suffix}').is_file()
+        ]
+        if len(found) > 1:
+            raise SpecError(
+                f"ambiguous preset '{name_or_path}': both .toml and .py "
+                f'in {d}; trash one'
+            )
+        if found:
+            return str(found[0].absolute())
     where = ', '.join(str(d) for d in searched)
     raise SpecError(f"preset '{name_or_path}' not found (searched {where})")
 

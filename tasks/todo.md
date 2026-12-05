@@ -3692,8 +3692,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-toml-presets.md §4; Behaviour changes (a); SC 1
 **Description:** Scenario `toml-discovery` first, with `XDG_CONFIG_HOME`/`HOME` as `mk_tmp` dirs. The XDG dir beats `~/.config`. `.toml` + `.py` in one dir gives `ambiguous preset 'NAME': both .toml and .py in DIR; trash one` (exit 2). A user `.toml` beats a bundled `.py`. `./y.toml` is a path. `rass check NAME` resolves the same file. A user dir holding `_mason.py` and `kate-x.toml` still resolves `rass _mason` to the `.py` unchanged (underscore helper presets keep today's lookup). Extend `preset.py:37-60` to look for both suffixes per dir in today's order (`_get_config_dirs`, `:12-34`). Make `test/python-preset/run.sh` set `XDG_CONFIG_HOME` and `HOME` to `mk_tmp` dirs, so it can never read the user's real config (test plumbing; the asserted outcome is unchanged).
 **Acceptance criteria:**
-- [ ] `toml-discovery` passes, including `rass check` resolution and the `rass _mason` case.
-- [ ] `python-preset` passes with only its environment lines changed (no assertion edited).
+- [x] `toml-discovery` passes, including `rass check` resolution and the `rass _mason` case.
+- [x] `python-preset` passes with only its environment lines changed (no assertion edited). (Only its env lines changed; it exits 77 here because `ty` is not installed.)
 **Verification:** `bash test/toml-discovery/run.sh`; `bash test/python-preset/run.sh`; std checks.
 **Dependencies:** TP-5, CK-3b (`rass check NAME` exists; F-10).
 **Files likely touched:** `src/rassumfrassum/preset.py`, `test/toml-discovery/{run.sh,check.py}`, `test/python-preset/run.sh`.

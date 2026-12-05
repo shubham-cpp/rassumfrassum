@@ -10,4 +10,8 @@ if ! command -v ty >/dev/null 2>&1 || \
     exit 77
 fi
 
+# Never read the user's real presets (a python.toml there would win)
+tmp=$(mktemp -d)
+export XDG_CONFIG_HOME="$tmp/xdg" HOME="$tmp/home"
+
 python ../yoyo.py ./client.py --rass-- python
