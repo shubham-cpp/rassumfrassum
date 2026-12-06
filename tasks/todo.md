@@ -3941,7 +3941,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** after step 5 (preset-routing; PR-END)
 **Description:** Extend section 11 with `routes` (families, route words, labels, label lists aggregate in rank order, code-action `kinds` with labels/`none`/`all` only), `--route FAMILY=TARGET`, raw extension methods routing without a warning, `hover = "primary"` superseding `merge_hover`, intercepted families (Vue3Logic) and `rass check` showing the route table. Add one tagged Python example (bundled-preset style, no `vue.routes()`) and one `rass --route …` shell line.
 **Acceptance criteria:**
-- [ ] The argv lint accepts `--route`. No `--print-routes` anywhere.
+- [x] The argv lint accepts `--route`. No `--print-routes` anywhere.
 **Verification:** `bash test/doc-snippets/run.sh`; std checks.
 **Dependencies:** ED-14, PR-14 (PR-END).
 **Files likely touched:** `README.md`, `doc/editors.md`.

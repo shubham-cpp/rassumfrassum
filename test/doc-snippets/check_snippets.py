@@ -20,6 +20,7 @@ Flags of either `--help` that the files never mention are printed as
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -330,6 +331,11 @@ def check_block(
         )
         if err:
             rep.fault(where, f'unbalanced elisp: {err}')
+    elif lang == 'python':
+        try:
+            ast.parse(text)
+        except SyntaxError as e:
+            rep.fault(where, f'invalid Python: line {e.lineno}: {e.msg}')
     elif lang not in (*SHELL_LANGS, 'text'):
         rep.skip(where, f'no checker for lang={lang!r}')
     return data

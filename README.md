@@ -191,6 +191,10 @@ def servers():
 ```
 <!-- src: src/rassumfrassum/serverspec.py ALLOWED_KEYS, normalize_servers, effective_env; preset.py load_preset, _apply_path_prepend; rassum.py _drop_optional -->
 
+A preset can also say which server answers which request, with a
+`routes` dict, or `--route FAMILY=TARGET` on the command line: see
+[Routes](doc/editors.md#routes).
+
 ### Configuring individual servers
 
 The `initializationOptions` field of the LSP `initialize` request can

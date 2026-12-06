@@ -522,22 +522,89 @@ shows each server's features, so you can see which server, if any,
 provides a request.
 <!-- src: src/rassumfrassum/rassum.py empty_for; strategy.py empty_for -->
 
-To send hover and signatureHelp to the primary only, set
-`merge_hover = False` on the logic class in a user preset:
+### Routes
 
+A preset can change where a family of requests goes with a
+module-level `routes` dict, or a `routes()` function returning one.
+Keys are feature families (`hover`, `signature-help`, `definition`,
+`references`, `completion`, `code-action`, `rename`, `format`,
+`inlay-hints`, `document-symbols`, ...) or raw extension methods with
+a `/`, such as `tsserver/request`.  Values are a route word, a server
+label, or a list of labels:
+
+| Value | Goes to |
+|---|---|
+| `primary` | the highest-ranked capable server only |
+| `first` | every capable server; the first non-empty answer by rank wins |
+| `all` | every capable server, merged as in the table above |
+| `none` | nobody: the editor gets an empty answer and the capability is not advertised |
+| a label, or a list of labels | the named servers that have the capability, in rank order (not list order), merged as for `all` |
+<!-- src: spec/SPEC-response-aggregation.md §2 (route words); src/rassumfrassum/routing.py WORDS, parse_routes; frassum.py LspLogic.select_targets -->
+
+Labels are the ones from the [README](../README.md#configuring-individual-servers):
+the entry's `name`, else the executable's basename.  So a plain
+`['vscode-eslint-language-server', '--stdio']` entry is
+`vscode-eslint-language-server`, not `eslint`; give it a `name` if
+you want a short one.  A single-answer family such as `rename` or
+`format` takes only the highest-ranked target, and `all` is an error
+there.  For `code-action` only, a `kinds` table routes by
+code-action kind prefix, with `'*'` for the rest; its values are a
+label, a list of labels, `none` or `all`.
+
+<!-- snippet: routes lang=python tested=untested preset=user -->
 ```python
-from rassumfrassum.frassum import LspLogic
-
-class PrimaryHover(LspLogic):
-    merge_hover = False
+"""~/.config/rassumfrassum/pyroutes.py"""
 
 def servers():
-    return [['ty', 'server'], ['ruff', 'server']]
+    return [
+        ['pyrefly', 'lsp'],
+        ['ruff', 'server'],
+        {'cmd': ['codebook-lsp', 'serve'], 'name': 'spell', 'optional': True},
+    ]
 
-def logic_class():
-    return PrimaryHover
+routes = {
+    'format': 'ruff',
+    'rename': 'pyrefly',
+    'hover': 'primary',
+    'inlay-hints': 'none',
+    'completion': ['pyrefly', 'spell'],
+    'code-action': {
+        'kinds': {'source.organizeImports': 'ruff', 'source.fixAll': 'ruff'},
+    },
+}
 ```
-<!-- src: src/rassumfrassum/frassum.py LspLogic.merge_hover, select_targets; preset.py logic_class -->
+<!-- src: spec/SPEC-preset-routing.md §1; src/rassumfrassum/preset.py load_preset (routes); routing.py parse_routes, validate_routes -->
+
+`--route FAMILY=TARGET` does the same from the command line, once per
+family, and wins over the preset's route for that family.  `TARGET`
+is a route word, a label, or comma-separated labels.  Code-action
+`kinds` are preset-only.
+
+<!-- snippet: route-cli lang=sh tested=untested preset=user -->
+```sh
+rass --route hover=pyrefly,ruff --route format=ruff pyroutes
+```
+<!-- src: src/rassumfrassum/main.py (--route); routing.py parse_cli_routes, build_routes -->
+
+An unknown family, an unknown single label, or `all` on a
+single-answer family stops rass with an error.  An unknown label
+inside a list is skipped with a warning, so a preset can list a
+server it only sometimes starts.  A raw method in a standard LSP
+namespace that rass does not know, such as `textDocument/fooBar`, is
+routed with a warning; other extension methods, such as
+`tsserver/request`, route silently.  Families that the logic class
+handles itself cannot be routed: the `vue` preset's `Vue3Logic`
+handles `hover` and `signature-help`, so a route for either is an
+error.
+<!-- src: src/rassumfrassum/routing.py parse_routes, validate_routes, LSP_NAMESPACES; presets/vue.py Vue3Logic.intercepts -->
+
+`hover = 'primary'` is the way to send hover to the primary only.
+The older `merge_hover = False` class attribute still works, but a
+route word always wins over it.  `rass check` prints a ROUTES section
+whenever the preset declares `routes` or you pass `--route`: one
+`family: route -> servers` line per family, with `default` where
+nothing is configured.
+<!-- src: spec/SPEC-response-aggregation.md "Hover-merge opt-out"; src/rassumfrassum/frassum.py LspLogic.merge_hover; check.py route_rows, _route_lines, routes_section_wanted -->
 
 ## Per-document servers
 

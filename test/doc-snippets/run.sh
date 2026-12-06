@@ -63,6 +63,11 @@ Shell blocks need no marker:
 rass python -- codebook-lsp serve
 ```
 
+<!-- snippet: routes lang=python tested=untested -->
+```python
+routes = {'format': 'ruff', 'hover': 'primary'}
+```
+
 <!-- snippet: nvim lang=lua tested=untested -->
 ```lua
 vim.lsp.config('rass', { cmd = { 'rass', 'python' } })
@@ -164,6 +169,9 @@ expect 0 "missing-flag report does not fail" clean.md "undocumented flag --delay
 if grep -q "undocumented flag --help" <<<"$out"; then
     echo "FAIL: --help reported as undocumented"; fail=1
 fi
+
+inject badpy "s/routes = {'format': 'ruff', 'hover': 'primary'}/routes = {'format': 'ruff',/"
+expect 1 "invalid Python fails" badpy.md "invalid Python: line 1"
 
 inject choicesh 's/--log-level=warn --quiet-server/--log-level=loud --quiet-server/'
 expect 1 "bad --log-level= value in a shell line fails" choicesh.md "'loud' is not one of"
