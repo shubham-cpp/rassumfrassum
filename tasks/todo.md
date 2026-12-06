@@ -3470,7 +3470,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §3 (re-open row; "No synthetic `didClose`"); SC 3
 **Description:** Scenario `doc-filter-reopen` first: `didOpen x` as python, then `didOpen x` as typescript without `didClose` → only s1 receives both opens and nobody receives a `didClose`. In Kate style (`didClose`, then `didOpen` as typescript), s1 gets the close and s2 the open. Make `didOpen` on a tracked URI forward to the existing `state.servers` (no recompute).
 **Acceptance criteria:**
-- [ ] `doc-filter-reopen` passes in both variants.
+- [x] `doc-filter-reopen` passes in both variants.
 **Verification:** `bash test/doc-filter-reopen/run.sh`; std checks.
 **Dependencies:** DF-3b.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/doc-filter-reopen/*`.

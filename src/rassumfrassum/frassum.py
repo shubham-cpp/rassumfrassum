@@ -891,7 +891,8 @@ class LspLogic:
                 params["textDocument"].get("version"),
                 lambda: self._open_set(uri, lang),
             )
-            state.servers = self._open_set(uri, lang)
+            # A tracked URI keeps its first set: no synthetic didClose
+            # (Eglot mode change; Kate sends didClose first)
             state.text = params["textDocument"].get("text", "")
             state.language_id = lang
             await forward_doc(state)
