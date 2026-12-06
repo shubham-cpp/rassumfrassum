@@ -1913,7 +1913,7 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 ### Checkpoint: after CK-5 (session skeleton)
 - [x] Full loop green; ruff and basedpyright report zero (G1).
 - [x] `check-usage-errors`, `on-launch-called`, `check-ok`, `check-crash` and `check-sigint` green.
-- [ ] CK-0's spec amendments signed off (G6). CK-10 does not land before this.
+- [x] CK-0's spec amendments signed off (G6). CK-10 does not land before this. — signed off by the user 2026-12-06 (after CK-10 had landed).
 - [x] USER GATE (work may continue; read-only): `rass check --json kate-python` (no FILE) prints valid JSON with `ok` servers and a numeric `shutdown_ms`. Nothing under the cwd changes. (Run by the agent in an empty temp dir: pyrefly and ruff `ok`, shutdown_ms 2 and 10, exit 0, dir unchanged; kate-css/html/ts/vue also exit 0.)
 
 ## Task CK-6: Pre-flight executable check; failed secondary left out; failed primary skips the session
@@ -3172,7 +3172,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Description:** Apply the "Decided" items of the PR Module notes as spec text, with the exact lines quoted in the commit message. No code. In SPEC-preset-routing: §1/§3 restrict `kinds` values to labels, `none`, `all` (+ a new §9 error row `route 'code-action' kinds 'K' -> 'primary': only labels, 'none' or 'all' are allowed inside kinds`); §3 states the `codeActionKinds` overlap filter is part of the route override and applies only while a `kinds` route is active; §5 adds "a LABEL route to a server not in the server list → `EMPTY` + one debug log"; §7 says the missing-capability warning is emitted once at advertisement; §9 "Raw method unknown to LSP" row gets the namespace rule and the example `'textDocument/fooBar'`; §1 drops the `vue.routes()` example. In CONVENTIONS: `opts.routes: RouteTable` on the `run_multiplexer` row, `routes` on the `Preset` row, and the `select_targets` row notes the `kinds` overlap filter.
 **Acceptance criteria:**
 - [x] Every PR "Decided" note has a matching spec line; no other spec text changes.
-- [ ] User sign-off recorded at checkpoint PR-A before PR-9's `kinds` code and PR-3's plumbing land on `kate-improvements`.
+- [x] User sign-off recorded at checkpoint PR-A before PR-9's `kinds` code and PR-3's plumbing land on `kate-improvements`. — signed off by the user 2026-12-06, before PR-3 onward was promoted.
 **Verification:** `git diff --stat` shows only `spec/SPEC-preset-routing.md` and `spec/CONVENTIONS.md`; `bash test/doc-snippets/run.sh` if it exists; std checks (no code, so the loop is a smoke run).
 **Dependencies:** RA module complete, CI module complete (step 4 tagged `step-4-end`).
 **Files likely touched:** `spec/SPEC-preset-routing.md`, `spec/CONVENTIONS.md`.
@@ -3223,7 +3223,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Scope:** S
 
 ### Checkpoint PR-A (after PR-4)
-- [ ] **USER GATE (blocking for PR-9 and later):** sign-off on the PR-0 spec amendments (diff shown to the user). Work on PR-5…PR-8 may continue while it is pending.
+- [x] **USER GATE (blocking for PR-9 and later):** sign-off on the PR-0 spec amendments (diff shown to the user). Work on PR-5…PR-8 may continue while it is pending. — signed off by the user 2026-12-06 (summary shown; PR-9 code was committed on kate-impl before, promoted only after).
 - [x] `test/run-all.sh` green, with no existing expectation edited.
 - [x] `routing-helpers`, `route-named-format` and `route-validation` pass on the default interpreter.
 - [x] CONVENTIONS routes plumbing rows (from PR-0) match the code.
@@ -3307,7 +3307,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 
 ### Checkpoint PR-B (after PR-10b)
 - [x] `test/run-all.sh` green, with `vue`, `tslint`, `ruff-organize-imports`, `rename-routing` and `codeaction-aggregation` unedited.
-- [ ] The PR-0 amendments were signed off at PR-A, before PR-9's code.
+- [x] The PR-0 amendments were signed off at PR-A, before PR-9's code. — signed off 2026-12-06 after PR-9 was committed on kate-impl, but before it reached kate-improvements.
 - [ ] **USER GATE (non-blocking):** run `python3 spec/research/lspprobe.py '["rass","--route","format=ruff","--","pyrefly","lsp","--","ruff","server"]' "$(mktemp -d)" a.py python 0 0` against the user's real pyrefly and ruff; formatting comes from ruff. Work may continue while pending.
 
 ## Task PR-11: `Vue3Logic` declares `intercepts`, and routes on intercepted families are rejected
@@ -3393,7 +3393,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 - [x] Behaviour changes (b) is "none": `git diff --stat step-4-end.. -- test/` shows only new scenario dirs, plus `test/check-routes` (un-skipped, its own CK-18 placeholder).
 - [ ] **USER GATE (non-blocking): CI matrix.** With approval, push `kate-impl` and dispatch the CI workflow (3.10 and 3.14 × ubuntu, macOS, Windows). If declined, skip and note it here.
 - [x] Tag `step-5-end` on `kate-impl`.
-- [ ] **USER GATE (blocking): promote.** After PR-16 (if approved), fast-forward `kate-improvements` to `kate-impl` (`git -C ~/Downloads/Packages/GitClones/rassumfrassum merge --ff-only kate-impl`). DF and TP-6 wait for it.
+- [x] **USER GATE (blocking): promote.** After PR-16 (if approved), fast-forward `kate-improvements` to `kate-impl` (`git -C ~/Downloads/Packages/GitClones/rassumfrassum merge --ff-only kate-impl`). DF and TP-6 wait for it. — PR-16 not approved (skipped); promoted 2026-12-06 after the PR-0 sign-off.
 - [x] ED-15 (docs "with preset-routing") is queued.
 
 ---
