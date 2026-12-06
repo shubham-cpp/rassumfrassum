@@ -88,6 +88,73 @@ def merge_concat(items: Sequence[Item], ctx: MergeCtx) -> Any:
     return out
 
 
+def _is_link(x: Any) -> bool:
+    return (
+        isinstance(x, dict)
+        and isinstance(x.get('targetUri'), str)
+        and isinstance(
+            x.get('targetSelectionRange') or x.get('targetRange'), dict
+        )
+    )
+
+
+def _is_location(x: Any) -> bool:
+    return (
+        isinstance(x, dict)
+        and isinstance(x.get('uri'), str)
+        and isinstance(x.get('range'), dict)
+    )
+
+
+def _as_location(x: dict) -> dict:
+    """X (a Location or a LocationLink) as a Location; a link lands on
+    its selection range."""
+    if _is_location(x):
+        return x
+    rng = x.get('targetSelectionRange') or x.get('targetRange')
+    return {'uri': x['targetUri'], 'range': rng}
+
+
+def _location_key(x: dict) -> str:
+    loc = _as_location(x)
+    return _canon([loc['uri'], loc['range']])
+
+
+def link_support(ctx: MergeCtx) -> bool:
+    """Whether the client declared <method>.linkSupport."""
+    td = ctx.client_caps.get('textDocument')
+    m = td.get(ctx.method.rsplit('/', 1)[-1]) if isinstance(td, dict) else None
+    return isinstance(m, dict) and m.get('linkSupport') is True
+
+
+def normalise_locations(payload: Any, ctx: MergeCtx) -> Any:
+    """A definition-like or references payload as a list of Location
+    or LocationLink, garbage elements dropped; Location[] unless the
+    client declared linkSupport (SPEC-RA §6 step 3)."""
+    if payload is None:
+        return None
+    xs = payload if isinstance(payload, list) else [payload]
+    xs = [x for x in xs if _is_location(x) or _is_link(x)]
+    if ctx.spec.merge == 'references' or not link_support(ctx):
+        return [_as_location(x) for x in xs]
+    return xs
+
+
+def merge_locations(items: Sequence[Item], ctx: MergeCtx) -> Any:
+    """Concatenated by rank, deduped on (uri, range).  Links stay links
+    only if the client takes them and every element is one."""
+    out: list = []
+    seen: set[str] = set()
+    for it in items:
+        for x in normalise_locations(it.payload, ctx) or []:
+            if (k := _location_key(x)) not in seen:
+                seen.add(k)
+                out.append(x)
+    if not all(_is_link(x) for x in out):
+        out = [_as_location(x) for x in out]
+    return out or _empty(ctx)
+
+
 def merge_generic(items: Sequence[Item], ctx: MergeCtx) -> Any:
     """Fallback for class-made fan-outs of methods without a merge:
     all lists → concatenated, deduped by canonical JSON; all dicts →
@@ -279,6 +346,8 @@ def merge_per_pos(items: Sequence[Item], ctx: MergeCtx) -> Any:
 MERGES: dict[str, Callable[[Sequence[Item], MergeCtx], Any]] = {
     'first': merge_first,
     'per_pos': merge_per_pos,
+    'locations': merge_locations,
+    'references': merge_locations,
     'hover': merge_hover,
     'concat': merge_concat,
     'generic': merge_generic,
@@ -294,6 +363,14 @@ MERGES: dict[str, Callable[[Sequence[Item], MergeCtx], Any]] = {
 
 Cap = list[tuple[Any, Any]]
 _NOT_OPTIONS = ('workDoneProgress', 'id', 'documentSelector')
+
+
+# Per-item shaping before the merge, also for a single responder
+# (SPEC-RA §6 step 3), keyed by MethodSpec.merge
+NORMALISERS: dict[str, Callable[[Any, MergeCtx], Any]] = {
+    'locations': normalise_locations,
+    'references': normalise_locations,
+}
 
 
 def clean_cap(value: Any) -> Any:

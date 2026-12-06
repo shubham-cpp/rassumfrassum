@@ -29,7 +29,10 @@ async def main():
             }
         )
         response = await asyncio.wait_for(client.read_response(7), timeout=5)
-        uris = sorted(d['targetUri'] for d in response['result'])
+        # Location[] without linkSupport (SPEC-RA §3): read either shape
+        uris = sorted(
+            d.get('targetUri', d.get('uri')) for d in response['result']
+        )
         log('client', f'attempt {attempt}: {uris}')
         assert uris == ['file:///s1.py', 'file:///s2.py'], uris
 

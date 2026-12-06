@@ -2542,8 +2542,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 definition-likes and references rows (+ Behaviour change 7, OQ5)
 **Description:** `locations` merge: concatenate by rank, dedup on (uri, range), `Location[]` unless the client declares `<m>.linkSupport` (down-convert links; up-conversion is [emacs] RA-30). `references` merge: always `Location[]`, dedup on (uri, range). Single and fan-out paths. Remove `_merge_locations` (`frassum.py:826`). Edit `test/definition-aggregation` as RA (b) describes (sign-off required).
 **Acceptance criteria:**
-- [ ] New scenario `location-shape` (non-[emacs] cases): references → `Location[]`; definition without `linkSupport` → `Location[]`; same range, different URIs kept; single and fan-out paths.
-- [ ] `definition-aggregation` edited per RA (b): `--const` servers return `file:///const.py`, client declares `definition.linkSupport`, both servers' links appear.
+- [x] New scenario `location-shape` (non-[emacs] cases): references → `Location[]`; definition without `linkSupport` → `Location[]`; same range, different URIs kept; single and fan-out paths.
+- [x] `definition-aggregation` edited per RA (b): `--const` servers return `file:///const.py`, client declares `definition.linkSupport`, both servers' links appear. — DEVIATION (needs user ack): until RA-30's up-conversion, the mixed link/Location answers come back as `Location[]`, so the client reads either shape; `request-id-reuse/client.py` (not in the (b) list) gets the same one-line shape-agnostic read, since its client declares no `linkSupport`.
 **Verification:** `bash test/location-shape/run.sh`; `bash test/definition-aggregation/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-4; user sign-off of capability-map step-3 row
 **Files likely touched:** `src/rassumfrassum/merge.py`, `src/rassumfrassum/frassum.py`, `test/location-shape/` (new), `test/definition-aggregation/` (client.py, server.py).

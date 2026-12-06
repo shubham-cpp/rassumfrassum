@@ -15,6 +15,7 @@ from rassumfrassum.frassum import (
 from rassumfrassum.merge import (
     CAP_MERGES,
     MERGES,
+    NORMALISERS,
     MergeCtx,
     clean_cap,
     is_empty,
@@ -358,6 +359,52 @@ got = logic.process_responses(
     {'positions': [1, 2, 3]},
 )
 assert got == (['r', 'y', None], False), got
+
+# locations / references (RA-18): (uri, range) dedup, Location[]
+# unless the client takes links and every element is one
+DEF, REF = 'textDocument/definition', 'textDocument/references'
+RG = {'start': {'line': 1, 'character': 0}, 'end': {'line': 1, 'character': 3}}
+WIDE = {
+    'start': {'line': 0, 'character': 0},
+    'end': {'line': 4, 'character': 0},
+}
+LA = {'uri': 'file:///a', 'range': RG}
+LB = {'uri': 'file:///b', 'range': RG}
+KA = {'targetUri': 'file:///a', 'targetRange': WIDE, 'targetSelectionRange': RG}
+KB = {'targetUri': 'file:///b', 'targetRange': WIDE, 'targetSelectionRange': RG}
+links_ok = {'textDocument': {'definition': {'linkSupport': True}}}
+dctx = MergeCtx(DEF, method_spec(DEF))
+lctx = MergeCtx(DEF, method_spec(DEF), links_ok)
+rctx = MergeCtx(
+    REF,
+    method_spec(REF),
+    {'textDocument': {'references': {'linkSupport': True}}},
+)
+loc = MERGES['locations']
+assert MERGES['references'] is loc
+assert loc([It([KA]), It(LB, s2)], dctx) == [LA, LB]
+assert loc([It([LA]), It([KA], s2)], dctx) == [LA]
+assert loc([It([KA, 'junk', {'uri': 1}]), It([KB], s2)], lctx) == [KA, KB]
+assert loc([It([KA]), It([LB], s2)], lctx) == [LA, LB]  # mixed: Location[]
+assert loc([It([KA]), It([KB], s2)], rctx) == [LA, LB]  # references: always
+assert loc([It(None), It(['junk'], s2)], dctx) is None
+junk = [
+    {'uri': 1, 'range': RG},
+    {'uri': 'u', 'range': 'r'},
+    {'targetUri': 1, 'targetRange': RG},
+]
+assert loc([It(junk), It(junk, s2)], dctx) is None
+assert loc([It([{'targetUri': 'file:///a', 'targetRange': RG}])], dctx) == [LA]
+norm = NORMALISERS['locations']
+assert (
+    norm(KA, dctx) == [LA]
+    and norm([KA], lctx) == [KA]
+    and norm(None, dctx) is None
+)
+assert NORMALISERS['references'] is norm
+# process_responses normalises a single responder too (§6 step 3)
+got = logic.process_responses(DEF, [PayloadItem([KA, 7], s1, False)], {})
+assert got == ([LA], False), got
 
 # hover (RA-14): blocks by rank, deduped, one MarkupContent
 HSPEC = method_spec('textDocument/hover')

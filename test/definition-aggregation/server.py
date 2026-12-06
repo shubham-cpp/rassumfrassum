@@ -48,7 +48,7 @@ def handle_find_definition(msg_id, params):
         endLine, endChar = startLine, startChar + random.randint(1, 1000)
 
     definition = {
-        'uri': f'file:///{args.name}.py',
+        'uri': 'file:///const.py' if args.const else f'file:///{args.name}.py',
         'range': {
             'start': {'line': startLine, 'character': startChar},
             'end': {'line': endLine, 'character': endChar},

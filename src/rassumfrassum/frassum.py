@@ -17,6 +17,7 @@ from .logsetup import attribute_message
 from .merge import (
     CAP_MERGES,
     MERGES,
+    NORMALISERS,
     MergeCtx,
     is_empty,
     merge_first,
@@ -1214,6 +1215,12 @@ class LspLogic:
                         if self.routes.keeps(method, i.server, x)
                     ]
 
+        # Normalise per method (§6 step 3), single responder included
+        ctx = MergeCtx(method, spec, self.client_caps, params)
+        if norm := NORMALISERS.get(spec.merge or ''):
+            for i in ok:
+                i.payload = norm(i.payload, ctx)
+
         # Wrap and record (§6 step 5); merges keep the wrapped items
         self._wrap(method, ok, params or {})
 
@@ -1235,7 +1242,6 @@ class LspLogic:
             or self._transitional_merges.get(name)
             or merge_generic
         )
-        ctx = MergeCtx(method, spec, self.client_caps, params)
         try:
             res = fn(ok, ctx)
         except Exception as e:  # noqa: BLE001 (a merge must never stop a reader)
@@ -1417,18 +1423,6 @@ class LspLogic:
             'version': merge_field('version', ','),
         }
 
-    def _merge_locations_items(
-        self, items: list[PayloadItem], ctx: MergeCtx
-    ) -> JSON | list:
-        """Transitional (RA-18): today's location merge."""
-        acc: list = []
-        for i in items:
-            if i.payload:
-                acc = self._merge_locations(
-                    acc, cast(JSON, i.payload), i.server
-                )
-        return acc
-
     def _merge_completion_items(
         self, items: list[PayloadItem], ctx: MergeCtx
     ) -> JSON | list:
@@ -1443,8 +1437,6 @@ class LspLogic:
     @property
     def _transitional_merges(self) -> dict[str, Callable[..., Any]]:
         return {
-            'locations': self._merge_locations_items,
-            'references': self._merge_locations_items,
             'completion': self._merge_completion_items,
         }
 
@@ -1497,38 +1489,6 @@ class LspLogic:
             }
 
         return params
-
-    def _merge_locations(
-        self, aggregate: list[JSON], payload: JSON | list[JSON], source: Server
-    ) -> list[JSON]:
-        if isinstance(payload, dict):
-            payload = [payload]
-
-        def to_location_link(value: JSON) -> JSON | None:
-            if "targetUri" in value:
-                return value
-            # Location -> LocationLink
-            elif (uri := value.get('uri')) and (range := value.get('range')):
-                return {
-                    "targetUri": uri,
-                    "targetSelectionRange": range,
-                    "targetRange": range,
-                }
-            else:
-                return None
-
-        def location_link_equal(l1: JSON, l2: JSON) -> bool:
-            return l1["targetSelectionRange"] == l2["targetSelectionRange"]
-
-        result = []
-        for v in payload:
-            v = to_location_link(v)
-            if v and not any(
-                location_link_equal(v, other) for other in aggregate
-            ):
-                result.append(v)
-
-        return aggregate + result
 
     def _pushdiags_complete(self, state: LspDocument) -> bool:
         """Check if diagnostic aggregation is complete for a document."""

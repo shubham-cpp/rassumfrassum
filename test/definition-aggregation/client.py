@@ -11,7 +11,9 @@ from rassumfrassum.test2 import LspTestEndpoint, log
 
 async def main():
     client = await LspTestEndpoint.create()
-    init_response = await client.initialize()
+    init_response = await client.initialize(
+        {'textDocument': {'definition': {'linkSupport': True}}}
+    )
 
     result = init_response['result']
     capabilities = result.get('capabilities', {})
@@ -48,15 +50,16 @@ async def main():
         f"Expected 3 definitions (from s2, s3 and s4/s5), got {len(definitions)}: {definitions}"
     )
 
-    uris = [d['targetUri'] for d in definitions]
+    # Mixed Location/LocationLink answers come back as Location[]
+    uris = [d.get('targetUri', d.get('uri')) for d in definitions]
     assert 'file:///s2.py' in uris, (
         f"Expected definition from s2, got uris: {uris}"
     )
     assert 'file:///s3.py' in uris, (
         f"Expected definition from s3, got uris: {uris}"
     )
-    assert 'file:///s4.py' in uris or 'file:///s5.py' in uris, (
-        f"Expected definition from s4/s5, got uris: {uris}"
+    assert uris.count('file:///const.py') == 1, (
+        f"Expected one definition from s4/s5, got uris: {uris}"
     )
 
     log(
