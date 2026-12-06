@@ -133,3 +133,21 @@ async def finish(client):
     if sys.platform == 'win32':
         os._exit(0)
     sys.exit(0)
+
+
+async def next_publish(client, u, pred=lambda p: True):
+    """The next publishDiagnostics for U satisfying PRED, and the
+    seconds it took.  Every URI read goes to `client.published`."""
+    t0 = asyncio.get_running_loop().time()
+    while True:
+        p = await asyncio.wait_for(
+            client.read_notification('textDocument/publishDiagnostics'), 60
+        )
+        client.__dict__.setdefault('published', []).append(p['uri'])
+        if p['uri'] == u and pred(p):
+            return p, asyncio.get_running_loop().time() - t0
+
+
+def bound_s():
+    """The assert bound: a third of the aggregation timer (G8)."""
+    return int(os.environ['DF_AGG_MS']) / 3000

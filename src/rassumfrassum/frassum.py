@@ -1656,8 +1656,13 @@ class LspLogic:
         # Don't send empty aggregations - need at least one push diagnostic
         if not state.inflight_pushes:
             return False
-        # Aggregation is complete when union of push diagnostics and inflight pulls covers all servers
-        live = {k for k, s in self.servers.items() if not s.dead}
+        # Complete when pushes and inflight pulls cover the document's
+        # live servers (SPEC-doc-filters §5)
+        live = {
+            k
+            for k in state.servers
+            if (s := self.servers.get(k)) and not s.dead
+        }
         return (
             state.inflight_pushes.keys() | state.inflight_pulls.keys()
         ) >= live

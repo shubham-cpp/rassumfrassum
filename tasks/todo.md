@@ -3511,8 +3511,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §5 (first two bullets); C-14; SC 4
 **Description:** First write the scenarios `doc-filter-aggregation-latency` (the non-streaming publish for `a.py` holds only s1's diagnostic and arrives before the aggregation timer; the timer is set long through the existing flag and the assert bound is at most a third of it, both via `scaled_ms`, G8) and `doc-filter-dead-server` (s1 and s2 `[python]`, s3 `[typescript]`, s2 `--crash-on textDocument/didSave`: after s2's death, a `didChange` on `a.py` publishes s1's only, before the timer). Change `_pushdiags_complete` (`frassum.py:871-879`) to `{s for s in state.servers if not dead(s)} <= pushes | pulls`, keeping the at-least-one-push guard. A server publishing for a URI it was never opened on is aggregated but not required.
 **Acceptance criteria:**
-- [ ] Both scenarios pass, also with `TIMEOUT_SCALE=2`.
-- [ ] `be-careful-when-merging-dianostics`, `out-of-order-diagnostics`, `late-diagnostics-from-s2` and crash-isolation's `crash-*` pass unedited.
+- [x] Both scenarios pass, also with `TIMEOUT_SCALE=2`.
+- [x] `be-careful-when-merging-dianostics`, `out-of-order-diagnostics`, `late-diagnostics-from-s2` and crash-isolation's `crash-*` pass unedited.
 **Verification:** `bash test/doc-filter-aggregation-latency/run.sh`; `bash test/doc-filter-dead-server/run.sh`; `TIMEOUT_SCALE=2 bash test/doc-filter-aggregation-latency/run.sh`; std checks.
 **Dependencies:** DF-5.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/doc-filter-aggregation-latency/*`, `test/doc-filter-dead-server/*`.
