@@ -888,7 +888,7 @@ async def run_multiplexer(
             # refused, and then handled as a death (SPEC-CI §2 #3)
             refused: list[InferiorProcess] = []
             for t in target_servers:
-                server_params = logic.process_request(method, params, t)
+                server_params = await logic.process_request(method, params, t)
                 msg = {
                     "jsonrpc": "2.0",
                     "id": req_id,

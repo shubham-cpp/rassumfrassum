@@ -2668,9 +2668,9 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 diagnostic (pull) row, §1 (+ D-19; RA-0 (b))
 **Description:** Make pull diagnostics a plain MERGE `pull_diagnostics` row on `diagnosticProvider`. Move its bookkeeping (`inflight_pulls`, `_pushdiags_complete`, the `elif method == 'textDocument/diagnostic'` branch at `frassum.py:213-232`) into `process_request`, which becomes `async` per RA-0 (b); its caller (`rassum.py:438`) awaits it.
 **Acceptance criteria:**
-- [ ] `merge-unit` asserts the diagnostic row (MERGE, `pull_diagnostics`, cap `diagnosticProvider`, `EMPTY`).
-- [ ] `on_client_request` no longer names `textDocument/diagnostic`.
-- [ ] `late-diagnostics-from-s2`, `basedpyright+ruff+codebook*`, `empty-replies` green.
+- [x] `merge-unit` asserts the diagnostic row (MERGE, `pull_diagnostics`, cap `diagnosticProvider`, `EMPTY`).
+- [x] `on_client_request` no longer names `textDocument/diagnostic`.
+- [x] `late-diagnostics-from-s2`, `basedpyright+ruff+codebook*`, `empty-replies` green.
 **Verification:** `bash test/merge-unit/run.sh`; `bash test/late-diagnostics-from-s2/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-26; RA-0 signed off (RA-A)
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/strategy.py`, `src/rassumfrassum/rassum.py`, `test/merge-unit/check.py`.

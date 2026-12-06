@@ -1050,4 +1050,60 @@ d2.dead = True
 assert dl.candidates('textDocument/hover', HOVER, {}) == []
 assert dl.select_targets('textDocument/hover', HOVER, [], {}) == []
 
+# RA-28a: pull diagnostics are a plain row; bookkeeping in process_request
+PD = 'textDocument/diagnostic'
+assert METHODS[PD] == MethodSpec(
+    Strategy.MERGE,
+    cap='diagnosticProvider',
+    merge='pull_diagnostics',
+    empty={'kind': 'full', 'items': []},
+), METHODS[PD]
+p1 = srv('p1', diagnosticProvider={})
+p2 = srv('p2', diagnosticProvider={})
+pl = make_logic([p1, p2])
+U = 'file:///p.py'
+PP = {'textDocument': {'uri': U}}
+# Not open: nobody is asked, so the client gets EMPTY
+assert not pl.admits(p1, PD, PP) and pl.admits(p1, PD, None)
+assert not pl.admits(p1, PD, {'textDocument': 'junk'})
+got = asyncio.run(pl.on_client_request(PD, PP, [p1, p2]))
+assert isinstance(got, DirectResponse) and got.payload == METHODS[PD].empty
+assert got.payload is not METHODS[PD].empty
+asyncio.run(
+    pl.on_client_notification(
+        'textDocument/didOpen',
+        {
+            'textDocument': {
+                'uri': U,
+                'version': 1,
+                'text': '',
+                'languageId': 'py',
+            }
+        },
+    )
+)
+assert pl.admits(p1, PD, PP) and pl.admits(p1, 'textDocument/hover', PP)
+assert asyncio.run(pl.on_client_request(PD, PP, [p1, p2])) == [p1, p2]
+st = pl.documents[U]
+assert st.inflight_pulls == {}, 'on_client_request does no bookkeeping'
+# p1 has pushed; p2's pull completes the aggregation
+st.inflight_pushes[id(p1)] = [{'message': 'm'}]
+sent = []
+
+
+async def _rec(m, prm):
+    sent.append((m, prm))
+
+
+pl.notify_client = _rec
+assert asyncio.run(pl.process_request(PD, PP, p1)) == PP
+assert st.inflight_pulls == {id(p1): -1} and not sent
+asyncio.run(pl.process_request(PD, PP, p2))
+assert st.inflight_pulls == {id(p1): -1, id(p2): -1}
+assert st.push_dispatched and sent[0][1]['uri'] == U, sent
+# Other methods leave the bookkeeping alone
+st.inflight_pulls.clear()
+asyncio.run(pl.process_request('textDocument/hover', PP, p1))
+assert st.inflight_pulls == {}
+
 print('merge-unit: ok')

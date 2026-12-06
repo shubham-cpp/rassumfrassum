@@ -569,20 +569,6 @@ class LspLogic:
                 is_error=True,
             )
 
-        # Transitional (moves to process_request at RA-28a): pull
-        # diagnostics bookkeeping
-        if method == 'textDocument/diagnostic' and targets:
-            text_doc = params.get('textDocument')
-            uri = text_doc.get('uri') if isinstance(text_doc, dict) else None
-            state = self.documents.get(uri) if isinstance(uri, str) else None
-            if state is None:
-                return []
-            # Register inflight pulls for all target servers
-            for target in targets:
-                state.inflight_pulls[id(target)] = -1
-            # Check if this helps complete an ongoing push aggregation
-            if self._pushdiags_complete(state):
-                await self._publish_pushdiags(cast(str, uri), state)
         if not targets:
             # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
             return DirectResponse(payload=copy.deepcopy(spec.empty))
@@ -644,7 +630,18 @@ class LspLogic:
         PARAMS None means advertisement.  Subclasses chain to it."""
         # SPEC-crash-isolation §3: liveness first (doc-filters adds
         # its document clause after it)
-        return not server.dead
+        if server.dead:
+            return False
+        # A pull for a document the client has not opened (SPEC-RA §3)
+        if method == 'textDocument/diagnostic' and params is not None:
+            return self._pull_state(params) is not None
+        return True
+
+    def _pull_state(self, params: JSON) -> LspDocument | None:
+        """The open document a pull-diagnostics PARAMS is about."""
+        doc = params.get('textDocument')
+        uri = doc.get('uri') if isinstance(doc, dict) else None
+        return self.documents.get(uri) if isinstance(uri, str) else None
 
     def candidates(
         self, method: str, spec: MethodSpec, params: JSON | None
@@ -1426,12 +1423,22 @@ class LspLogic:
             'version': merge_field('version', ','),
         }
 
-    def process_request(
+    async def process_request(
         self, method: str, params: JSON, server: Server
     ) -> JSON | None:
         """Called just before request is forwarded to a specific server.
 
         Return the params to send to this server, or None for no params."""
+        if method == 'textDocument/diagnostic' and (
+            state := self._pull_state(params)
+        ):
+            # SERVER's pull is in flight; it may complete a push
+            # aggregation waiting on it (SPEC-RA §3)
+            state.inflight_pulls[id(server)] = -1
+            if self._pushdiags_complete(state):
+                await self._publish_pushdiags(
+                    params['textDocument']['uri'], state
+                )
         if _token_routed(method, params):
             data = params.get('data')
             entry = self.resolve_stash.lookup(data)
