@@ -11,6 +11,7 @@ import sys
 
 from . import __version__
 from .frassum import LspLogic
+from .globalconfig import apply_global_config, load_global_config
 from .logsetup import protect_stdout
 from .preset import load_preset, resolve_logic_class, server_origins
 from .rassum import run_multiplexer
@@ -185,6 +186,12 @@ def build_parser() -> argparse.ArgumentParser:
         help='Logic class to use for routing (default: LspLogic).',
     )
     parser.add_argument(
+        '--no-config',
+        action='store_true',
+        help='Read no global rass.toml (env: RASS_CONFIG=FILE reads FILE '
+        'instead, RASS_CONFIG= none).',
+    )
+    parser.add_argument(
         '--log-level',
         type=str,
         choices=['silent', 'warn', 'info', 'event', 'debug', 'trace'],
@@ -251,6 +258,16 @@ def main(argv=None) -> None:
     log_file = opts.log_file or os.environ.get('RASS_LOG_FILE')
     if log_file:
         open_log_file(log_file)
+
+    # The global rass.toml: its PATH goes in before any preset's (§3)
+    try:
+        global_config = load_global_config(opts.no_config)
+    except SpecError as e:
+        fatal(f"config error: {e}")
+        sys.exit(2)
+    if global_config.ignored:
+        warn(global_config.ignored)
+    apply_global_config(global_config)
 
     # Load preset if specified
     preset_logic_class = None

@@ -4025,7 +4025,7 @@ Source spec: `spec/SPEC-global-config.md` (approved 2026-12-06). Same loop as ea
 **Spec:** §1, §3; SC 1, 2, 3
 **Description:** In `main.py`, after logging is set up and before the preset loads, load and apply the global config. Add `--no-config`, which wins over `RASS_CONFIG`.
 **Acceptance criteria:**
-- [ ] Scenario `global-config-launch` covers these cases:
+- [x] Scenario `global-config-launch` covers these cases:
   - a `--` server found only in DIR runs with the config and fails `not found in PATH=` under `--no-config`;
   - a preset run sees DIR at the head of PATH;
   - global `[A]` plus preset `[B]` gives `B:A:…`;
