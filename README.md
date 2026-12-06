@@ -198,6 +198,26 @@ A preset can also say which server answers which request, with a
 A preset that is only data can also be a `NAME.toml` file in the same
 directories: see [TOML presets](doc/editors.md#toml-presets).
 
+### Global config
+
+A `rass.toml` in the first of these directories that has one sets
+`PATH` for every rass run, whatever the preset (Python 3.11+):
+
+```toml
+# ~/.config/rassumfrassum/rass.toml
+version = 1
+
+[env]
+PATH.prepend = ["~/.local/share/nvim/mason/bin"]  # before PATH
+PATH.append = []                                  # after PATH
+```
+
+A preset's own `path_prepend` still goes in front of these entries.
+`RASS_CONFIG=FILE` reads another file, `RASS_CONFIG=` none, and
+`--no-config` none whatever `RASS_CONFIG` says.  See
+[Global config](doc/editors.md#global-config).
+<!-- src: spec/SPEC-global-config.md; src/rassumfrassum/globalconfig.py; main.py --no-config -->
+
 ### Configuring individual servers
 
 The `initializationOptions` field of the LSP `initialize` request can
@@ -441,6 +461,9 @@ deadline the client gets what has arrived, else an empty answer.
 `-32803` error naming the server that did not answer instead.  rass
 then cancels the request on the servers that never answered.
 <!-- src: src/rassumfrassum/rassum.py REQUEST_TIMEOUT_S, request_deadline, _NON_IDEMPOTENT -->
+
+The `--no-config` option reads no global `rass.toml` (see
+[Global config](#global-config)).
 
 The `--logic-class CLASS` option specifies which routing logic class
 to use.  The default is `LspLogic`.  You can specify a simple class

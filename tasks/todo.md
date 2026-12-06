@@ -4082,7 +4082,7 @@ On 3.10, a `rass.toml` that exists produces a warning and the run continues with
 **Spec:** SC 9
 **Description:** A README section and a `doc/editors.md` section. Each covers the file, the schema, the precedence order and the Mason example, and documents `--no-config` and `RASS_CONFIG`. The `kate-desktop-path` troubleshooting entry names `rass.toml` first. Every claim is checked against the code.
 **Acceptance criteria:**
-- [ ] `bash test/doc-snippets/run.sh` passes, the missing-flag report is empty, and the new TOML snippets parse.
+- [x] `bash test/doc-snippets/run.sh` passes, the missing-flag report is empty, and the new TOML snippets parse.
 **Verification:** `bash test/doc-snippets/run.sh`; `uv run -q bash test/doc-nvim-smoke/run.sh`; std checks.
 **Dependencies:** GC-2 to GC-5
 **Files likely touched:** `README.md`, `doc/editors.md`

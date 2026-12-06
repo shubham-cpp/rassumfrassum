@@ -163,9 +163,11 @@ rass check --client kate --env-from-systemd python /path/to/project/a.py
 ```
 
 `rass check` runs the preset the way Kate would, with that
-environment, and says which server failed and why.  To fix it, add the
-directories to `~/.config/environment.d/*.conf` (then log in again),
-prepend them in the preset (`[env] PATH.prepend` in a
+environment, and says which server failed and why.  To fix it, list
+the directories once in the [global `rass.toml`](#global-config),
+which every rass run reads, whatever the preset.  Other fixes: add
+them to `~/.config/environment.d/*.conf` (then log in again), prepend
+them in one preset (`[env] PATH.prepend` in a
 [TOML preset](#toml-presets), `path_prepend` in a `.py` one), or start
 Kate from a shell.
 
@@ -802,6 +804,69 @@ TOML presets need Python 3.11 or later (for `tomllib`).  On 3.10,
 rass stops with `FILE: TOML presets need Python >= 3.11 (running
 3.10.N); use a .py preset`, and `.py` presets work as before.
 <!-- src: spec/SPEC-toml-presets.md §6; src/rassumfrassum/tomlpreset.py _parse; test/toml-py310 -->
+
+<a name=global-config></a>
+## Global config: `rass.toml`
+
+`rass.toml` sets `PATH` for every rass run: user presets, bundled
+presets such as `rass python`, and `--` servers such as
+`rass -- pyrefly lsp`.  Use it for directories that no preset should
+have to repeat, such as Mason's:
+
+<!-- snippet: global-config lang=toml tested=untested -->
+```toml
+# ~/.config/rassumfrassum/rass.toml
+version = 1
+
+[env]
+PATH.prepend = ["~/.local/share/nvim/mason/bin"]
+PATH.append = []
+```
+<!-- src: spec/SPEC-global-config.md §1, §2; src/rassumfrassum/globalconfig.py TOP_KEYS, PATH_KEYS, _check; test/global-config-launch -->
+
+| Key | Meaning |
+|---|---|
+| `version` | must be `1` |
+| `[env] PATH.prepend` | put these at the head of `PATH`, first entry first; an entry already on `PATH` stays where it is |
+| `[env] PATH.append` | add these at the end of `PATH` unless already on it, for directories that must not shadow system tools (a Mason `ruff` ahead of your own, say) |
+
+`~` and `${env:NAME}` expand in both lists as in
+[TOML presets](#toml-presets).  Any other key is an error that names
+it, such as `env.PATH.prepnd: unknown key (did you mean 'prepend'?)`.
+`rass.toml` is not a preset: it holds no servers, and `rass rass`
+finds no preset.
+
+**Finding the file.**  rass reads `rass.toml` from the first config
+directory that has one (`$XDG_CONFIG_HOME/rassumfrassum`,
+`~/.config/rassumfrassum`, `~/.rassumfrassum`), and only that one.
+`RASS_CONFIG=FILE` reads FILE instead (an error if it does not
+exist), and `RASS_CONFIG=` (empty) reads none.  `--no-config`, on
+`rass` and on `rass check`, reads none and wins over `RASS_CONFIG`.
+<!-- src: spec/SPEC-global-config.md §1; src/rassumfrassum/globalconfig.py find_config, ENV_VAR; main.py, check.py --no-config; test/global-config-errors -->
+
+**Order.**  rass starts from its inherited environment, applies the
+global `PATH.prepend` and then `PATH.append`, and then loads the
+preset, whose own `PATH.prepend` (or `path_prepend`) goes in front.
+With global prepend `[A]`, append `[C]` and preset prepend `[B]`, PATH
+is `B:A:...:C`.
+<!-- src: spec/SPEC-global-config.md §3; src/rassumfrassum/main.py (apply_global_config before load_preset); test/global-config-launch -->
+
+**Errors.**  A syntax error, unknown key, wrong type or
+`version = 2` stops rass before any server starts, with one line
+naming the file and key path, as for a broken preset.  On Python 3.10,
+which has no `tomllib`, rass warns `FILE ignored: TOML needs Python
+3.11+` and runs without the file.
+<!-- src: spec/SPEC-global-config.md §4; src/rassumfrassum/globalconfig.py load_global_config; main.py; test/global-config-errors -->
+
+**Checking it.**  `rass check` prints `config: FILE` (or `config:
+none`, `config: disabled`) and `PATH added by config: ...` in its
+header; its JSON has `env.config`, `env.path_before_config` and
+`env.path_added_by_config`.  A bad file is a `GLOBAL_CONFIG_ERROR`
+finding, a file ignored on 3.10 a `GLOBAL_CONFIG_IGNORED` warning.
+With `--env-from-systemd` (or `--path`), the file is still found from
+the environment you ran `rass check` in, and its entries are added to
+the systemd PATH, which is what Kate started from the desktop sees.
+<!-- src: spec/SPEC-global-config.md §5; src/rassumfrassum/check.py run, _header_lines; checkschema.py FINDING_CODES; test/check-global-config -->
 
 ## Troubleshooting
 
