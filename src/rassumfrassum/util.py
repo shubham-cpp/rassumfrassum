@@ -43,7 +43,7 @@ def _truncate(s: str) -> str:
     """Internal: truncate string if needed."""
     if _max_log_length <= 0 or len(s) <= _max_log_length:
         return s
-    return f"{s[:_max_log_length]}... (truncated, {len(s)} bytes total)"
+    return f"{s[:_max_log_length]}... (truncated, {len(s)} characters total)"
 
 
 def _log(prefix: str, s: str, min_level: int) -> None:

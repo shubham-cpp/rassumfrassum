@@ -185,7 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=4000,
         metavar='N',
-        help='Maximum log message length in bytes; 0 for unlimited (default: 4000).',
+        help='Maximum log message length in characters; 0 for unlimited (default: 4000).',
     )
     return parser
 
