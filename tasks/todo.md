@@ -3726,7 +3726,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-toml-presets.md §7, SC 9; E-39
 **Description:** Required toy proof of SC 9, independent of the optional TP-9. Scenario `toml-kate-shaped` (`XDG_CONFIG_HOME`/`HOME` as `mk_tmp` dirs): a scenario `kate-python-shaped.py` and its §7-style `kate-python-shaped.toml` (dict entries with real labels launching toy servers through a `mk_tmp` bin dir on `PATH.prepend`, routes and an `exclude`), each placed alone in the temp config dir in turn. For both, `rass check --json kate-python-shaped` reports the same argv per server and the same PATH head (`--report-env PATH` record), the same routes rows, and no warnings.
 **Acceptance criteria:**
-- [ ] `toml-kate-shaped` passes; exits 77 on 3.10.
+- [x] `toml-kate-shaped` passes; exits 77 on 3.10.
 **Verification:** `bash test/toml-kate-shaped/run.sh`; std checks.
 **Dependencies:** TP-6, TP-7, TP-8.
 **Files likely touched:** `test/toml-kate-shaped/{run.sh,server.py,kate-python-shaped.py,kate-python-shaped.toml}`.

@@ -1,0 +1,19 @@
+# kate-python-shaped.py as data (SPEC-toml-presets §7)
+version = 1
+
+[env]
+PATH.prepend = ["~/mason/bin"]
+
+[[servers]]
+name = "pyrefly"
+cmd = ["pyrefly", "lsp", "--report-env", "PATH", "--record", "${env:RASS_KATE_SHAPED_REC}"]
+diagnostics.ignore = [{ code = "unused-import" }]
+
+[[servers]]
+name = "ruff"
+cmd = ["ruff", "server"]
+exclude = [{ pattern = "**/.venv/**" }]
+
+[routes]
+hover = "primary"
+signature-help = "all"
