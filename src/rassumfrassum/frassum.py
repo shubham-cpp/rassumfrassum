@@ -18,6 +18,7 @@ from .docfilter import (
     Selector,
     excluded_untracked,
     handles,
+    match_diag,
 )
 from .json import JSON
 from .logsetup import attribute_message
@@ -1112,6 +1113,15 @@ class LspLogic:
         """
         Handle server notifications and forward to client.
         """
+        # Filters first: a dropped diagnostic is never stashed (§6)
+        if (
+            method == 'textDocument/publishDiagnostics'
+            and isinstance(params.get('uri'), str)
+            and isinstance(params.get('diagnostics'), list)
+        ):
+            params['diagnostics'] = self._admit_diagnostics(
+                source, params['uri'], params['diagnostics']
+            )
         # Special handling for diagnostics
         if (
             method == 'textDocument/publishDiagnostics'
@@ -1119,12 +1129,11 @@ class LspLogic:
             and (state := self.documents.get(uri))
         ):
             diagnostics = params.get('diagnostics', [])
-            self._wrap_diagnostics(diagnostics, source, uri)
-            _add_source_attribution(diagnostics, source)
-
             # Check version - drop stale diagnostics
             if (version := params.get('version')) and version != state.docver:
                 return
+            self._wrap_diagnostics(diagnostics, source, uri)
+            _add_source_attribution(diagnostics, source)
 
             # In streaming mode, send diagnostics immediately without aggregation
             if self.opts.stream_diagnostics:
@@ -1205,6 +1214,37 @@ class LspLogic:
         # Forward other notifications immediately
         self._attribute(method, params, source)
         await self.notify_client(method, params)
+
+    def _admit_diagnostics(self, server: Server, uri: str, diags: list) -> list:
+        """DIAGS, SERVER's for URI, less those its `diagnostics.ignore`
+        drops: the one entry for server diagnostics on every path
+        (SPEC-doc-filters §6).  Kept diagnostics are not rewritten."""
+        doc = server.spec.doc
+        rules = doc.ignore if doc is not None else ()
+        if not rules or not diags:
+            return diags
+        state = self.documents.get(uri)
+        lang = state.language_id if state is not None else ''
+        kept = [
+            d
+            for d in diags
+            if not isinstance(d, dict)
+            or not any(
+                match_diag(
+                    r,
+                    d,
+                    d.get('source') or server.label,
+                    uri,
+                    lang,
+                    self.aliases,
+                )
+                for r in rules
+            )
+        ]
+        if n := len(diags) - len(kept):
+            self.ignored_diagnostics += n
+            debug(f'[{server.label}] ignored {n} diagnostics for {uri}')
+        return kept
 
     def _note_streamed(self, server: Server, uri: str, version: Any) -> None:
         """SERVER streamed diagnostics for URI at VERSION: to clear

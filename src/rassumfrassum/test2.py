@@ -373,6 +373,38 @@ async def _run_toy_server_async(
 
     langs: dict[str, str] = {}  # uri -> languageId, for --publish-did
 
+    def toy_diags() -> list[JSON]:
+        r0 = {
+            'start': {'line': 0, 'character': 0},
+            'end': {'line': 0, 'character': 1},
+        }
+        return [
+            {
+                'range': r0,
+                'severity': 2,
+                'message': f"{name} {d.get('code', '')}",
+                **d,
+            }
+            for d in opts.diags or []
+        ]
+
+    async def publish_diags(params: JSON) -> None:
+        doc = params.get('textDocument') or {}
+        targets = [(doc.get('uri', ''), doc.get('version'))]
+        targets += [(u, None) for u in opts.diags_also]
+        for uri, ver in targets:
+            note = {
+                'jsonrpc': '2.0',
+                'method': 'textDocument/publishDiagnostics',
+                'params': {
+                    'uri': uri,
+                    **({} if ver is None else {'version': ver}),
+                    'diagnostics': toy_diags(),
+                },
+            }
+            opts.record_msg('out', note)
+            await write_message(writer, note)
+
     async def publish_did(method: str, params: JSON) -> None:
         doc = params.get('textDocument') or {}
         uri = doc.get('uri', '')
@@ -511,6 +543,11 @@ async def _run_toy_server_async(
                     'textDocument/didChange',
                 ):
                     await publish_did(method, params or {})
+                if opts.diags is not None and method in (
+                    'textDocument/didOpen',
+                    'textDocument/didChange',
+                ):
+                    await publish_diags(params or {})
                 if method == 'exit' and opts.ignore_exit:
                     log(name, "Ignoring exit (--ignore-exit)")
                 elif method == 'exit' and opts.waits_for_exit:
@@ -599,6 +636,20 @@ def toy_options(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         help='when METHOD arrives, close stdin and wait forever',
     )
     g.add_argument(
+        '--publish-diags',
+        metavar='JSON',
+        help='a JSON list of partial diagnostics (range, severity 2 and '
+        'message default): published for the document on didOpen and '
+        'didChange',
+    )
+    g.add_argument(
+        '--publish-diags-also',
+        metavar='URI',
+        action='append',
+        default=[],
+        help='with --publish-diags, also publish them for URI (repeatable)',
+    )
+    g.add_argument(
         '--bad-frame-on',
         metavar='METHOD',
         help="answer METHOD with a frame whose Content-Length is 'nope', "
@@ -676,6 +727,9 @@ class _ToyOpts:
         self.silent: bool = bool(get('silent', False))
         self.spawn_grandchild: bool = bool(get('spawn_grandchild', False))
         self.publish_did: bool = bool(get('publish_did', False))
+        diags = get('publish_diags')
+        self.diags: list | None = json.loads(diags) if diags else None
+        self.diags_also: list[str] = list(get('publish_diags_also', []) or [])
         self.waits_for_exit = self.lsp_exit or self.silent or self.ignore_exit
 
     def _append(self, obj: JSON) -> None:

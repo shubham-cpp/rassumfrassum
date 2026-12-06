@@ -107,7 +107,7 @@ Steps marked **USER GATE:** need Kate, the real servers, `lspprobe` against the 
 | `--close-stdin-on METHOD` | toy | CI-5 | `crash-write-error` |
 | `--bad-frame-on METHOD` | toy | CI-7 | `crash-framing-error` |
 | `--publish-did` (publishes `"<name> saw <uri> lang=<id> v=<ver>"` on `didOpen`/`didChange`); `--record` also logs every `textDocument/*` notification incl. `willSave` | toy | DF-3a | `doc-filter-routing` |
-| `--diags` | toy | DF-12 | `diag-ignore` |
+| `--publish-diags JSON` (partial diagnostics published for the document on `didOpen`/`didChange`), `--publish-diags-also URI` (also for URI, untracked); named so, as `check-logmessage`'s server already has its own `--diags` | toy | DF-12 | `diag-ignore` |
 
 There is one way to learn rass's pid: `test/driver.py` until CP-11, CP-11's `processId` after.
 
@@ -3558,8 +3558,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §6 (choke point, steps, P1–P3); SC 8 (push part)
 **Description:** Scenario `diag-ignore` first (push part): the toy server publishes codes A and B, and `ignore:[{code:"A"}]` → the client sees only B on P1 (non-streaming tracked), P2 (`--stream-diagnostics` tracked) and P3 (untracked URI). Add `_admit_diagnostics(server, uri, diags)` and call it in `on_server_notification` (`frassum.py:444-514`) **before** stashing and attribution (filter → stale check → RA stash/`[label]`). Log `debug: [label] ignored N diagnostics for uri`, and count in `stats()['ignored_diagnostics']`.
 **Acceptance criteria:**
-- [ ] `diag-ignore` passes for P1–P3. A dropped diagnostic's `data` is never stashed (assert via `LspLogic.stats()['stash']`), and `ignored_diagnostics` counts the drops.
-- [ ] RA's diagnostic-`data` restoration scenarios pass unedited.
+- [x] `diag-ignore` passes for P1–P3. A dropped diagnostic's `data` is never stashed (assert via `LspLogic.stats()['stash']`), and `ignored_diagnostics` counts the drops.
+- [x] RA's diagnostic-`data` restoration scenarios pass unedited.
 **Verification:** `bash test/diag-ignore/run.sh`; std checks.
 **Dependencies:** DF-11, DF-3b.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/diag-ignore/{run.sh,client.py,preset.py}`, `src/rassumfrassum/test2.py` (`--diags`, if harness H lacks it; add a harness-table row).
