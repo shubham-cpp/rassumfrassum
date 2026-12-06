@@ -4056,7 +4056,7 @@ Source spec: `spec/SPEC-global-config.md` (approved 2026-12-06). Same loop as ea
 
 On 3.10, a `rass.toml` that exists produces a warning and the run continues without it.
 **Acceptance criteria:**
-- [ ] Scenario `global-config-errors` covers the four errors, checks that no server was started, and checks the 3.10 warning path (on 3.10 for real; on 3.11+ by simulating a missing `tomllib`).
+- [x] Scenario `global-config-errors` covers the four errors, checks that no server was started, and checks the 3.10 warning path (on 3.10 for real; on 3.11+ by simulating a missing `tomllib`).
 **Verification:** scenario on both lanes; std checks.
 **Dependencies:** GC-2
 **Files likely touched:** `src/rassumfrassum/globalconfig.py`, `src/rassumfrassum/main.py`, `test/global-config-errors/`
