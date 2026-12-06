@@ -626,7 +626,7 @@ USER GATE: propose the diff to the user. Do not edit silently. Back up the old f
   - `--logic-class=`.
 
   The edited existing scenarios are `test/cancel-request` (signed off) and `test/server-crash/run.sh` (yoyo plumbing, same outcome).
-- [ ] Upstream issues and PRs: none opened. List the drafts for the user.
+- [x] Upstream issues and PRs: none opened. List the drafts for the user. (2026-12-06: one draft, `tasks/drafts/eglot-rass-ts-bug.md`, listed in the report to the user.)
 - [x] Tag `step-0-end` on `kate-impl`.
 - [x] USER GATE (promote; blocks SS): after UF-20 if accepted, in the main tree `git merge --ff-only kate-impl` on `kate-improvements`. Then `rass --version` from `~/.local/bin` runs the promoted code.
 
