@@ -2487,7 +2487,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 signatureHelp/documentHighlight rows, §10 FIRST `ready()` rule (+ A-m12, Behaviour change 1, 14)
 **Description:** Flip both rows to FIRST over all capable servers; `ready()` returns `True` once some item is non-empty and every higher-ranked target has answered; stragglers cancelled. signatureHelp prefilter: targets whose trigger ∪ retrigger characters contain `context.triggerCharacter`, empty filter → all, as `MethodSpec.prefilter` data (RA-0 (a)). `signatureHelpProvider` advertised as union.
 **Acceptance criteria:**
-- [ ] New scenario `first-nonnull-shortcircuit` (delays via `scaled_ms`, ≥ 3× below the 3000 ms bound): s1 null + s2 non-null → s2; s1 slow non-null + s2 fast → s1; s1 fast non-null → reply is s1's and s2's record shows `$/cancelRequest`; a trigger char known only to s2 reaches only s2 (both methods).
+- [x] New scenario `first-nonnull-shortcircuit` (delays via `scaled_ms`, ≥ 3× below the 3000 ms bound): s1 null + s2 non-null → s2; s1 slow non-null + s2 fast → s1; s1 fast non-null → reply is s1's and s2's record shows `$/cancelRequest`; a trigger char known only to s2 reaches only s2 (both methods).
 **Verification:** `bash test/first-nonnull-shortcircuit/run.sh`; `bash test/merge-unit/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-12; RA-0 signed off (RA-A)
 **Files likely touched:** `src/rassumfrassum/strategy.py`, `src/rassumfrassum/frassum.py`, `test/first-nonnull-shortcircuit/` (new).

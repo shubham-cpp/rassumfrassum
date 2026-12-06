@@ -167,8 +167,15 @@ METHODS: dict[str, MethodSpec] = {
         empty=_PULL_EMPTY,
     ),
     # Today: the primary (transitional rows; flipped family by family)
-    TD + 'signatureHelp': _row(S.ONE, 'signature-help'),
-    TD + 'documentHighlight': _row(S.ONE, 'document-highlight'),
+    TD + 'signatureHelp': _row(
+        S.FIRST,
+        'signature-help',
+        cap='signatureHelpProvider',
+        prefilter='signature-trigger',
+    ),
+    TD + 'documentHighlight': _row(
+        S.FIRST, 'document-highlight', cap='documentHighlightProvider'
+    ),
     TD + 'selectionRange': _row(S.ONE, 'selection-range'),
     TD + 'prepareRename': _row(
         S.PAIR, 'rename', pair=TD + 'rename', sub=('prepareProvider',)

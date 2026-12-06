@@ -237,9 +237,35 @@ def _completion_trigger(targets: list[Server], params: JSON) -> list[Server]:
     ]
 
 
+def _chars(opts: Any, key: str) -> list:
+    v = opts.get(key) if isinstance(opts, dict) else None
+    return v if isinstance(v, list) else []
+
+
+def _signature_trigger(targets: list[Server], params: JSON) -> list[Server]:
+    """Fan-out signatureHelp: the servers whose trigger or retrigger
+    characters hold the request's triggerCharacter; all of them if
+    none does (SPEC-RA §3)."""
+    ctx = params.get('context') if isinstance(params, dict) else None
+    k = ctx.get('triggerCharacter') if isinstance(ctx, dict) else None
+    if not k:
+        return targets
+    picked = [
+        s
+        for s in targets
+        if k
+        in _chars(
+            sp := s.caps.get('signatureHelpProvider'), 'triggerCharacters'
+        )
+        or k in _chars(sp, 'retriggerCharacters')
+    ]
+    return picked or targets
+
+
 # MethodSpec.prefilter -> filter over fan-out targets (SPEC-RA §1 step 2)
 PREFILTERS: dict[str, Callable[[list[Server], JSON], list[Server]]] = {
     'completion-trigger': _completion_trigger,
+    'signature-trigger': _signature_trigger,
 }
 
 
@@ -1124,7 +1150,18 @@ class LspLogic:
         """Called after each reply to an aggregated METHOD: True
         answers with ITEMS now, a number shortens the wait for
         OUTSTANDING to that many seconds, False keeps waiting."""
-        return False
+        if self.method_spec(method).strategy is not Strategy.FIRST:
+            return False
+        last = len(self._rank)
+        hits = [
+            self._rank.get(id(i.server), last)
+            for i in items
+            if not i.is_error and not is_empty(i.payload)
+        ]
+        # FIRST: a non-empty answer that no outstanding server outranks
+        return bool(hits) and all(
+            self._rank.get(id(s), last) > min(hits) for s in outstanding
+        )
 
     def stats(self) -> dict[str, int]:
         """Live aggregations and resolve tokens, for scenario logic."""

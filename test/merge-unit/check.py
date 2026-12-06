@@ -226,6 +226,44 @@ assert words('all', spec=HOVER) == cands
 logic.merge_hover = True
 assert logic.select_targets('m', HOVER, cands, {}) == cands
 
+# ready(): FIRST dispatches on a non-empty answer no outstanding
+# server outranks (SPEC-RA §10); empties and errors never do
+SH, DH = 'textDocument/signatureHelp', 'textDocument/documentHighlight'
+sig_ok = {'signatures': [{'label': 'f'}]}
+assert logic.ready(SH, [PayloadItem(sig_ok, s1, False)], [s2, s3]) is True
+assert logic.ready(SH, [PayloadItem(sig_ok, s2, False)], [s1, s3]) is False
+assert logic.ready(SH, [PayloadItem(sig_ok, s2, False)], [s3]) is True
+assert (
+    logic.ready(SH, [PayloadItem({'signatures': []}, s1, False)], [s2]) is False
+)
+assert logic.ready(DH, [PayloadItem({}, s1, False)], [s2]) is False
+err = {'code': -32603, 'message': 'x'}
+assert logic.ready(DH, [PayloadItem(err, s1, True)], [s2]) is False
+assert (
+    logic.ready('textDocument/definition', [PayloadItem([1], s1, False)], [s2])
+    is False
+)
+
+# signatureHelp trigger prefilter: trigger or retrigger characters;
+# nobody's character, or none at all, keeps every target
+t1 = srv('t1', signatureHelpProvider={'triggerCharacters': ['(']})
+t2 = srv('t2', signatureHelpProvider={'retriggerCharacters': [',']})
+t3 = srv('t3', signatureHelpProvider=True)
+tl = make_logic([t1, t2, t3])
+sh_spec = tl.method_spec(SH)
+assert sh_spec.prefilter == 'signature-trigger'
+
+
+def trig(ch):
+    ctx = (
+        {'triggerKind': 2, 'triggerCharacter': ch} if ch else {'triggerKind': 1}
+    )
+    return tl.select_targets(SH, sh_spec, [t1, t2, t3], {'context': ctx})
+
+
+assert trig('(') == [t1] and trig(',') == [t2]
+assert trig('#') == [t1, t2, t3] and trig(None) == [t1, t2, t3]
+
 # choose_server = select_targets(...)[:1] over the candidates
 c1, c2 = srv('c1'), srv('c2', renameProvider=True)
 clogic = make_logic([c1, c2])
@@ -562,10 +600,17 @@ def init_items(lg):
 
 i1 = srv('i1', signatureHelpProvider={'triggerCharacters': ['(']})
 i2 = srv('i2', signatureHelpProvider={'triggerCharacters': [',']})
+# signatureHelp is FIRST over every capable server: the union (RA-13)
+both = make_logic([i1, i2])
+got = both.merge_capabilities(init_items(both))['signatureHelpProvider']
+assert got == {'triggerCharacters': ['(', ',']}, got
+# merge_hover=False routes it to the primary alone, unless intercepted
 plain = make_logic([i1, i2])
+plain.merge_hover = False
 got = plain.merge_capabilities(init_items(plain))['signatureHelpProvider']
 assert got == {'triggerCharacters': ['(']}, got
 wide = make_logic([i1, i2], SigEverywhere)
+wide.merge_hover = False
 got = wide.merge_capabilities(init_items(wide))['signatureHelpProvider']
 assert got == {'triggerCharacters': ['(', ',']}, got
 

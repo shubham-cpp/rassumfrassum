@@ -39,8 +39,8 @@ async def main():
         'allCommitCharacters': ['('],
     }, caps
     assert caps['codeActionProvider'] is True, caps
-    # Routed to s1 only today: s1's triggers, s2's not advertised
-    assert caps['signatureHelpProvider'] == {'triggerCharacters': ['(']}
+    # signatureHelp is FIRST over both: the union, in rank order
+    assert caps['signatureHelpProvider'] == {'triggerCharacters': ['(', ',']}
     assert caps['renameProvider'] == {'prepareProvider': True}, caps
     assert caps['executeCommandProvider'] == {'commands': ['a', 'b', 'c']}
     # s2's alone: inlayHint fans out (resolveProvider any)
