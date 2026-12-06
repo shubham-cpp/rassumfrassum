@@ -1235,7 +1235,7 @@ class LspLogic:
             or self._transitional_merges.get(name)
             or merge_generic
         )
-        ctx = MergeCtx(method, spec, self.client_caps)
+        ctx = MergeCtx(method, spec, self.client_caps, params)
         try:
             res = fn(ok, ctx)
         except Exception as e:  # noqa: BLE001 (a merge must never stop a reader)

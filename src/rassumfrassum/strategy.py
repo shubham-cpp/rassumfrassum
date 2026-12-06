@@ -184,7 +184,12 @@ METHODS: dict[str, MethodSpec] = {
     TD + 'documentHighlight': _row(
         S.FIRST, 'document-highlight', cap='documentHighlightProvider'
     ),
-    TD + 'selectionRange': _row(S.ONE, 'selection-range'),
+    TD + 'selectionRange': _row(
+        S.PER_POS,
+        'selection-range',
+        cap='selectionRangeProvider',
+        merge='per_pos',
+    ),
     TD + 'prepareRename': _row(
         S.PAIR, 'rename', pair=TD + 'rename', sub=('prepareProvider',)
     ),

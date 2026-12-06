@@ -2524,8 +2524,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 selectionRange row (+ Behaviour change 3, SC 12)
 **Description:** Add `per_pos` merge (length = `len(positions)`; index *i* = first non-null by rank; short arrays count as null; all null → `EMPTY`) and flip the row to PER_POS (grace from RA-15 applies).
 **Acceptance criteria:**
-- [ ] `merge-unit`: `[r,null]` + `[x,y]` → `[r,y]`; short array keeps length; all null → `null`.
-- [ ] `merge-unit` row assert for selectionRange (PER_POS, any-of advertisement).
+- [x] `merge-unit`: `[r,null]` + `[x,y]` → `[r,y]`; short array keeps length; all null → `null`.
+- [x] `merge-unit` row assert for selectionRange (PER_POS, any-of advertisement).
 **Verification:** `bash test/merge-unit/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-15
 **Files likely touched:** `src/rassumfrassum/merge.py`, `src/rassumfrassum/strategy.py`, `test/merge-unit/check.py`.

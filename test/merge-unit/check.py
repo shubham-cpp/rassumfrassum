@@ -329,6 +329,36 @@ assert gen([It(None), It('x'), It([1])], ctx) == 'x'  # mixed: first non-empty
 assert gen([It([]), It(None)], ctx) is None  # all empty: EMPTY
 first = MERGES['first']
 assert first([It(None), It({'contents': ' '}), It([1], s2)], ctx) == [1]
+# per_pos (RA-16): index i is the first non-null by rank; the result
+# has one entry per position, a short array counts as null
+SR = 'textDocument/selectionRange'
+SRSPEC = method_spec(SR)
+assert SRSPEC.strategy is Strategy.PER_POS and SRSPEC.merge == 'per_pos'
+assert SRSPEC.cap == 'selectionRangeProvider'
+assert (
+    CAP_MERGES['selectionRangeProvider'] is CAP_MERGES['hoverProvider']
+)  # any-of
+pp = MERGES['per_pos']
+two_pos = {'positions': [{'line': 0, 'character': 0}] * 2}
+sctx = MergeCtx(SR, SRSPEC, params=two_pos)
+assert pp([It(['r', None]), It(['x', 'y'], s2)], sctx) == ['r', 'y']
+assert pp([It(['r']), It(['x'], s2)], sctx) == ['r', None]
+assert pp([It(None), It(['x'], s2)], sctx) == ['x', None]
+assert pp([It([None, None]), It(None, s2)], sctx) is None
+assert pp([It([]), It([None], s2)], sctx) is None
+three = MergeCtx(SR, SRSPEC, params={'positions': [1, 2, 3]})
+assert pp([It(['r']), It([None, 'y'], s2)], three) == ['r', 'y', None]
+# Without positions: the longest answer's length
+assert pp([It(['r']), It([None, 'y'], s2)], MergeCtx(SR, SRSPEC)) == ['r', 'y']
+
+# process_responses hands the request's params to the merge
+got = logic.process_responses(
+    SR,
+    [PayloadItem(['r'], s1, False), PayloadItem([None, 'y'], s2, False)],
+    {'positions': [1, 2, 3]},
+)
+assert got == (['r', 'y', None], False), got
+
 # hover (RA-14): blocks by rank, deduped, one MarkupContent
 HSPEC = method_spec('textDocument/hover')
 hov = MERGES['hover']

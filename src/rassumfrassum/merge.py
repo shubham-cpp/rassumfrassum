@@ -26,6 +26,7 @@ class MergeCtx:
     method: str
     spec: MethodSpec
     client_caps: dict = field(default_factory=dict)
+    params: Any = None  # the request's params
 
 
 def _blank_markup(c: Any) -> bool:
@@ -259,8 +260,25 @@ def merge_hover(items: Sequence[Item], ctx: MergeCtx) -> Any:
     return out
 
 
+def merge_per_pos(items: Sequence[Item], ctx: MergeCtx) -> Any:
+    """selectionRange: one entry per requested position, each the
+    first non-null by rank; a short array counts as null there."""
+    lists = [it.payload for it in items if isinstance(it.payload, list)]
+    ps = ctx.params.get('positions') if isinstance(ctx.params, dict) else None
+    n = len(ps) if isinstance(ps, list) else max(map(len, lists), default=0)
+    out = [
+        next(
+            (lst[i] for lst in lists if i < len(lst) and lst[i] is not None),
+            None,
+        )
+        for i in range(n)
+    ]
+    return out if any(x is not None for x in out) else _empty(ctx)
+
+
 MERGES: dict[str, Callable[[Sequence[Item], MergeCtx], Any]] = {
     'first': merge_first,
+    'per_pos': merge_per_pos,
     'hover': merge_hover,
     'concat': merge_concat,
     'generic': merge_generic,
