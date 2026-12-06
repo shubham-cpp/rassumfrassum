@@ -1246,6 +1246,25 @@ class LspLogic:
             debug(f'[{server.label}] ignored {n} diagnostics for {uri}')
         return kept
 
+    def _admit_report(self, server: Server, params: JSON, report: JSON) -> None:
+        """Filter SERVER's pull REPORT, answering PARAMS, in place: its
+        items and its relatedDocuments' (P4, P5; SPEC-doc-filters §6)."""
+        if not isinstance(report, dict):
+            return
+        doc = params.get('textDocument') if isinstance(params, dict) else None
+        uri = doc.get('uri') if isinstance(doc, dict) else None
+        if isinstance(uri, str) and isinstance(report.get('items'), list):
+            report['items'] = self._admit_diagnostics(
+                server, uri, report['items']
+            )
+        related = report.get('relatedDocuments')
+        if isinstance(related, dict):
+            for ruri, sub in related.items():
+                if isinstance(sub, dict) and isinstance(sub.get('items'), list):
+                    sub['items'] = self._admit_diagnostics(
+                        server, ruri, sub['items']
+                    )
+
     def _note_streamed(self, server: Server, uri: str, version: Any) -> None:
         """SERVER streamed diagnostics for URI at VERSION: to clear
         them if it dies (SPEC-crash-isolation §2 #12)."""
@@ -1271,6 +1290,8 @@ class LspLogic:
         if not payload or is_error:
             return
 
+        if method == 'textDocument/diagnostic':
+            self._admit_report(server, request_params, payload)
         if (
             method == 'textDocument/diagnostic'
             and (uri := request_params['textDocument']['uri'])
@@ -1776,6 +1797,10 @@ class LspLogic:
                 if kind == 'unchanged' and uri != orig_uri:
                     return
                 if kind != 'unchanged':
+                    self._admit_report(
+                        server, {'textDocument': {'uri': uri}}, pull_response
+                    )
+                    diagnostics = pull_response.get('items', [])
                     self._wrap_diagnostics(diagnostics, server, uri)
                 _add_source_attribution(diagnostics, server)
                 # Send as streamDiagnostics notification

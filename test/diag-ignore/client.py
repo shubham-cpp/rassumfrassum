@@ -18,10 +18,12 @@ from dfkit import ask, change, finish, open_doc, shutdown, uri
 from rassumfrassum.test2 import LspTestEndpoint
 
 A, U = uri('a.py'), uri('u.py')
+MODE = os.environ['DIAG_MODE']
 METHOD = {
     'push': 'textDocument/publishDiagnostics',
     'stream': '$/streamDiagnostics',
-}[os.environ['DIAG_MODE']]
+    'spull': '$/streamDiagnostics',
+}.get(MODE)
 
 
 async def codes(client, want):
@@ -34,10 +36,25 @@ async def codes(client, want):
     return got
 
 
+async def pulled(client):
+    """P4: the codes of a client pull of a.py (rass sends no pull for
+    an unopened URI, SPEC-RA §3)."""
+    got = {}
+    for u in (A,):
+        r = await ask(
+            client, 'textDocument/diagnostic', {'textDocument': {'uri': u}}
+        )
+        got[u] = [d['code'] for d in r.get('items', [])]
+    return got
+
+
 async def main():
     client = await LspTestEndpoint.create()
     await client.initialize()
     await open_doc(client, 'a.py', 'python')
+    if MODE in ('pull', 'spull'):
+        await pull_main(client)
+        return
     got = await codes(client, {A, U})
     assert got == {A: ['B'], U: ['B']}, got
     await change(client, 'a.py', 2)
@@ -48,6 +65,26 @@ async def main():
     # Only a.py's B is stashed, once in each of the two generations
     # a diagnostic scope keeps (A would make it 4; u.py is untracked)
     assert stats['stash'] == 2, stats
+    await shutdown(client)
+    await finish(client)
+
+
+async def pull_main(client):
+    if MODE == 'pull':
+        got = await pulled(client)
+        assert got == {A: ['B']}, got
+        await change(client, 'a.py', 2)
+        got = await pulled(client)
+        assert got == {A: ['B']}, got
+        want_ignored = 4
+    else:
+        # P5: rass pulls a.py itself on open and on change
+        assert await codes(client, {A}) == {A: ['B']}
+        await change(client, 'a.py', 2)
+        assert await codes(client, {A}) == {A: ['B']}
+        want_ignored = 4
+    stats = await ask(client, 'rass/stats', {})
+    assert stats['ignored_diagnostics'] == want_ignored, stats
     await shutdown(client)
     await finish(client)
 

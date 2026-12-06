@@ -341,6 +341,23 @@ class LspTestEndpoint:
             pass
 
 
+def _toy_diags(name: str, diags: list | None) -> list[JSON]:
+    """--publish-diags' partial DIAGS, completed."""
+    r0 = {
+        'start': {'line': 0, 'character': 0},
+        'end': {'line': 0, 'character': 1},
+    }
+    return [
+        {
+            'range': r0,
+            'severity': 2,
+            'message': f"{name} {d.get('code', '')}",
+            **d,
+        }
+        for d in diags or []
+    ]
+
+
 async def _run_toy_server_async(
     name: str,
     version: str,
@@ -373,21 +390,6 @@ async def _run_toy_server_async(
 
     langs: dict[str, str] = {}  # uri -> languageId, for --publish-did
 
-    def toy_diags() -> list[JSON]:
-        r0 = {
-            'start': {'line': 0, 'character': 0},
-            'end': {'line': 0, 'character': 1},
-        }
-        return [
-            {
-                'range': r0,
-                'severity': 2,
-                'message': f"{name} {d.get('code', '')}",
-                **d,
-            }
-            for d in opts.diags or []
-        ]
-
     async def publish_diags(params: JSON) -> None:
         doc = params.get('textDocument') or {}
         targets = [(doc.get('uri', ''), doc.get('version'))]
@@ -399,7 +401,7 @@ async def _run_toy_server_async(
                 'params': {
                     'uri': uri,
                     **({} if ver is None else {'version': ver}),
-                    'diagnostics': toy_diags(),
+                    'diagnostics': _toy_diags(name, opts.diags),
                 },
             }
             opts.record_msg('out', note)
@@ -543,9 +545,14 @@ async def _run_toy_server_async(
                     'textDocument/didChange',
                 ):
                     await publish_did(method, params or {})
-                if opts.diags is not None and method in (
-                    'textDocument/didOpen',
-                    'textDocument/didChange',
+                if (
+                    opts.diags is not None
+                    and not opts.pull
+                    and method
+                    in (
+                        'textDocument/didOpen',
+                        'textDocument/didChange',
+                    )
                 ):
                     await publish_diags(params or {})
                 if method == 'exit' and opts.ignore_exit:
@@ -650,6 +657,12 @@ def toy_options(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         help='with --publish-diags, also publish them for URI (repeatable)',
     )
     g.add_argument(
+        '--pull-diags',
+        action='store_true',
+        help='with --publish-diags: advertise diagnosticProvider and answer '
+        'textDocument/diagnostic with them, instead of publishing',
+    )
+    g.add_argument(
         '--bad-frame-on',
         metavar='METHOD',
         help="answer METHOD with a frame whose Content-Length is 'nope', "
@@ -730,6 +743,7 @@ class _ToyOpts:
         diags = get('publish_diags')
         self.diags: list | None = json.loads(diags) if diags else None
         self.diags_also: list[str] = list(get('publish_diags_also', []) or [])
+        self.pull: bool = bool(get('pull_diags', False))
         self.waits_for_exit = self.lsp_exit or self.silent or self.ignore_exit
 
     def _append(self, obj: JSON) -> None:
@@ -878,6 +892,15 @@ def run_toy_server(
     if request_handlers:
         default_request_handlers.update(request_handlers)
     request_handlers = default_request_handlers
+    if toy_opts.pull:
+        capabilities['diagnosticProvider'] = {
+            'interFileDependencies': False,
+            'workspaceDiagnostics': False,
+        }
+        request_handlers['textDocument/diagnostic'] = lambda i, p: {
+            'kind': 'full',
+            'items': _toy_diags(name, toy_opts.diags),
+        }
 
     if notification_handlers is None:
         notification_handlers = {}

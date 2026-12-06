@@ -108,6 +108,7 @@ Steps marked **USER GATE:** need Kate, the real servers, `lspprobe` against the 
 | `--bad-frame-on METHOD` | toy | CI-7 | `crash-framing-error` |
 | `--publish-did` (publishes `"<name> saw <uri> lang=<id> v=<ver>"` on `didOpen`/`didChange`); `--record` also logs every `textDocument/*` notification incl. `willSave` | toy | DF-3a | `doc-filter-routing` |
 | `--publish-diags JSON` (partial diagnostics published for the document on `didOpen`/`didChange`), `--publish-diags-also URI` (also for URI, untracked); named so, as `check-logmessage`'s server already has its own `--diags` | toy | DF-12 | `diag-ignore` |
+| `--pull-diags` (with `--publish-diags`: advertise `diagnosticProvider`, answer `textDocument/diagnostic` with them instead of publishing; not `--pull`, which crash-diagnostics-cleared's server owns) | toy | DF-13 | `diag-ignore` |
 
 There is one way to learn rass's pid: `test/driver.py` until CP-11, CP-11's `processId` after.
 
@@ -3569,7 +3570,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §6 (P4, P5); SC 8 (pull part)
 **Description:** Extend `diag-ignore` first with toy `--pull` (harness-table row if new): P4, a client `textDocument/diagnostic` per-server response (where RA landed the pull merge), and P5, a rass-initiated streaming pull in `_pull_and_stream_diags`. Route both through `_admit_diagnostics` before stashing.
 **Acceptance criteria:**
-- [ ] `diag-ignore` passes on P1–P5.
+- [x] `diag-ignore` passes on P1–P5.
 **Verification:** `bash test/diag-ignore/run.sh`; std checks.
 **Dependencies:** DF-12.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/diag-ignore/*`, possibly `src/rassumfrassum/test2.py`.

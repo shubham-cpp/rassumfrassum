@@ -19,6 +19,7 @@ DIAGS = [
     {'code': 'C'},
 ]
 # C has no source: the rule sees the effective one, the label
+PULL = os.environ.get('DIAG_MODE') in ('pull', 'spull')
 RULES = [{'code': 'A'}, {'code': 'C', 'source': '^s1$'}]
 
 
@@ -29,6 +30,8 @@ def servers():
         '--publish-diags-also',
         uri('u.py'),
     ]
+    if PULL:
+        extra.append('--pull-diags')
     return [
         toy(
             's1',
