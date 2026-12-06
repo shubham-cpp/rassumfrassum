@@ -10,8 +10,16 @@ import difflib
 from dataclasses import dataclass, field
 from typing import Any
 
+from .json import JSON
 from .serverspec import SpecError
-from .strategy import METHODS, MethodSpec, Strategy
+from .strategy import (
+    METHODS,
+    NO_ROUTES,
+    MethodSpec,
+    Routes,
+    Strategy,
+    Word,
+)
 
 WORDS = ('primary', 'first', 'all', 'none')
 
@@ -216,3 +224,73 @@ def validate_routes(
         else:
             parsed[key] = _labels_ok(where, value, labels, warns, source)
     return warns
+
+
+def _word(value: Value) -> Word:
+    """A parsed value as RA's route word."""
+    if isinstance(value, tuple):
+        return value
+    if value in ('primary', 'first', 'all', 'none'):
+        return value
+    return (value,)
+
+
+class RouteTable:
+    """A validated routes dict as RA's `Routes` (§2).  LABELS are the
+    servers in launch order (`all` inside `kinds`)."""
+
+    def __init__(
+        self, routes: dict[str, Value | KindsRoute], labels: list[str]
+    ):
+        self.routes = routes
+        self.labels = list(labels)
+
+    @classmethod
+    def from_preset(
+        cls,
+        routes: dict[str, Value | KindsRoute] | None,
+        labels: list[str] = [],  # noqa: B006 (never mutated)
+    ) -> Routes:
+        """The table for validated ROUTES; NO_ROUTES when there are
+        none, so a preset without routes behaves exactly as RA."""
+        return cls(routes, labels) if routes else NO_ROUTES
+
+    def key(self, method: str) -> str | None:
+        """METHOD's route key, if a route names it (§2 step 1)."""
+        spec = METHODS.get(method)
+        key = spec.family if spec is not None else method
+        return key if key in self.routes else None
+
+    def word(self, method: str, params: JSON | None) -> Word | None:
+        key = self.key(method)
+        if key is None:
+            return None
+        value = self.routes[key]
+        if isinstance(value, KindsRoute):
+            return None if value.to is None else _word(value.to)
+        return _word(value)
+
+    def keeps(self, method: str, server: Any, item: JSON) -> bool:
+        return True
+
+    def keeps_kind(self, server: Any, kind: str) -> bool:
+        return True
+
+
+def build_routes(
+    raw: Any, *, source: str, labels: list[str], logic_class: type
+) -> tuple[Routes, list[str]]:
+    """The route table for RAW (None = no routes) and its warnings.
+    LABELS are every server label in launch order; LOGIC_CLASS is the
+    final one (after --logic-class), whose `intercepts` are checked."""
+    if raw is None:
+        return NO_ROUTES, []
+    parsed = parse_routes(raw, source=source)
+    warns = validate_routes(
+        parsed,
+        labels,
+        getattr(logic_class, 'intercepts', frozenset()),
+        cls_name=logic_class.__name__,
+        source=source,
+    )
+    return RouteTable.from_preset(parsed, labels), warns

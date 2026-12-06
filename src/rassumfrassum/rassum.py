@@ -54,7 +54,7 @@ from .srvstderr import (
     drain_stderr,
     exit_report,
 )
-from .strategy import empty_for
+from .strategy import NO_ROUTES, empty_for
 from .util import debug, error, event, fatal, log, warn
 
 # JSONRPC request IDs can be strings or integers
@@ -740,6 +740,8 @@ async def run_multiplexer(
         opts,
     )
     logic.aggregation_count = lambda: len(response_aggregations)
+    # The validated route table (SPEC-preset-routing; main builds it)
+    logic.routes = getattr(opts, 'routes', NO_ROUTES)
 
     def _reconstruct(ag: AggregationState) -> JSON:
         """Reconstruct payload part of response from aggregation state."""

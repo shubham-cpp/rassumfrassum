@@ -1,8 +1,13 @@
 """Pure asserts over routing.py (SPEC-preset-routing §1, §9, R13)."""
 
-from rassumfrassum.routing import KindsRoute, parse_routes, validate_routes
+from rassumfrassum.routing import (
+    KindsRoute,
+    RouteTable,
+    parse_routes,
+    validate_routes,
+)
 from rassumfrassum.serverspec import SpecError
-from rassumfrassum.strategy import METHODS
+from rassumfrassum.strategy import METHODS, NO_ROUTES
 
 SRC = 'preset kate-python'
 
@@ -197,5 +202,33 @@ assert check({'foo/bar': 'ruff'})[1] == []
 for m in ('textDocument/fooBar', 'workspace/x', '$/custom', 'window/y'):
     w = check({m: 'ruff'})[1]
     assert w == [f"route key '{m}' is not a known method; routing it anyway"]
+
+
+# --- PR-3: RouteTable for plain entries ----------------------------------
+
+assert RouteTable.from_preset(None) is NO_ROUTES
+assert RouteTable.from_preset({}) is NO_ROUTES
+TD = 'textDocument/'
+rt = RouteTable(
+    parse_routes(
+        {
+            'format': 's3',
+            'hover': ['s2', 's1'],
+            'inlay-hints': 'none',
+            'tsserver/request': 'primary',
+        },
+        source=SRC,
+    ),
+    ['s1', 's2', 's3'],
+)
+assert rt.word(TD + 'formatting', None) == ('s3',)
+assert rt.word(TD + 'rangesFormatting', None) == ('s3',)  # PAIR follow-up
+assert rt.word(TD + 'hover', None) == ('s2', 's1')
+assert rt.word(TD + 'inlayHint', None) == 'none'
+assert rt.word('tsserver/request', None) == 'primary'
+assert rt.word(TD + 'rename', None) is None  # no route: RA default
+assert rt.word('codeLens/resolve', None) is None
+assert rt.word('other/request', None) is None
+assert rt.keeps(TD + 'codeAction', None, {}) and rt.keeps_kind(None, 'x')
 
 print('routing-helpers: ok')

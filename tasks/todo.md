@@ -3204,8 +3204,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §1, §2 (plain entries), Assumption 2; CONVENTIONS rows amended in PR-0; SC 2
 **Description:** Write the failing scenario `test/route-named-format/` first: a scenario `preset.py` with dict entries `s1`–`s3` (G4), `routes = {'format': 's3'}`, all three advertising formatting. Assert that `formatting` and `rangeFormatting` reach only s3 (`--record`) and that the advertised `documentFormattingProvider` is s3's object. Then build `RouteTable` (implements `Routes`; `word()` for plain entries, `keeps`/`keeps_kind` → `True`). `preset.py` reads a module-level `routes` dict into `Preset.routes`, and server-spec's D9 validator accepts the key. `main.py` validates after the logic class is final (Module notes) and before launch, and passes the table as `opts.routes`; `rassum.py` installs it as `logic.routes`. The CONVENTIONS rows were already changed in PR-0; this task does not edit `spec/`.
 **Acceptance criteria:**
-- [ ] `route-named-format` passes. Without `routes`, every existing scenario passes unchanged (SC 1).
-- [ ] A preset without `routes` gets `NO_ROUTES` (an assert in `routing_helpers.py` on `RouteTable.from_preset(None)`).
+- [x] `route-named-format` passes. Without `routes`, every existing scenario passes unchanged (SC 1).
+- [x] A preset without `routes` gets `NO_ROUTES` (an assert in `routing_helpers.py` on `RouteTable.from_preset(None)`).
 **Verification:** red phase `bash test/route-named-format/run.sh` (non-zero); then `bash test/route-named-format/run.sh`; std checks.
 **Dependencies:** PR-2.
 **Files likely touched:** `src/rassumfrassum/routing.py`, `src/rassumfrassum/preset.py` (+ server-spec's validator), `src/rassumfrassum/main.py`, `src/rassumfrassum/rassum.py`, `test/route-named-format/{run.sh,client.py,preset.py}` (toy server from `test2.py`).

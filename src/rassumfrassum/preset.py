@@ -25,6 +25,10 @@ class Preset:
     logic_class: type[LspLogic] | None
     path: str  # absolute file name
     path_prepend: list[str] = field(default_factory=list)
+    # Raw `routes` (None: not declared); main validates them once the
+    # logic class and the labels are final (SPEC-preset-routing §9)
+    routes: object = None
+    routes_source: str = ''
 
 
 def looks_like_path(s: str) -> bool:
@@ -208,4 +212,6 @@ def load_preset(name_or_path: str) -> Preset:
         logic_class=logic_class,
         path=path,
         path_prepend=path_prepend,
+        routes=getattr(module, 'routes', None),
+        routes_source=f'preset {where}',
     )

@@ -14,6 +14,7 @@ from .frassum import LspLogic
 from .logsetup import protect_stdout
 from .preset import load_preset, resolve_logic_class, server_origins
 from .rassum import run_multiplexer
+from .routing import build_routes
 from .serverspec import (
     LaunchFailed,
     MultiplexerError,
@@ -33,6 +34,7 @@ from .util import (
     open_log_file,
     set_log_level,
     set_max_log_length,
+    warn,
 )
 
 
@@ -235,6 +237,8 @@ def main(argv=None) -> None:
 
     # Load preset if specified
     preset_logic_class = None
+    preset_routes = None
+    routes_source = ''
     entries: list = []
     origins: list[str] = []
     if opts.preset:
@@ -244,6 +248,7 @@ def main(argv=None) -> None:
             fatal(f"config error: {e}")
             sys.exit(2)
         preset_logic_class = preset.logic_class
+        preset_routes, routes_source = preset.routes, preset.routes_source
         entries = list(preset.servers)
         origins = server_origins(preset)
     entries += server_commands
@@ -272,9 +277,18 @@ def main(argv=None) -> None:
 
     try:
         specs = normalize_servers(entries, origins=origins)
+        # After the logic class is final, before any launch (§9)
+        opts.routes, warns = build_routes(
+            preset_routes,
+            source=routes_source,
+            labels=[s.label for s in specs],
+            logic_class=logic_class,
+        )
     except SpecError as e:
         fatal(f"config error: {e}")
         sys.exit(2)
+    for w in warns:
+        warn(f"{routes_source}: {w}")
 
     # The only place that prints the fatal line or picks the exit code
     try:
