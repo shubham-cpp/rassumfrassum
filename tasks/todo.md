@@ -3784,8 +3784,8 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** S0
 **Description:** Extend the checker first with two injected-fault self-tests (`--log-levle` and preset `ts` must fail). Extract every rass argv: Kate `command`, Eglot lists, Neovim `cmd`, Helix `args`, and shell lines starting `rass`. Lint the flags against env.sh's `rass --help` and the presets against `src/rassumfrassum/presets/*.py`, allowing a snippet marked `preset=user` (document the attribute in `check_snippets.py`'s docstring). Print, without failing, any `--help` flag missing from the docs (SC 13).
 **Acceptance criteria:**
-- [ ] Both injected faults make `run.sh` exit non-zero. The real docs pass.
-- [ ] The missing-flag report is printed and does not change the exit code.
+- [x] Both injected faults make `run.sh` exit non-zero. The real docs pass.
+- [x] The missing-flag report is printed and does not change the exit code.
 **Verification:** `bash test/doc-snippets/run.sh`; std checks (lint form of the current step).
 **Dependencies:** ED-1b, ED-0 (signed off at ED-A).
 **Files likely touched:** `test/doc-snippets/check_snippets.py`, `test/doc-snippets/run.sh`.

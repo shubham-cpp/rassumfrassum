@@ -7,11 +7,21 @@ on the line above is parsed by its `lang=`.  Global checks: orphan
 markers, reference links defined and used, in-page anchors resolve, and
 no forbidden (stale) strings.  Prints FILE:LINE: problems and exits 1 if
 there are any; skipped blocks are reported but do not fail.
+
+argv lint: every rass command line in a snippet (Kate `command`, Eglot
+and Neovim string lists, Helix `command` + `args`, and lines of any
+sh/bash block starting `rass` or `python3 -m rassumfrassum`) may use
+only the flags of `rass --help` (or `rass check --help` after `check`),
+with a valid value for flags with choices, and a bundled preset.  The
+marker attribute `preset=user` allows a user preset (name or path).
+Flags of either `--help` that the files never mention are printed as
+"undocumented flag", without failing.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import shutil
@@ -49,6 +59,129 @@ CHECK_PARENS = (
 )
 INLINE_CODE = re.compile(r'`[^`]*`')
 HOME_NAME = re.compile(r'/home/([^/"\s]+)')
+SHELL_LANGS = ('sh', 'bash', 'shell', 'console')
+# A rass argv as a list of string literals: Eglot/lsp-mode, Neovim
+ELISP_ARGV = re.compile(r'"rass"((?:\s+"[^"]*")*)')
+LUA_ARGV = re.compile(r"""['"]rass['"]((?:\s*,\s*['"][^'"]*['"])*)""")
+STRING_LIT = re.compile(r"""['"]([^'"]*)['"]""")
+PRESETS_DIR = REPO / 'src' / 'rassumfrassum' / 'presets'
+
+
+class Options:
+    """The flags of one `--help`: name -> (takes a value, choices)."""
+
+    def __init__(self, help_text: str) -> None:
+        self.flags: dict[str, tuple[bool, list[str] | None]] = {}
+        for line in help_text.splitlines():
+            if not line.startswith('  -'):
+                continue
+            spec = re.split(r'\s{2,}', line.strip())[0]
+            for part in spec.split(', '):
+                name, _, meta = part.partition(' ')
+                choices = None
+                if m := re.fullmatch(r'\{([^}]*)\}', meta):
+                    choices = m.group(1).split(',')
+                self.flags[name] = (bool(meta), choices)
+
+
+def rass_help(*sub: str) -> str | None:
+    """`rass [SUB] --help` from this tree (env.sh's PYTHONPATH)."""
+    env = dict(os.environ)
+    src = str(REPO / 'src')
+    env['PYTHONPATH'] = src + os.pathsep + env.get('PYTHONPATH', '')
+    p = subprocess.run(
+        [sys.executable, '-m', 'rassumfrassum', *sub, '--help'],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    return p.stdout if p.returncode == 0 else None
+
+
+class ArgvLint:
+    def __init__(self) -> None:
+        main, check = rass_help(), rass_help('check')
+        self.ok = main is not None and check is not None
+        self.main = Options(main or '')
+        self.check = Options(check or '')
+        self.presets = {
+            f.stem
+            for f in PRESETS_DIR.glob('*.py')
+            if not f.stem.startswith('_')
+        }
+
+    def lint(
+        self, where: str, argv: list[str], user: bool, rep: Report
+    ) -> None:
+        opts, positional, i = self.main, 0, 1
+        while i < len(argv):
+            tok = argv[i]
+            i += 1
+            if tok == '--':
+                return  # server command lines follow
+            if tok.startswith('-'):
+                name, eq, value = tok.partition('=')
+                if name not in opts.flags:
+                    rep.fault(where, f'argv lint: unknown flag {name}')
+                    continue
+                takes, choices = opts.flags[name]
+                if takes and not eq and i < len(argv):
+                    value = argv[i]
+                    i += 1
+                if choices and value not in choices:
+                    rep.fault(
+                        where,
+                        f'argv lint: {name} {value!r} is not one of'
+                        f' {", ".join(choices)}',
+                    )
+            elif tok == 'check' and opts is self.main and positional == 0:
+                opts = self.check
+            else:
+                positional += 1
+                if positional == 1 and not user and tok not in self.presets:
+                    rep.fault(
+                        where,
+                        f"argv lint: preset '{tok}' is not bundled (mark"
+                        ' the snippet preset=user if it is a user preset)',
+                    )
+
+
+def is_rass(word: str) -> bool:
+    return os.path.basename(word) == 'rass'
+
+
+def find_argvs(lang: str, text: str, data: object = None) -> list[list[str]]:
+    """Every rass argv in a block of LANG (DATA: its parsed JSON/TOML)."""
+    out: list[list[str]] = []
+    if lang == 'elisp':
+        for m in ELISP_ARGV.finditer(text):
+            out.append(['rass', *re.findall(r'"([^"]*)"', m.group(1))])
+    elif lang == 'lua':
+        for m in LUA_ARGV.finditer(text):
+            out.append(['rass', *STRING_LIT.findall(m.group(1))])
+    elif lang in SHELL_LANGS:
+        for line in text.replace('\\\n', ' ').splitlines():
+            try:
+                words = shlex.split(line.removeprefix('$ '), comments=True)
+            except ValueError:
+                continue
+            if words and is_rass(words[0]):
+                out.append(words)
+            elif words[1:3] == ['-m', 'rassumfrassum']:
+                out.append(['rass', *words[3:]])
+    elif lang in ('json', 'toml'):
+        stack = [data]
+        while stack:
+            d = stack.pop()
+            if isinstance(d, dict):
+                stack += d.values()
+                cmd, args = d.get('command'), d.get('args', [])
+                if isinstance(cmd, list) and cmd and is_rass(str(cmd[0])):
+                    out.append([str(a) for a in cmd])
+                elif isinstance(cmd, str) and is_rass(cmd):
+                    out.append(['rass', *map(str, args)])
+    return out
 
 
 class Report:
@@ -148,14 +281,16 @@ def check_kate_settings(where: str, data: object, rep: Report) -> None:
 
 def check_block(
     where: str, attrs: dict[str, str], text: str, rep: Report
-) -> None:
+) -> object:
+    """Check one marked block; return its parsed JSON or TOML data."""
     lang = attrs.get('lang', '')
+    data = None
     if lang == 'json':
         try:
             data = json.loads(text)
         except json.JSONDecodeError as e:
             rep.fault(where, f'invalid JSON: {e}')
-            return
+            return None
         if attrs.get('kind') == 'kate-settings':
             if '//' in re.sub(r'"[a-z]+://', '"', text):
                 rep.fault(where, 'kate-settings: contains "//"')
@@ -168,21 +303,21 @@ def check_block(
             import tomllib
         except ImportError:
             rep.skip(where, 'TOML needs Python >= 3.11')
-            return
+            return None
         try:
-            tomllib.loads(text)
+            data = tomllib.loads(text)
         except tomllib.TOMLDecodeError as e:
             rep.fault(where, f'invalid TOML: {e}')
     elif lang == 'lua':
         if not shutil.which('luac'):
             rep.skip(where, 'luac not found')
-            return
+            return None
         if err := run_tool(['luac', '-p'], text, '.lua'):
             rep.fault(where, f'invalid Lua: {err}')
     elif lang == 'elisp':
         if not shutil.which('emacs'):
             rep.skip(where, 'emacs not found')
-            return
+            return None
         err = run_tool(
             [
                 'emacs',
@@ -195,11 +330,14 @@ def check_block(
         )
         if err:
             rep.fault(where, f'unbalanced elisp: {err}')
-    elif lang not in ('sh', 'bash', 'shell', 'text'):
+    elif lang not in (*SHELL_LANGS, 'text'):
         rep.skip(where, f'no checker for lang={lang!r}')
+    return data
 
 
-def check_file(path: Path, shown: str, rep: Report) -> None:
+def check_file(
+    path: Path, shown: str, rep: Report, lint: ArgvLint | None
+) -> None:
     lines = path.read_text(encoding='utf-8').splitlines()
     code = [False] * len(lines)
     fences = {}
@@ -209,6 +347,7 @@ def check_file(path: Path, shown: str, rep: Report) -> None:
             code[k] = True
 
     # Snippet markers
+    marked: set[int] = set()
     for i, line in enumerate(lines):
         if code[i] or not (m := MARKER.search(line)):
             continue
@@ -219,7 +358,20 @@ def check_file(path: Path, shown: str, rep: Report) -> None:
             continue
         _, attrs = parse_attrs(m.group(1))
         body = '\n'.join(lines[nxt + 1 : fences[nxt]])
-        check_block(where, attrs, body, rep)
+        data = check_block(where, attrs, body, rep)
+        marked.add(nxt)
+        if lint:
+            user = attrs.get('preset') == 'user'
+            for argv in find_argvs(attrs.get('lang', ''), body, data):
+                lint.lint(where, argv, user, rep)
+
+    # Unmarked shell blocks: their rass lines are linted too
+    for start, end in fences.items():
+        info = FENCE.sub('', lines[start]).strip()
+        if lint and start not in marked and info in SHELL_LANGS:
+            body = '\n'.join(lines[start + 1 : end])
+            for argv in find_argvs(info, body):
+                lint.lint(f'{shown}:{start + 1}', argv, False, rep)
 
     # Prose only from here on
     prose = [
@@ -275,12 +427,27 @@ def main(argv: list[str]) -> int:
     root = Path.cwd() if argv else REPO
     names = argv or list(DEFAULT_FILES)
     rep = Report()
+    lint: ArgvLint | None = ArgvLint()
+    if not lint.ok:
+        rep.skip(
+            'argv lint', 'rass --help failed (cannot import rassumfrassum?)'
+        )
+        lint = None
+    texts = []
     for name in names:
         path = (root / name) if not Path(name).is_absolute() else Path(name)
         if not path.exists():
             rep.skip(name, 'file not found')
             continue
-        check_file(path, name, rep)
+        texts.append(path.read_text(encoding='utf-8'))
+        check_file(path, name, rep, lint)
+    if lint:
+        everything = '\n'.join(texts)
+        flags = sorted({*lint.main.flags, *lint.check.flags})
+        for flag in flags:
+            documented = re.search(re.escape(flag) + r'(?![\w-])', everything)
+            if flag.startswith('--') and flag != '--help' and not documented:
+                print(f'note: undocumented flag {flag}')
     for line in rep.skips + rep.faults:
         print(line)
     print(f'doc-snippets: {len(rep.faults)} fault(s), {len(rep.skips)} skip(s)')

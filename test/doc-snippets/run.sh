@@ -39,6 +39,28 @@ not a fence
 version = 1
 [[servers]]
 cmd = ["ty", "server"]
+
+[language-server.rass-python]
+command = "rass"
+args = ["--log-level", "warn", "python"]
+```
+
+<!-- snippet: shell lang=sh tested=untested -->
+```sh
+rass --log-level=warn --quiet-server tslint
+rass check --client kate python a.py
+python3 -m rassumfrassum -- ty server -- ruff server --bogus
+```
+
+<!-- snippet: mine lang=sh preset=user tested=untested -->
+```sh
+rass ~/presets/mine.py
+```
+
+Shell blocks need no marker:
+
+```bash
+rass python -- codebook-lsp serve
 ```
 
 <!-- snippet: nvim lang=lua tested=untested -->
@@ -110,6 +132,41 @@ if command -v emacs >/dev/null; then
 else
     expect 0 "missing emacs skips and reports" clean.md "skip: emacs not found"
 fi
+
+# argv lint: each argv source, unknown flags, bad choices, presets
+inject flagsh 's/^rass --log-level=warn/rass --log-levle=warn/'
+expect 1 "unknown flag in a shell line fails" flagsh.md "unknown flag --log-levle"
+inject flagel 's/"rass" "python"/"rass" "--log-levle" "info" "python"/'
+expect 1 "unknown flag in elisp fails" flagel.md "unknown flag --log-levle"
+inject presetlua "s/'rass', 'python'/'rass', 'ts'/"
+expect 1 "unbundled preset in Lua fails" presetlua.md "preset 'ts' is not bundled"
+inject presetjson 's/"command": \["rass", "python"\],/"command": ["rass", "ts"],/'
+expect 1 "unbundled preset in Kate JSON fails" presetjson.md "preset 'ts' is not bundled"
+if "$PYTHON" -c 'import tomllib' 2>/dev/null; then
+    inject choice 's/"--log-level", "warn", "python"\]/"--log-level", "loud", "python"]/'
+    expect 1 "bad --log-level value in Helix TOML fails" choice.md "'loud' is not one of"
+fi
+inject checkflag 's/check --client kate/check --clinet kate/'
+expect 1 "unknown 'rass check' flag fails" checkflag.md "unknown flag --clinet"
+inject checkpreset 's/check --client kate python/check --client kate ts/'
+expect 1 "unbundled preset after 'rass check' fails" checkpreset.md "preset 'ts' is not bundled"
+inject unmarked 's/ lang=sh preset=user / lang=sh /'
+expect 1 "user preset without preset=user fails" unmarked.md "preset '~/presets/mine.py' is not bundled"
+inject bare 's/^rass python -- codebook/rass pyhton -- codebook/'
+expect 1 "unmarked bash block is linted" bare.md "preset 'pyhton' is not bundled"
+inject modflag 's/rassumfrassum -- ty server/rassumfrassum --bogus -- ty server/'
+expect 1 "python3 -m rassumfrassum is linted" modflag.md "unknown flag --bogus"
+inject init 's/^rass check --client kate python a.py/rass __init__/'
+expect 1 "__init__ is not a preset" init.md "preset '__init__' is not bundled"
+inject fullpath 's|"command": \["rass", "python"\],|"command": ["/home/USER/.local/bin/rass", "ts"],|'
+expect 1 "rass by full path is linted" fullpath.md "preset 'ts' is not bundled"
+expect 0 "missing-flag report does not fail" clean.md "undocumented flag --delay-ms"
+if grep -q "undocumented flag --help" <<<"$out"; then
+    echo "FAIL: --help reported as undocumented"; fail=1
+fi
+
+inject choicesh 's/--log-level=warn --quiet-server/--log-level=loud --quiet-server/'
+expect 1 "bad --log-level= value in a shell line fails" choicesh.md "'loud' is not one of"
 
 # The real docs must be clean.
 if out=$("$PYTHON" check_snippets.py); then
