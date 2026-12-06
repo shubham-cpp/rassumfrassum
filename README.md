@@ -373,6 +373,25 @@ The flags and a recommended `--log-level` per editor are in
   merged in instead (see [Configuring individual
   servers](#configuring-individual-servers)).
 <!-- src: src/rassumfrassum/frassum.py _rass_overlay and its three callers -->
+- **Server-scoped ids are namespaced.**  Registration ids from
+  `client/registerCapability` and the tokens a server creates with
+  `window/workDoneProgress/create` reach the client as
+  `f"{index}:{orig}"`: the server's position among the servers rass
+  started (0 for the primary), a colon, and the server's own value.  So `"1:42"` is
+  token `42` of the second server.  LSP allows string ids and tokens.
+  rass maps them back for `client/unregisterCapability` and
+  `window/workDoneProgress/cancel`.  Tokens the client chose
+  (`workDoneToken`, `partialResultToken`) are left alone.  A server's
+  `$/cancelRequest` for one of its own requests carries the id rass
+  gave that request when it forwarded it to the client.
+- **`dynamicRegistration` is off.**  rass sets every
+  `dynamicRegistration: true` in the client's capabilities to `false`
+  before the servers see them, except under
+  `workspace.didChangeWatchedFiles` and
+  `workspace.didChangeConfiguration`, which rass forwards itself.  The
+  servers then advertise their features statically, where rass can
+  route them.
+<!-- src: src/rassumfrassum/protocol.py ns; frassum.py _register, _unregister, on_server_request, on_client_notification, _strip_dynamic_registration, _KEEP_DYNAMIC; rassum.py handle_server_messages ($/cancelRequest) -->
 
 ### Options to `rass`
 
@@ -396,6 +415,15 @@ servers to answer `initialize` before replying to the client with what
 it has.  A server that misses it is ignored for the whole session, so
 the default, 20000, is generous, but below Eglot's 30 seconds
 `eglot-connect-timeout`.  Other requests wait 3000ms.
+
+The `--request-timeout-ms N` option bounds every request rass
+forwards, `initialize` included.  The default is 30000.  At that
+deadline the client gets what has arrived, else an empty answer.
+`initialize` and requests that change things
+(`workspace/executeCommand`, `textDocument/rename`, ...) get a
+`-32803` error naming the server that did not answer instead.  rass
+then cancels the request on the servers that never answered.
+<!-- src: src/rassumfrassum/rassum.py REQUEST_TIMEOUT_S, request_deadline, _NON_IDEMPOTENT -->
 
 The `--logic-class CLASS` option specifies which routing logic class
 to use.  The default is `LspLogic`.  You can specify a simple class

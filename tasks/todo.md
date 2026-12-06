@@ -3894,7 +3894,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** after step 1 (core-protocol)
 **Description:** Finish the Kate lifecycle note: exit code 0 when every server answers within 200 ms, else SIGTERM collapses the graces to `SIGNAL_GRACE_S`, process groups get TERM then KILL, rc 143, Kate ignores it, and no child survives. Add protocol policy item 3: namespaced registration ids, progress tokens and server cancel ids in core-protocol's exact format (`f"{index}:{orig}"`), and `dynamicRegistration` stripped. Add `REQUEST_TIMEOUT_S` / `--request-timeout-ms` to the options section, including that `initialize` is bounded by it too (S1).
 **Acceptance criteria:**
-- [ ] The namespacing format is copied exactly from CONVENTIONS `protocol.ns`. The reviewer gate against CP success criteria passes.
+- [x] The namespacing format is copied exactly from CONVENTIONS `protocol.ns`. The reviewer gate against CP success criteria passes.
 **Verification:** `bash test/doc-snippets/run.sh`; std checks.
 **Dependencies:** ED-8, core-protocol module complete.
 **Files likely touched:** `README.md`, `doc/editors.md`.

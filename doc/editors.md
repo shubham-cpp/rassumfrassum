@@ -399,8 +399,8 @@ apart, and exits with 143.  Kate ignores the exit code.  Either way
 no server outlives the session.
 <!-- src: src/rassumfrassum/rassum.py send_shutdown, send_exit, signal_schedule; SHUTDOWN_REPLY_TIMEOUT_S, EXIT_GRACE_S, SIGNAL_GRACE_S; main.py 128 + signal -->
 
-Servers that answer `shutdown` quickly let rass exit 0 before the
-signal.  To see a preset's times, run it once against a file:
+If every server answers `shutdown` and exits before Kate's SIGTERM
+(200 ms at the earliest), rass exits 0; otherwise it exits 143.  To see a preset's times, run it once against a file:
 
 ```sh
 rass check --client kate python /path/to/project/a.py
