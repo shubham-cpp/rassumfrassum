@@ -208,6 +208,30 @@ individual servers"):
 ```
 <!-- src: emacs master lisp/progmodes/eglot.el:388 -->
 
+**Workspace configuration.**  `eglot-workspace-configuration` takes a
+`:rass` key too.  Right after connecting, Eglot sends the whole plist
+as the `settings` of `workspace/didChangeConfiguration`.  rass strips
+`:rass` and merges the first entry whose key matches a server on top
+of that server's copy.  Below, Ruff gets `ty` plus `lineLength`, and
+ty gets only `ty`:
+
+<!-- snippet: eglot-workspace-config lang=elisp tested=source-reading -->
+```elisp
+;; .dir-locals.el
+((python-base-mode
+  . ((eglot-workspace-configuration
+      . (:ty (:diagnosticMode "workspace")
+         :rass (:ruff (:lineLength 100)))))))
+```
+<!-- src: emacs master lisp/progmodes/eglot.el:1722-1723,3178-3187; src/rassumfrassum/frassum.py _rass_overlay, workspace/didChangeConfiguration -->
+
+A server's `workspace/configuration` request is answered differently.
+For each item, Eglot returns the value of the top-level section whose
+name equals the item's `section` exactly, and `nil` for an item with
+no `section`.  The top-level `:rass` above is never such a value, so
+there a per-server entry works only inside a section's own plist.
+<!-- src: emacs master lisp/progmodes/eglot.el:3189-3204; src/rassumfrassum/frassum.py on_client_response, workspace/configuration -->
+
 **TypeScript: bind `("rass" "tslint")`.**  Emacs master's default
 TypeScript entry offers `("rass ts")`.  Eglot treats that one string
 as the program name, so it looks for an executable called `rass ts`,

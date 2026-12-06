@@ -223,6 +223,9 @@ a client would respond with:
 receives `{"settings": {"someCommonOption": true, "fixAll": true,
 "organizeImports": true}}`.
 
+The `settings` of a `workspace/didChangeConfiguration` notification
+get the same treatment, so each server receives its own copy.
+
 In both cases the regex is matched against the server's name.  For
 `initializationOptions` this is necessarily the executable name, since
 the server hasn't had a chance to report its own name yet.  For
@@ -340,6 +343,13 @@ The flags and a recommended `--log-level` per editor are in
   `$/streamDiagnostics` notifications, one batch per server.  Only
   Eglot (master) implements the client side; leave it off elsewhere.
   See [Streaming diagnostics](#streaming-diagnostics-protocol-extension).
+- **The `rass` key never reaches a server.**  rass strips a
+  top-level `rass` key from `initializationOptions`, from each item of
+  a `workspace/configuration` answer and from the `settings` of
+  `workspace/didChangeConfiguration`.  Each server gets its own entry
+  merged in instead (see [Configuring individual
+  servers](#configuring-individual-servers)).
+<!-- src: src/rassumfrassum/frassum.py _rass_overlay and its three callers -->
 
 ### Options to `rass`
 

@@ -3861,7 +3861,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** after step 0 (upstream-fixes)
 **Description:** Add Eglot `eglot-workspace-configuration` with a per-server `rass` key (exact top-level sections only). Add protocol policy item 4 (the `rass` key is stripped from `initializationOptions`, `workspace/configuration` and `didChangeConfiguration`). Rewrite the Kate lifecycle note for U1 (rass sends its own `shutdown` per server and forwards `exit` on each reply). Change the recommended Kate log level to `warn`.
 **Acceptance criteria:**
-- [ ] Reviewer gate: each statement maps to a UF success criterion. `doc-snippets` passes.
+- [x] Reviewer gate: each statement maps to a UF success criterion. `doc-snippets` passes.
 **Verification:** `bash test/doc-snippets/run.sh`; std checks.
 **Dependencies:** ED-7, ED-5, upstream-fixes module complete.
 **Files likely touched:** `README.md`, `doc/editors.md`.
