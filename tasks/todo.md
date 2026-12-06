@@ -3480,18 +3480,18 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §4 (table, `primary` note, untracked rule as amended in DF-0); RA §1 (layering R6); SC 5, SC 6 (default route)
 **Description:** First write the scenarios `doc-filter-empty-result` (hover, codeAction and `textDocument/diagnostic` on a `.css` no server handles → `null`, `[]` and `{"kind":"full","items":[]}`, with no `error`; the warning counter is 1 after two opens) and `doc-filter-default-route` (hover on `b.ts` reaches s2 when primary s1 handles only python; plus a hierarchy follow-up: `callHierarchy/incomingCalls` whose `item.uri` is `b.ts` reaches only s2). Then add the document clause to the base `LspLogic.admits`, after crash-isolation's liveness clause. `params is None` or no URI → `True`. The URI comes from `textDocument.uri`, or `item.uri` for `callHierarchy/*`/`typeHierarchy/*` follow-ups. A tracked URI → `id(server) in state.servers`. An untracked URI → `True` unless the server's `exclude` matches (pattern and scheme keys only).
 **Acceptance criteria:**
-- [ ] Both scenarios pass, including the `item.uri` case. The once-per-languageId warning is asserted through `LspLogic.stats()['unknown_language_warnings']` (row amended in DF-0), not log text.
-- [ ] RA's `class-fanout-admits`, `semantic-tokens-owner` and `paired-routing` pass unedited.
+- [x] Both scenarios pass, including the `item.uri` case. The once-per-languageId warning is asserted through `LspLogic.stats()['unknown_language_warnings']` (row amended in DF-0), not log text.
+- [x] RA's `class-fanout-admits`, `semantic-tokens-owner` and `paired-routing` pass unedited.
 **Verification:** `bash test/doc-filter-empty-result/run.sh`; `bash test/doc-filter-default-route/run.sh`; std checks.
 **Dependencies:** DF-4, crash-isolation module complete.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/docfilter.py`, `test/doc-filter-empty-result/*`, `test/doc-filter-default-route/*`.
 **Scope:** M
 
 ### Checkpoint DF-A (after DF-5)
-- [ ] **USER GATE (blocking for merging DF-2 onward to `kate-improvements`):** sign-off on the DF-0 spec amendments. Work in `kate-impl` may continue while pending.
-- [ ] `test/run-all.sh` green, with no existing expectation edited (Behaviour changes (b): none).
-- [ ] The §3 invariant holds in every DF scenario (recorded messages).
-- [ ] CONVENTIONS `ServerSpec`/`Preset`/`stats()` rows (from DF-0) match the code.
+- [x] **USER GATE (blocking for merging DF-2 onward to `kate-improvements`):** sign-off on the DF-0 spec amendments. Work in `kate-impl` may continue while pending. Pre-approved by the user 2026-12-06 with the PR-0 sign-off.
+- [x] `test/run-all.sh` green, with no existing expectation edited (Behaviour changes (b): none).
+- [x] The §3 invariant holds in every DF scenario (recorded messages).
+- [x] CONVENTIONS `ServerSpec`/`Preset`/`stats()` rows (from DF-0) match the code (`ignored_diagnostics` counts from DF-12 on; 0 until then).
 
 ## Task DF-6: PAIR follow-ups, sticky owners and class-made lists respect admission (regression pin, no code expected)
 **Spec:** SPEC-doc-filters.md §4 (PAIR, sticky owners, class-made lists), Behaviour changes (a) (kate-vue); R6, D-02; RA §1 (R6); SC 13

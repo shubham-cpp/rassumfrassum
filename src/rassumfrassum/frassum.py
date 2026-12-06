@@ -217,6 +217,19 @@ _TOKEN_RESOLVES = frozenset(
 )
 
 
+def _doc_uri(params: JSON | None) -> str | None:
+    """The document PARAMS is about: textDocument.uri, else item.uri
+    (callHierarchy/*, typeHierarchy/* follow-ups and their pair
+    lookups).  None for advertisement and workspace/* params."""
+    if not isinstance(params, dict):
+        return None
+    for key in ('textDocument', 'item'):
+        d = params.get(key)
+        if isinstance(d, dict) and isinstance(u := d.get('uri'), str):
+            return u
+    return None
+
+
 def _token_routed(method: str, params: JSON | None) -> bool:
     """Whether METHOD with PARAMS is a resolve routed by token."""
     return method in _TOKEN_RESOLVES or (
@@ -372,6 +385,8 @@ class LspLogic:
             getattr(opts, 'language_aliases', None) or {}
         )
         self._unknown_langs: set[str] = set()
+        # Server diagnostics dropped by doc-filters' rules and hook
+        self.ignored_diagnostics = 0
         # command -> label of its dead owner (SPEC-RA §9, D-23);
         # crash-isolation fills it
         self.command_tombstones: dict[str, str] = {}
@@ -644,9 +659,21 @@ class LspLogic:
         if server.dead:
             return False
         # A pull for a document the client has not opened (SPEC-RA §3)
-        if method == 'textDocument/diagnostic' and params is not None:
-            return self._pull_state(params) is not None
-        return True
+        if (
+            method == 'textDocument/diagnostic'
+            and params is not None
+            and self._pull_state(params) is None
+        ):
+            return False
+        # SPEC-doc-filters §4: the document clause
+        uri = _doc_uri(params)
+        if uri is None:
+            return True
+        if (state := self.documents.get(uri)) is not None:
+            return id(server) in state.servers
+        # Never opened (peek, definition preview): fail open, unless
+        # a pattern/scheme exclude matches
+        return not excluded_untracked(self._selector(server), uri)
 
     @staticmethod
     def _selector(server: Server) -> Selector | None:
@@ -1281,6 +1308,7 @@ class LspLogic:
             'aggregations': self.aggregation_count(),
             'stash': self.resolve_stash.size(),
             'unknown_language_warnings': len(self._unknown_langs),
+            'ignored_diagnostics': self.ignored_diagnostics,
         }
 
     def process_responses(

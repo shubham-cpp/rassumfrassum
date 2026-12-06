@@ -54,6 +54,13 @@ run_toy_server(
         'textDocument/codeAction': actions,
         'codeAction/resolve': lambda i, p: {**p, 'edit': {'changes': {}}},
         'tsserver/request': tagged,
+        'callHierarchy/incomingCalls': lambda i, p: [
+            {'from': {**p['item'], 'name': NAME}, 'fromRanges': []}
+        ],
+        'textDocument/diagnostic': lambda i, p: {
+            'kind': 'full',
+            'items': [{'range': R0, 'message': NAME}],
+        },
         'textDocument/fooBar': tagged,
     },
     opts=args,
