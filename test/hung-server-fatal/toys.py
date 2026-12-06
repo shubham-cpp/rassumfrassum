@@ -1,5 +1,5 @@
-"""Preset for hung-server-fatal: s1 healthy, s2 stops reading stdin.
-RASS_TEST_DIR is where s2 writes its pid."""
+"""Preset for hung-server-fatal: s1, the primary, stops reading stdin.
+RASS_TEST_DIR is where the servers write their pids."""
 
 import os
 import sys
@@ -18,18 +18,18 @@ def servers():
     return [
         {
             'name': 's1',
-            'cmd': [PY, SERVER, '--name', 's1', '--pid-file', f'{d}/s1.pid'],
-        },
-        {
-            'name': 's2',
             'cmd': [
                 PY,
                 SERVER,
                 '--name',
-                's2',
+                's1',
                 '--stall-stdin',
                 '--pid-file',
-                f'{d}/s2.pid',
+                f'{d}/s1.pid',
             ],
+        },
+        {
+            'name': 's2',
+            'cmd': [PY, SERVER, '--name', 's2', '--pid-file', f'{d}/s2.pid'],
         },
     ]

@@ -1045,9 +1045,13 @@ async def run_multiplexer(
             await reply_cancelled(req_id, method)
 
     def _on_hung(proc: InferiorProcess) -> None:
-        """PROC stopped reading its input: end the session, rc 1.
-        crash-isolation turns this into the death of PROC alone."""
+        """PROC stopped reading its input.  A secondary's death
+        (SPEC-crash-isolation §1, hung row); a hung primary ends the
+        session, rc 1."""
         nonlocal shutting_down, exit_rc, quitting
+        if proc is not procs[0]:
+            on_server_death(proc, "hung: not reading its input")
+            return
         fatal(
             f"server {proc.name} stopped reading its input "
             f"({proc.queued_bytes} bytes queued)"

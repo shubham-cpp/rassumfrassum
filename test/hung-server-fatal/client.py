@@ -42,7 +42,7 @@ async def main():
         },
     )
     task = asyncio.create_task(flood(client))
-    # rass gives up on s2 and ends the session: we see EOF
+    # rass gives up on s1 and ends the session: we see EOF
     while True:
         try:
             await client.read_message(timeout_sec=TIMEOUT)

@@ -2841,8 +2841,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** CI §1 hung row, §6 `hung-server-fatal` row as amended by CI-0 (b) (+ B-M9, E-33)
 **Description:** core-protocol's `HUNG_QUEUE_BYTES` overflow calls `on_server_death(server, 'hung: not reading its input')`; a hung primary stays fatal (rc 1). `hung-server-fatal` stays the primary's scenario. CP-2 created it with s2 stalled, so move `--stall-stdin --pid-file` to s1 and keep rc 1 via `--expect-rass-rc 1` (check the directory's current name first). The secondary case lives only in `crash-hung-secondary`.
 **Acceptance criteria:**
-- [ ] New scenario `crash-hung-secondary` (servers from `toys.py`): s2 `--stall-stdin --pid-file P`, large `didChange`s → Warning with `hung` naming `s2`; hover answered by s1; after a scaled wait (≥ 3× the reaper's `TERM_GRACE_S`) `kill -0` fails for s2's pid.
-- [ ] `hung-server-fatal` (primary): s1 stalls → `--expect-rass-rc 1` passes; stderr names `s1` and "stopped reading"; no pid alive.
+- [x] New scenario `crash-hung-secondary` (servers from `toys.py`): s2 `--stall-stdin --pid-file P`, large `didChange`s → Warning with `hung` naming `s2`; hover answered by s1; after a scaled wait (≥ 3× the reaper's `TERM_GRACE_S`) `kill -0` fails for s2's pid.
+- [x] `hung-server-fatal` (primary): s1 stalls → `--expect-rass-rc 1` passes; stderr names `s1` and "stopped reading"; no pid alive.
 **Verification:** `bash test/crash-hung-secondary/run.sh`; `bash test/hung-server-fatal/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-3; CI-0 signed off (CI-A)
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `test/crash-hung-secondary/` (new), `test/hung-server-fatal/` (run.sh, client.py, toys.py).
@@ -2870,7 +2870,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Scope:** S
 
 ### Checkpoint CI-B (after CI-7; CI-4 … CI-6 may land in any order before CI-8, CI-7 comes after CI-8)
-- [ ] All four detection signals mark the server dead (SC 4); `test/run-all.sh` green; ruff + basedpyright report zero findings.
+- [x] All four detection signals mark the server dead (SC 4); `test/run-all.sh` green; ruff + basedpyright report zero findings. (Process exit: server-crash; hung: crash-hung-secondary; write error: crash-write-error; framing error: crash-framing-error. 159 passed on 3.15, 154 on 3.10 after CI-6.)
 - [x] Every client request gets exactly one reply in every `crash-*` scenario so far. (10 scenarios, request and reply counts match; checked after CI-7.)
 
 ## Task CI-9: rass-originated requests fail fast; Vue broker always answers
