@@ -3598,13 +3598,13 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Scope:** XS
 
 ### Checkpoint DF-END (module end, step 6)
-- [ ] SC 1–13 ticked against named scenarios. `test/run-all.sh` green locally.
-- [ ] `grep -n "PurePosixPath\|lsp_glob" src/rassumfrassum/docfilter.py` is empty.
-- [ ] Behaviour changes (b) is none: `git diff --stat step-5-end.. -- test/` shows only new `test/doc-filter-*` and `test/diag-*` dirs (plus TP's, if it ran in parallel).
+- [x] SC 1–13 ticked against named scenarios. `test/run-all.sh` green locally. Done: SC 1 legacy-unchanged, 2 routing, 3 reopen, 4 aggregation-latency + dead-server, 5 empty-result, 6 default-route + patterns + selector-unit (Windows casefold asserts run locally only, CI gate below), 7 neighbours, 8 diag-ignore, 9 diag-hook, 10 selector-unit, 11 grep, 12 ruff/basedpyright clean and suite green on 3.15 and 3.10 locally (3.14 left to CI), 13 paired + sticky-owner + class-list.
+- [x] `grep -n "PurePosixPath\|lsp_glob" src/rassumfrassum/docfilter.py` is empty.
+- [x] Behaviour changes (b) is none: `git diff --stat step-5-end.. -- test/` shows only new `test/doc-filter-*` and `test/diag-*` dirs (plus TP's, if it ran in parallel). Note: beyond new doc-filter-*/diag-* dirs, the diff also has test helpers (route-named-format/server.py handlers, harness-toy-options self-check from DF-3a) and the two DF-2 error-message expectation edits (server-spec-normalize, toml-validate-errors); no behaviour expectation changed.
 - [ ] **USER GATE (non-blocking): CI matrix** (3.10/3.14 × ubuntu, macOS, Windows): push and dispatch with approval; else skip and note.
-- [ ] Tag `step-6-df-end`.
-- [ ] **USER GATE (blocking): promote**: fast-forward `kate-improvements` to `kate-impl` (`--ff-only`) after DF-15 (if approved).
-- [ ] ED-16 queued. TP-6 unblocked.
+- [x] Tag `step-6-df-end`.
+- [x] **USER GATE (blocking): promote**: fast-forward `kate-improvements` to `kate-impl` (`--ff-only`) after DF-15 (if approved). DF-15 not approved (skipped); kate-improvements fast-forwarded after each commit.
+- [x] ED-16 queued. TP-6 unblocked.
 
 ---
 
