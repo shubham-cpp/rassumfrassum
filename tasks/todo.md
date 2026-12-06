@@ -3532,15 +3532,15 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §1 (`language_aliases`), §2 (pattern, scheme, `"*"`), §4 (untracked exclude), §7 example; US1; SC 6, SC 11
 **Description:** Scenario `doc-filter-patterns`, preset dict entries (G4): `documents:[{pattern:"**/{pyproject,ruff}.toml"}]` routes `pyproject.toml` to that server only; `exclude **/node_modules/**` blocks `a/node_modules/b/c/x.ts` (both `didOpen` and an untracked-URI hover, as in a definition peek); a `scheme: untitled` server gets an `untitled:` document and the `file:`-only server does not; a `languages: ["*"]` server gets every document with a languageId; preset `language_aliases = {'kate-py': 'python'}` makes a `didOpen` with languageId `kate-py` reach the `[python]` server. Code changes only for gaps.
 **Acceptance criteria:**
-- [ ] `doc-filter-patterns` passes, including the untracked-URI exclude, scheme, `"*"` and alias cases.
+- [x] `doc-filter-patterns` passes, including the untracked-URI exclude, scheme, `"*"` and alias cases.
 **Verification:** `bash test/doc-filter-patterns/run.sh`; std checks.
 **Dependencies:** DF-5.
 **Files likely touched:** `test/doc-filter-patterns/*`, possibly `src/rassumfrassum/docfilter.py`.
 **Scope:** S
 
 ### Checkpoint DF-B (after DF-10)
-- [ ] All routing-side DF scenarios pass. `test/run-all.sh` green locally.
-- [ ] **USER GATE (non-blocking): CI incl. Windows** for the casefold asserts: with approval, push `kate-impl` and dispatch CI. If declined, skip and note it (the casefold asserts are pure and also run locally).
+- [x] All routing-side DF scenarios pass. `test/run-all.sh` green locally.
+- [ ] **USER GATE (non-blocking): CI incl. Windows** for the casefold asserts: with approval, push `kate-impl` and dispatch CI. If declined, skip and note it (the casefold asserts are pure and also run locally). Pending: not pushed (no approval asked in this run).
 - [ ] **USER GATE (non-blocking):** `spec/research/lspprobe.py` against a scratch copy (under a `mk_tmp` `XDG_CONFIG_HOME`) of a `kate-ts`-like preset with the Tailwind exclude. A `node_modules/**/x.d.ts` open does not reach Tailwind. Work may continue while pending.
 
 ## Task DF-11: `DiagRule` parsing, safety rail and matching (pure)
