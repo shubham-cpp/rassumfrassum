@@ -4089,9 +4089,9 @@ On 3.10, a `rass.toml` that exists produces a warning and the run continues with
 **Scope:** S
 
 ### Checkpoint GC-END
-- [ ] SC 1–10 hold. Std is green on 3.15 and 3.10. SC 8: one std run with `XDG_CONFIG_HOME` pointed at a scratch dir that holds a hostile `rass.toml` is still green.
-- [ ] Real smoke test: a scratch `rass.toml` with Mason's PATH, used for `rass check -- pyrefly lsp` and for `kate-python`; `--no-config` makes the first fail with not-found.
-- [ ] Tag `step-7-gc-end`. Promote (`kate-improvements` fast-forwarded after each commit).
+- [x] SC 1–10 hold. Std is green on 3.15 and 3.10. SC 8: one std run with `XDG_CONFIG_HOME` pointed at a scratch dir that holds a hostile `rass.toml` is still green.
+- [x] Real smoke test: a scratch `rass.toml` with Mason's PATH, used for `rass check -- pyrefly lsp` and for `kate-python`; `--no-config` makes the first fail with not-found.
+- [x] Tag `step-7-gc-end`. Promote (`kate-improvements` fast-forwarded after each commit).
 
 ## Task GC-7 (optional, needs user approval): Migrate the user's config to `rass.toml`
 **Description:** **USER GATE.** Back up `~/.config/rassumfrassum` first. Write `rass.toml` with Mason's `bin` in `PATH.prepend`, and drop the `[env] PATH.prepend` lines from the `kate-*.toml` presets. `kate-vue.py` keeps `path_prepend`, or drops it too once the global config covers it.
