@@ -3974,7 +3974,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** after step 6 (all modules)
 **Description:** Tick every D2 checkbox against content. Re-label stale `tested=` markers. Run the SC 11 and SC 14 greps. Act on every flag in the `run.sh` "missing from docs" report. Check that each "with X" section matches X's shipped flags (SC 13).
 **Acceptance criteria:**
-- [ ] The missing-flag report is empty. Every SC grep is clean. All D2 items are ticked or carry an explicit "unverified" label.
+- [x] The missing-flag report is empty. Every SC grep is clean. All D2 items are ticked or carry an explicit "unverified" label.
 **Verification:** `bash test/doc-snippets/run.sh`; `uv run bash test/doc-nvim-smoke/run.sh`; `grep -nE 'presets\.py|\btest\.py|ts-preset|default: enabled|enabled \(the default\)|--print-routes|--no-restart' README.md doc/`; std checks.
 **Dependencies:** ED-17, ED-14.
 **Files likely touched:** `README.md`, `doc/editors.md`.

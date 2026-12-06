@@ -105,40 +105,42 @@ No `src/` file: the `--stream-diagnostics` help text (F7) is U10 in `upstream-fi
 ### D2. Per-editor content checklist
 
 **Kate** (`doc/editors.md#kate`)
-- [ ] Flat-format strict-JSON block for `python`, `javascript`, `vue`. The vue entry sets `"initializationOptions": null` and explains F9 (Kate's default `{vue:{hybridMode:false}, typescript:{tsdk}}` otherwise reaches every child; unverified per Assumption 7).
-- [ ] `use` sharing: define only `javascript`; Kate's defaults alias `typescript`, `typescriptreact`, `javascriptreact` to it, so all four share **one** rass per root. The `didOpen` languageId stays the document's own. Vue is a separate rass.
-- [ ] Root detection: first ancestor with a `rootIndicationFileNames` entry, else home. One process per (root, entry). Recommended markers per language.
-- [ ] `AllowedServerCommandLines`: approve via Kate's prompt (the first open after a change gets no server) or, with Kate closed, `kwriteconfig6 … "<existing>,<new>"`. Kate rewrites `katerc` on exit and the key is a comma list, so the snippet appends.
-- [ ] `"path"` (`["%{ENV:HOME}/.local/bin"]`) helps Kate find `rass`; it does **not** change the children's PATH.
-- [ ] Desktop-PATH caveat: Kate from the desktop gets the systemd user environment, so Mason/mise/nvm binaries and `#!/usr/bin/env node` interpreters may be missing. Diagnose with `rass check --client kate --env-from-systemd <preset> <file>`. Fix with `~/.config/environment.d/*.conf`, a TOML `[env] PATH.prepend`, or launching Kate from a shell.
-- [ ] Kate ≥27 block: `"<lang>": {"servers": {"rass": {"command": […], "priority": 100}, "<builtin>": {"disabled": true}}}`; check built-in ids per release; run Kate from a terminal once to see the "old LSP config format" warning.
-- [ ] Settings duplication: no inheritance between entries, so keep Kate `settings` small. TOML presets cannot carry settings in V1 (D13); per-server overrides go in the `rass` key of `initializationOptions`.
-- [ ] Leave `--stream-diagnostics` off. Re-check when Kate 26.12 adds pull diagnostics (07 §10 Q6).
-- [ ] **Lifecycle note** (section 10): Kate sends an id-less `shutdown` and `exit` back to back and SIGTERMs rass at 200 ms. rass treats the id-less `shutdown` as the trigger (U1): it sends its own `shutdown` request to each server and forwards `exit` as each one answers. The exit code is 0 when every server answers `shutdown` and exits within Kate's 200 ms; otherwise Kate's SIGTERM arrives first, rass's graces collapse to `SIGNAL_GRACE_S` (D2): forward `exit` where possible, TERM then KILL each server process group, exit 143. Kate ignores the exit code; what matters is that no child survives, and none does either way (R2). To see which case applies to a preset, run `rass check --client kate <preset> <file>` once: it reports each server's `shutdown_ms` (time from `shutdown` sent to its reply); a server above about 200 ms means Kate's sessions end with 143.
-- [ ] **Crash note** (section 10, with crash-isolation): a secondary server's death keeps rass running (that server's features and diagnostics go away, one `showMessage`). A secondary that misses `--initialize-timeout-ms` counts as dead; a slow primary is waited for, with a warning in the log (R12). A primary death makes rass exit non-zero and Kate restarts it; after two quick failures within 60 s Kate stops for the session. rass has no restart of its own in V1 and no `--no-restart` flag.
-- [ ] **Ruff quick fixes in Kate** (section 16): Kate's Diagnostic drops `data` (`diagnostic_types.h:31-38`, 26.08.3), and Ruff offers per-diagnostic fixes only when `data` comes back (`ruff lint.rs:305-331`). Until response-aggregation's `data` restoration (D8, on by default) lands, Kate shows only "Fix all" and "Organize imports" for Ruff. After it lands, per-diagnostic fixes appear; the docs say which rass version.
+- [x] Flat-format strict-JSON block for `python`, `javascript`, `vue`. The vue entry sets `"initializationOptions": null` and explains F9 (Kate's default `{vue:{hybridMode:false}, typescript:{tsdk}}` otherwise reaches every child; unverified per Assumption 7).
+- [x] `use` sharing: define only `javascript`; Kate's defaults alias `typescript`, `typescriptreact`, `javascriptreact` to it, so all four share **one** rass per root. The `didOpen` languageId stays the document's own. Vue is a separate rass.
+- [x] Root detection: first ancestor with a `rootIndicationFileNames` entry, else home. One process per (root, entry). Recommended markers per language.
+- [x] `AllowedServerCommandLines`: approve via Kate's prompt (the first open after a change gets no server) or, with Kate closed, `kwriteconfig6 … "<existing>,<new>"`. Kate rewrites `katerc` on exit and the key is a comma list, so the snippet appends.
+- [x] `"path"` (`["%{ENV:HOME}/.local/bin"]`) helps Kate find `rass`; it does **not** change the children's PATH.
+- [x] Desktop-PATH caveat: Kate from the desktop gets the systemd user environment, so Mason/mise/nvm binaries and `#!/usr/bin/env node` interpreters may be missing. Diagnose with `rass check --client kate --env-from-systemd <preset> <file>`. Fix with `~/.config/environment.d/*.conf`, a TOML `[env] PATH.prepend`, or launching Kate from a shell.
+- [x] Kate ≥27 block: `"<lang>": {"servers": {"rass": {"command": […], "priority": 100}, "<builtin>": {"disabled": true}}}`; check built-in ids per release; run Kate from a terminal once to see the "old LSP config format" warning.
+- [x] Settings duplication: no inheritance between entries, so keep Kate `settings` small. TOML presets cannot carry settings in V1 (D13); per-server overrides go in the `rass` key of `initializationOptions`.
+- [x] Leave `--stream-diagnostics` off. Re-check when Kate 26.12 adds pull diagnostics (07 §10 Q6).
+- [x] **Lifecycle note** (section 10): Kate sends an id-less `shutdown` and `exit` back to back and SIGTERMs rass at 200 ms. rass treats the id-less `shutdown` as the trigger (U1): it sends its own `shutdown` request to each server and forwards `exit` as each one answers. The exit code is 0 when every server answers `shutdown` and exits within Kate's 200 ms; otherwise Kate's SIGTERM arrives first, rass's graces collapse to `SIGNAL_GRACE_S` (D2): forward `exit` where possible, TERM then KILL each server process group, exit 143. Kate ignores the exit code; what matters is that no child survives, and none does either way (R2). To see which case applies to a preset, run `rass check --client kate <preset> <file>` once: it reports each server's `shutdown_ms` (time from `shutdown` sent to its reply); a server above about 200 ms means Kate's sessions end with 143.
+- [x] **Crash note** (section 10, with crash-isolation): a secondary server's death keeps rass running (that server's features and diagnostics go away, one `showMessage`). A secondary that misses `--initialize-timeout-ms` counts as dead; a slow primary is waited for, with a warning in the log (R12). A primary death makes rass exit non-zero and Kate restarts it; after two quick failures within 60 s Kate stops for the session. rass has no restart of its own in V1 and no `--no-restart` flag.
+- [x] **Ruff quick fixes in Kate** (section 16): Kate's Diagnostic drops `data` (`diagnostic_types.h:31-38`, 26.08.3), and Ruff offers per-diagnostic fixes only when `data` comes back (`ruff lint.rs:305-331`). Until response-aggregation's `data` restoration (D8, on by default) lands, Kate shows only "Fix all" and "Organize imports" for Ruff. After it lands, per-diagnostic fixes appear; the docs say which rass version.
 
 **Eglot**
-- [ ] `add-to-list 'eglot-server-programs` for python, js/ts/tsx (`("rass" "tslint")`), vue; `C-u M-x eglot` for one-off use.
-- [ ] `:initializationOptions (:rass (:ruff …))`: keys are regexes matched against the server label (CONVENTIONS label format).
-- [ ] `eglot-workspace-configuration` with a per-server `rass` key (ships with U7). Eglot answers only exact top-level sections; a nil section returns nil.
-- [ ] F10: the built-in `("rass ts")` alternative can't work; bind `("rass" "tslint")`.
-- [ ] `--stream-diagnostics` works only with Eglot master's `$/streamDiagnostics` handler.
-- [ ] Log level `info` (`*EGLOT events*` holds the JSON-RPC trace). `eglot-autoreconnect` restarts rass after a primary death.
+- [x] `add-to-list 'eglot-server-programs` for python, js/ts/tsx (`("rass" "tslint")`), vue; `C-u M-x eglot` for one-off use.
+- [x] `:initializationOptions (:rass (:ruff …))`: keys are regexes matched against the server label (CONVENTIONS label format).
+- [x] `eglot-workspace-configuration` with a per-server `rass` key (ships with U7). Eglot answers only exact top-level sections; a nil section returns nil.
+- [x] F10: the built-in `("rass ts")` alternative can't work; bind `("rass" "tslint")`.
+- [x] `--stream-diagnostics` works only with Eglot master's `$/streamDiagnostics` handler.
+- [x] Log level `info` (`*EGLOT events*` holds the JSON-RPC trace). `eglot-autoreconnect` restarts rass after a primary death.
 
 **lsp-mode** (docs-only, unverified)
-- [ ] `lsp-register-client (make-lsp-client :new-connection (lsp-stdio-connection …) :priority 10 :add-on? nil :server-id 'rass-python …)`.
-- [ ] Add the children's native clients (`ruff`, `pylsp`, `pyright`, `ty-ls`) to `lsp-disabled-clients`; lsp-mode's `ruff` is `:add-on? t` and would duplicate diagnostics.
-- [ ] "When is rass still useful here?": one preset across editors, logic presets (Vue3Logic, TypeScriptLogic), servers without an lsp-mode client.
-- [ ] Log level `info`; `*NAME::stderr*` is unbounded. Use `lsp-log-io` *or* the rass trace, not both.
+- [x] `lsp-register-client (make-lsp-client :new-connection (lsp-stdio-connection …) :priority 10 :add-on? nil :server-id 'rass-python …)`.
+- [x] Add the children's native clients (`ruff`, `pylsp`, `pyright`, `ty-ls`) to `lsp-disabled-clients`; lsp-mode's `ruff` is `:add-on? t` and would duplicate diagnostics.
+- [x] "When is rass still useful here?": one preset across editors, logic presets (Vue3Logic, TypeScriptLogic), servers without an lsp-mode client.
+- [x] Log level `info`; `*NAME::stderr*` is unbounded. Use `lsp-log-io` *or* the rass trace, not both.
 
 **Neovim** (0.11+ `vim.lsp.config`)
-- [ ] Snippet with `cmd = {'rass','--log-level','warn','python'}`, `root_markers`, `init_options.rass`, `settings`, and `cmd_env = { RASS_LOG_FILE = … }` (with logging).
-- [ ] Neovim logs **every** stderr chunk to `lsp.log` as `[ERROR]` (`runtime/lua/vim/lsp/_transport.lua:34-36`, 0.12.7), hence `warn`. Don't also `vim.lsp.enable('ruff')`.
+- [x] Snippet with `cmd = {'rass','--log-level','warn','python'}`, `root_markers`, `init_options.rass`, `settings`, and `cmd_env = { RASS_LOG_FILE = … }` (with logging).
+- [x] Neovim logs **every** stderr chunk to `lsp.log` as `[ERROR]` (`runtime/lua/vim/lsp/_transport.lua:34-36`, 0.12.7), hence `warn`. Don't also `vim.lsp.enable('ruff')`.
 
 **Helix** (untested): `[language-server.rass-python]` with `command`, `args`, `environment` (`RASS_LOG_FILE`), `config.rass`; `language-servers = ["rass-python"]`. stderr is visible only with `hx -v`.
 
 **Logging** (section 9, with logging): `--log-file PATH` or `RASS_LOG_FILE` (no `auto` naming); the env var changes nothing in Kate's approved command line. `--server-stderr=log|discard|inherit`. Warn-and-above lines are written immediately, so a session Kate TERMs and KILLs still leaves its last error. `silent` still prints the one fatal line. Recommended level per editor: Kate `warn` once U11 lands (errors visible at warn), `info` before.
+
+_ED-18 (2026-12): every item above is checked against `doc/editors.md`. Kate items rest on `source-reading` (kate v26.08.3 source) until the final Kate acceptance; the Kate 27 block and lsp-mode stay `unverified`, Helix `untested`, Eglot `source-reading`. Each snippet's marker and prose carry its label._
 
 ### D3. Protocol policy section (README)
 

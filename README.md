@@ -35,10 +35,10 @@ configurations for [Kate](doc/editors.md#kate),
 * In Emacs's [Eglot][eglot], find a Python file in a project and `C-u
 M-x eglot RET rass python RET`.
 
-* In vanilla [Neovim][neovim], use this snippet (unverified; try it
-  with `nvim --clean -u snippet.lua`)
+* In vanilla [Neovim][neovim], use this snippet (Neovim 0.12.7,
+  2026-12, headless smoke test; try it with `nvim --clean -u snippet.lua`)
 
-<!-- snippet: nvim-python lang=lua tested=unverified -->
+<!-- snippet: nvim-python lang=lua tested="Neovim 0.12.7, 2026-12" -->
 ```lua
 vim.lsp.config('rass-python', {
    cmd = {'rass','--log-level','warn','python'},
@@ -58,7 +58,7 @@ What each editor does with rass, as of the version in the last column
 | Kate 26.08 | no (27.x: one running server per document) | `servers.<lang>.command` in `lspclient/settings.json` | `initializationOptions` | `settings` | Output pane, "LSP Client" tab | restarts it; gives up at the second death within 60 s of a start | `warn` | source-reading |
 | Eglot | no | `eglot-server-programs`, or `C-u M-x eglot` | `:initializationOptions` | `eglot-workspace-configuration` | `*EGLOT events*` (`[stderr]` prefix) | restarts it (`eglot-autoreconnect`) | `info` | source-reading |
 | lsp-mode | yes (main client plus add-ons) | `lsp-register-client` | `:initialization-options` | `lsp-register-custom-settings` | `*NAME::stderr*` (unbounded) | asks before restarting | `info` | unverified |
-| Neovim 0.11+ | yes | `vim.lsp.config` `cmd` | `init_options` | `settings` | `lsp.log`, every chunk as `[ERROR]` | no restart (`:lsp restart`) | `warn` | unverified |
+| Neovim 0.11+ | yes | `vim.lsp.config` `cmd` | `init_options` | `settings` | `lsp.log`, every chunk as `[ERROR]` | no restart (`:lsp restart`) | `warn` | Neovim 0.12.7, 2026-12 (headless smoke) |
 | Helix | yes (`language-servers`) | `[language-server.NAME]` `command`, `args` | `config` | `config` | `helix.log`, only with `hx -v` | no restart | `warn` | untested |
 
 rass exits when the editor shuts it down or when its primary server
@@ -408,7 +408,8 @@ The flags and a recommended `--log-level` per editor are in
 
 ### Options to `rass`
 
-Use `--help` to see all options.
+Use `--help` to see all options, and `--version` to see which rass
+you are running.
 
 The `--delay-ms N` option delays all JSONRPC messages sent to the
 client by N milliseconds. Each message gets its own independent timer,

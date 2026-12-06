@@ -311,9 +311,10 @@ same messages; turn on one, not both.
 
 ## Neovim
 
-`unverified` until the headless smoke test runs it; Neovim 0.11+.
+Neovim 0.12.7, 2026-12: `test/doc-nvim-smoke` starts this snippet in
+headless Neovim and checks one initialized client.  Needs Neovim 0.11+.
 
-<!-- snippet: nvim-full lang=lua tested=unverified -->
+<!-- snippet: nvim-full lang=lua tested="Neovim 0.12.7, 2026-12" -->
 ```lua
 vim.lsp.config('rass-python', {
   cmd = { 'rass', '--log-level', 'warn', 'python' },
@@ -826,6 +827,17 @@ rass check --json python /path/to/project/a.py > report.json
   [Servers missing when Kate starts from the desktop](#kate-desktop-path)).
 - `--verbose` shows rass's log and the servers' stderr as they come.
 - `--position L:C` (1-based) moves the hover sample.
+- `--settings-key LANG` picks which `servers.LANG.settings` block of
+  the `--settings` file to use; the default is the languageId of the
+  first file.
+- `--path PATHSTR` replaces `PATH` before the preset is loaded, to
+  try an editor's narrower `PATH` without the systemd environment.
+- `--timeout-ms N` bounds `initialize` (default 20000) and
+  `--settle-ms N` how long check collects after opening the files
+  (default 3000); raise it for a server that is slow to publish
+  diagnostics.
+- With servers given after `--` instead of a preset, list the files
+  to open with `--files FILE ...` before the first `--`.
 
 It exits 0 with no error finding, 1 with one (a missing binary, a
 crash, an `initialize` timeout or error, a failed request), and 2 on
