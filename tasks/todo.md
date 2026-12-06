@@ -3008,14 +3008,14 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 - Rewrite `drop-tardy-response` per the amended §6 row (S2). Today its client does `initialize`, `sleep(3.2)`, `assert_no_message_pending(timeout_sec=0.1)`, `byebye()`; that fails once s2 is dead, because the Warnings arrive after the `initialize` response.
 - New scenarios use harness H's `--initialize-delay MS` (UF-4). `drop-tardy-response` keeps its scenario-local `server.py` and gains a scenario-local hover delay for phase 2.
 **Acceptance criteria:**
-- [ ] New scenario `crash-initialize-timeout` (servers from `toys.py`): `--initialize-timeout-ms $(scaled_ms 500)`, s2 `--initialize-delay $(scaled_ms 2000) --pid-file P` → result from s1 alone; Warning with `initialize timed out` naming `s2`; s2's pid gone after a scaled wait; hover works; rc 0.
-- [ ] New scenario `initialize-late-primary` (servers from `toys.py`):
+- [x] New scenario `crash-initialize-timeout` (servers from `toys.py`): `--initialize-timeout-ms $(scaled_ms 500)`, s2 `--initialize-delay $(scaled_ms 2000) --pid-file P` → result from s1 alone; Warning with `initialize timed out` naming `s2`; s2's pid gone after a scaled wait; hover works; rc 0.
+- [x] New scenario `initialize-late-primary` (servers from `toys.py`):
   - Case 1: `--initialize-timeout-ms $(scaled_ms 500)`, s1 `--initialize-delay $(scaled_ms 1500)` → stderr `warn` naming `s1`; the `initialize` result arrives after s1 answers and carries s1's caps; no Warning `showMessage`; hover works; rc 0.
   - Case 2 (deadline): `--request-timeout-ms $(scaled_ms 2000)`, s1 `--initialize-delay 600000` (never answers within the run) → the client gets `-32803` with message `[rass] no reply from s1`; then `exit`; rass exits and no server pid is left (rc as CP's `initialize-never-answered`).
-- [ ] `drop-tardy-response` (servers from `toys.py`, timings per CI-0 (d)):
+- [x] `drop-tardy-response` (servers from `toys.py`, timings per CI-0 (d)):
   - Phase 1: `--drop-tardy --initialize-timeout-ms $(scaled_ms 500)`, s2 `--initialize-delay $(scaled_ms 2000)`. After the `initialize` result the client reads one Warning `showMessage` and one Warning `logMessage` naming `s2`, in any order. It then waits `scaled_ms 2500` and `assert_no_message_pending` holds.
   - Phase 2 (second yoyo run in the same `run.sh`): both servers answer `initialize` at once; s2 answers hover after `scaled_ms 1000` (≥ 3× the 150 ms grace) → the hover reply holds s1's block only. s2's tardy hover reply is dropped: after waiting `scaled_ms 1500`, `assert_no_message_pending` holds. rc 0.
-- [ ] `slow-initialize` unchanged and green.
+- [x] `slow-initialize` unchanged and green.
 **Verification:** `bash test/crash-initialize-timeout/run.sh`; `bash test/initialize-late-primary/run.sh`; `bash test/drop-tardy-response/run.sh` (red phase for the three: `timeout 30 bash test/<x>/run.sh`); `bash test/slow-initialize/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** CI-3, CI-8; CI-0 signed off (CI-A); core-protocol's `--request-timeout-ms` and `initialize-never-answered` (S1)
 **Files likely touched:** `src/rassumfrassum/rassum.py`, `src/rassumfrassum/frassum.py`, `test/crash-initialize-timeout/` (new: run.sh, client.py, toys.py), `test/initialize-late-primary/` (new: run.sh, client.py, toys.py), `test/drop-tardy-response/` (run.sh, client.py, server.py, toys.py).

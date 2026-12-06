@@ -1133,8 +1133,8 @@ class LspLogic:
         """
         if method == 'textDocument/publishDiagnostics':
             return 1000
-        # Servers can take long to start, and one that misses initialize
-        # is ignored for the whole session
+        # Servers can take long to start; a secondary that misses
+        # initialize is dead, a late primary is waited for (SPEC-CI §1)
         if method == 'initialize':
             return self.opts.initialize_timeout_ms
         return self.method_spec(method or '').timeout_ms

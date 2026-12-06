@@ -799,6 +799,22 @@ async def run_multiplexer(
         await _respond_to_client(ag.id, response, ag.method)
         send_cancels(ag)
 
+    def late_initialize(ag: AggregationState) -> bool:
+        """The initialize timer of AG expired (SPEC-CI §1, R12): every
+        outstanding secondary is dead.  A late primary is waited for,
+        under the request deadline; return True while it is."""
+        # Their cleanup drops them from AG (row 3)
+        for p in [p for p in procs[1:] if p in ag.outstanding]:
+            on_server_death(p, "initialize timed out")
+        if procs[0] not in ag.outstanding:
+            return False
+        warn(
+            f"{procs[0].server.label} (primary) has not answered initialize "
+            f"in {logic.get_aggregation_timeout_ms('initialize')} ms; "
+            "waiting for it"
+        )
+        return True
+
     def _start_aggregation(ag: AggregationState, wait_s: float) -> None:
         """(Re)arm AG's aggregation timer to fire in WAIT_S, unless it
         already fires sooner."""
@@ -812,6 +828,8 @@ async def run_multiplexer(
         async def send_whatever_is_there(state: AggregationState, method):
             await asyncio.sleep(wait_s)
             log(f"Timeout for aggregation for {method} ({id(state)})!")
+            if method == "initialize" and late_initialize(state):
+                return
             state.dispatched = "timed-out"
             send_cancels(state)
             _forget_aggregation(state)

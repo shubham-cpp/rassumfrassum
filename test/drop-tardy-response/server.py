@@ -1,43 +1,24 @@
 #!/usr/bin/env python
-"""
-Server that can delay its initialize response.
-Used to test tardy request response dropping.
-"""
+"""Server for drop-tardy-response: the toy server whose hover reply
+names it, after --hover-delay MS."""
 
 import argparse
-import time
+import asyncio
 
-from rassumfrassum.test2 import log, run_toy_server
+from rassumfrassum.test2 import run_toy_server, toy_options
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', required=True)
-parser.add_argument(
-    '--initialize-delay',
-    type=int,
-    default=0,
-    help='Delay in milliseconds before responding to initialize',
-)
+parser.add_argument('--hover-delay', type=int, default=0, metavar='MS')
+toy_options(parser)
 args = parser.parse_args()
 
 
-def handle_initialize(msg_id, params):
-    """Handle initialize with optional delay."""
-    if args.initialize_delay > 0:
-        log(
-            args.name,
-            f"Delaying initialize response by {args.initialize_delay}ms",
-        )
-        time.sleep(args.initialize_delay / 1000.0)
-
-    return {
-        'capabilities': {
-            'textDocumentSync': 2,
-            'hoverProvider': True,
-        },
-        'serverInfo': {'name': args.name, 'version': '1.0.0'},
-    }
+async def hover(_id, _params):
+    await asyncio.sleep(args.hover_delay / 1000)
+    return {'contents': {'kind': 'markdown', 'value': f'from {args.name}'}}
 
 
 run_toy_server(
-    name=args.name, request_handlers={'initialize': handle_initialize}
+    name=args.name, opts=args, request_handlers={'textDocument/hover': hover}
 )
