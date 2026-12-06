@@ -106,6 +106,18 @@ def filter_matches(
     return f.pattern is None or pattern_matches(f.pattern, doc.uri)
 
 
+def excluded_untracked(sel: Selector | None, uri: str) -> bool:
+    """Whether SEL's exclude removes URI when there is no languageId:
+    only `pattern`/`scheme` filters count; one that sets `language` is
+    skipped (SPEC-doc-filters §4)."""
+    if sel is None:
+        return False
+    doc = DocKey(uri, '')
+    return any(
+        filter_matches(f, doc, {}) for f in sel.exclude if f.language is None
+    )
+
+
 def handles(sel: Selector | None, doc: DocKey, aliases: dict[str, str]) -> bool:
     """Whether a server with selector SEL is given document DOC."""
     if sel is None:

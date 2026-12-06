@@ -3448,8 +3448,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §3 (table except the re-open row and the `_RANGED_ONLY_SERVERS` reopen), invariant, first-sight rule (DF-0); SC 1, SC 2
 **Description:** First write the scenario `doc-filter-routing` (preset dict entries s1 `languages:[python]`, s2 `[typescript]`: `a.py` `didOpen`/`didSave`/`willSave`/`didClose` reach only s1 and `b.ts` only s2; neither records a `didChange`/`didClose` it was not opened for). Add a first-sight case: a `didChange` for `c.py` with no `didOpen` reaches every server not excluded by a `pattern`/`scheme` exclude (no exclude in this preset → both, as today). Add `LspDocument.servers: set[int]`, carried by `reset_state` (`frassum.py:255-283`). The set is computed on first sight of a URI: at `didOpen` with `handles()` (warn once per languageId when empty, counted in `stats()['unknown_language_warnings']`), on any other notification with the untracked rule. `didSave`, `willSave` and `didClose` use `state.servers` (`didClose` reads it before popping), sending in server order (`[s for s in self.servers if id(s) in state.servers]`). Untracked URIs (no `LspDocument`) and `notebookDocument/*` keep `forward_all()`. Selector config reaches `LspLogic` through `ServerSpec.doc`.
 **Acceptance criteria:**
-- [ ] `doc-filter-routing` passes, including `willSave` and the first-sight `didChange` case.
-- [ ] `textdocumentsync-batch-after-full`, `textdocumentsync-mixed` and `file-watcher-filtering` pass unedited.
+- [x] `doc-filter-routing` passes, including `willSave` and the first-sight `didChange` case.
+- [x] `textdocumentsync-batch-after-full`, `textdocumentsync-mixed` and `file-watcher-filtering` pass unedited.
 **Verification:** red phase `bash test/doc-filter-routing/run.sh` (non-zero); then `bash test/doc-filter-routing/run.sh`; std checks.
 **Dependencies:** DF-2, DF-3a.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/doc-filter-routing/{run.sh,client.py,preset.py}`.

@@ -12,6 +12,13 @@ from functools import reduce
 from typing import Any, cast
 from urllib.parse import unquote, urlparse
 
+from .docfilter import (
+    LANGUAGE_ALIASES,
+    DocKey,
+    Selector,
+    excluded_untracked,
+    handles,
+)
 from .json import JSON
 from .logsetup import attribute_message
 from .merge import (
@@ -160,6 +167,8 @@ class LspDocument:
     inflight_pulls: dict[int, str | int] = field(
         default_factory=dict
     )  # server_id -> previousResultId
+    # id(Server)s given the document, fixed at first sight (doc-filters)
+    servers: set[int] = field(default_factory=set)
 
 
 @dataclass
@@ -358,6 +367,11 @@ class LspLogic:
         # Resolve tokens (SPEC-RA §7)
         self.resolve_stash = ResolveStash()
         self.commands_map: dict[str, Server] = {}
+        # doc-filters: matching-only aliases; languageIds warned about
+        self.aliases: dict[str, str] = LANGUAGE_ALIASES | (
+            getattr(opts, 'language_aliases', None) or {}
+        )
+        self._unknown_langs: set[str] = set()
         # command -> label of its dead owner (SPEC-RA §9, D-23);
         # crash-isolation fills it
         self.command_tombstones: dict[str, str] = {}
@@ -634,6 +648,38 @@ class LspLogic:
             return self._pull_state(params) is not None
         return True
 
+    @staticmethod
+    def _selector(server: Server) -> Selector | None:
+        doc = server.spec.doc
+        return doc.selector if doc is not None else None
+
+    def _open_set(self, uri: str, language_id: str) -> set[int]:
+        """The servers given URI opened as LANGUAGE_ID (§3); warn
+        once per languageId when there are none."""
+        key = DocKey(uri, language_id)
+        out = {
+            id(s)
+            for s in self.ordered
+            if handles(self._selector(s), key, self.aliases)
+        }
+        if not out and language_id not in self._unknown_langs:
+            self._unknown_langs.add(language_id)
+            warn(f"no server handles languageId '{language_id}' (uri {uri})")
+        return out
+
+    def _untracked_set(self, uri: str) -> set[int]:
+        """First sight of URI without a didOpen: every server whose
+        pattern/scheme excludes do not match it (§3, §4)."""
+        return {
+            id(s)
+            for s in self.ordered
+            if not excluded_untracked(self._selector(s), uri)
+        }
+
+    def doc_servers(self, state: LspDocument) -> list[Server]:
+        """STATE's servers, in server order (never set order)."""
+        return [s for s in self.ordered if id(s) in state.servers]
+
     def _pull_state(self, params: JSON) -> LspDocument | None:
         """The open document a pull-diagnostics PARAMS is about."""
         doc = params.get('textDocument')
@@ -771,6 +817,14 @@ class LspLogic:
             for server in self.servers.values():
                 await self.notify_server(server, method, params)
 
+        async def forward_doc(state: LspDocument | None):
+            """To STATE's servers; untracked URIs fail open."""
+            if state is None:
+                await forward_all()
+                return
+            for server in self.doc_servers(state):
+                await self.notify_server(server, method, params)
+
         def close_state(uri: str) -> None:
             """Close document tracking for uri, if tracked."""
             if state := self.documents.get(uri):
@@ -778,11 +832,17 @@ class LspLogic:
                     state.push_diags_timer.cancel()
                 self.documents.pop(uri, None)
 
-        def reset_state(uri: str, version: int | None) -> LspDocument:
+        def reset_state(
+            uri: str,
+            version: int | None,
+            first: Callable[[], set[int]],
+        ) -> LspDocument:
             """Reset document state for a new version.
 
             Always returns a LspDocument: if version isn't an
-            integer, warn and keep the document as-is.
+            integer, warn and keep the document as-is.  A new
+            document's server set is FIRST()'s; a tracked one keeps
+            its set.
             """
             if state := self.documents.get(uri):
                 if state.push_diags_timer:
@@ -796,33 +856,55 @@ class LspLogic:
                     )
                     # Replace with fresh state, keeping the text mirror
                     state = LspDocument(
-                        uri, version, state.text, state.language_id
+                        uri,
+                        version,
+                        state.text,
+                        state.language_id,
+                        servers=state.servers,
                     )
                     state.inflight_pulls.update(old_pulls)
                     self.documents[uri] = state
                 return state
-            state = LspDocument(uri, version if isinstance(version, int) else 0)
+            state = LspDocument(
+                uri,
+                version if isinstance(version, int) else 0,
+                servers=first(),
+            )
             self.documents[uri] = state
             return state
 
         if method == 'textDocument/didClose':
             uri = params["textDocument"]["uri"]
+            # Read the set before the document is popped
+            closing = self.documents.get(uri)
             close_state(uri)
             self.resolve_stash.drop_uri(uri)
             self.diag_index.drop_uri(uri)
-            await forward_all()
+            await forward_doc(closing)
         elif method == 'textDocument/didOpen':
             uri = params["textDocument"]["uri"]
-            state = reset_state(uri, params["textDocument"].get("version"))
+            lang = params["textDocument"].get("languageId", "")
+            if not isinstance(lang, str):
+                lang = ""
+            state = reset_state(
+                uri,
+                params["textDocument"].get("version"),
+                lambda: self._open_set(uri, lang),
+            )
+            state.servers = self._open_set(uri, lang)
             state.text = params["textDocument"].get("text", "")
-            state.language_id = params["textDocument"].get("languageId", "")
-            await forward_all()
+            state.language_id = lang
+            await forward_doc(state)
             # In streaming mode, pull diagnostics from pull-capable servers
             if self.opts.stream_diagnostics:
                 await self._pull_and_stream_diags(uri, state, False)
         elif method == 'textDocument/didChange':
             uri = params["textDocument"]["uri"]
-            state = reset_state(uri, params["textDocument"].get("version"))
+            state = reset_state(
+                uri,
+                params["textDocument"].get("version"),
+                lambda: self._untracked_set(uri),
+            )
             await self._forward_did_change(
                 state, params.get("contentChanges", [])
             )
@@ -836,7 +918,9 @@ class LspLogic:
             ):
                 state.text = text
 
-            await forward_all()
+            await forward_doc(state)
+        elif method == 'textDocument/willSave':
+            await forward_doc(self.documents.get(params["textDocument"]["uri"]))
         elif method == 'workspace/didChangeConfiguration' and isinstance(
             params, dict
         ):
@@ -1194,6 +1278,7 @@ class LspLogic:
         return {
             'aggregations': self.aggregation_count(),
             'stash': self.resolve_stash.size(),
+            'unknown_language_warnings': len(self._unknown_langs),
         }
 
     def process_responses(
