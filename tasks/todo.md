@@ -3328,8 +3328,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §5 (as amended in PR-0), Assumption 4; RA §1 (`RouteTargetDead`, "no candidates", R6); SC 12
 **Description:** Scenario `dead-label-route` first, preset dict entries `s1`, `s2` (G4). Run 1: `format: s2`, s2 `--crash-on textDocument/didSave`. After the crash, `formatting` → `-32803` with a message containing `s2`, and s1 never records it. Run 2 (control): `format: primary` with s1 alive is unaffected. Run 3: `format: s2` where s2 is `optional: true` and its `cmd` does not exist, so it never launches. `formatting` gets `EMPTY` (`null`), no `error`, s1 never records it, and the debug log has exactly one `route 'format' -> 's2'` line after two `formatting` requests (`--log-level debug`). Code only if a run fails.
 **Acceptance criteria:**
-- [ ] `dead-label-route` passes in all three runs.
-- [ ] No `spec/` edit in this task (the rule came from PR-0).
+- [x] `dead-label-route` passes in all three runs.
+- [x] No `spec/` edit in this task (the rule came from PR-0).
 **Verification:** `bash test/dead-label-route/run.sh`; std checks.
 **Dependencies:** PR-3, crash-isolation module complete.
 **Files likely touched:** `test/dead-label-route/*`, possibly `src/rassumfrassum/routing.py`.

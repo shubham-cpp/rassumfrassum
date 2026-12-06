@@ -340,6 +340,8 @@ class LspLogic:
         # Map server ID to server object for data recovery
         self.servers: dict[int, Server] = {id(s): s for s in servers}
         self.by_label: dict[str, Server] = {s.label: s for s in servers}
+        # (route key, label) pairs already logged as absent
+        self._absent: set[tuple[str, str]] = set()
         # Launch index, for namespacing (SPEC-core-protocol §4)
         self.index: dict[int, int] = {id(s): i for i, s in enumerate(servers)}
         # Server progress tokens: ns token -> (server, original token)
@@ -669,6 +671,8 @@ class LspLogic:
             word = 'primary'
         if word is not None:
             targets = self._apply_word(word, spec, cands)
+            if isinstance(word, tuple):
+                self._note_absent(spec.family or method, word)
         else:
             targets = self._default_targets(method, spec, cands, params)
         if (narrow := getattr(self.routes, 'narrow', None)) is not None:
@@ -695,6 +699,18 @@ class LspLogic:
                 if (s := self.by_label.get(label)) is not None and s.dead:
                     raise RouteTargetDead(label)
         return picked[:1] if spec.single else picked
+
+    def _note_absent(self, key: str, labels: tuple[str, ...]) -> None:
+        """One debug line per (route KEY, label) whose server is not
+        in the server list (an optional one that did not launch); the
+        request gets EMPTY (SPEC-preset-routing §5)."""
+        for label in labels:
+            if label not in self.by_label and (key, label) not in self._absent:
+                self._absent.add((key, label))
+                debug(
+                    f'route {key!r} -> {label!r}: {label} is not running '
+                    '(not launched); replying EMPTY'
+                )
 
     def _default_targets(
         self,
