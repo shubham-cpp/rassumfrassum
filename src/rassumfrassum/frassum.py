@@ -1320,6 +1320,11 @@ class LspLogic:
                     warn(f'command {c}: {first.name} wins over {s.name}')
         self._fix_owners()
         res['capabilities'] = self.merge_capabilities(items)
+        # Once, at advertisement: label routes the server cannot serve
+        # (SPEC-preset-routing §7)
+        if missing := getattr(self.routes, 'missing_caps', None):
+            for w in missing(self.ordered):
+                warn(w)
         return res
 
     def _fix_owners(self) -> None:

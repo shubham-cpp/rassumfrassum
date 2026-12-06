@@ -231,4 +231,65 @@ assert rt.word('codeLens/resolve', None) is None
 assert rt.word('other/request', None) is None
 assert rt.keeps(TD + 'codeAction', None, {}) and rt.keeps_kind(None, 'x')
 
+
+# --- PR-6: label routes without the static capability ---------------------
+
+
+class Srv:
+    def __init__(self, label, *caps):
+        self.label, self.caps = label, set(caps)
+
+    def supports(self, cap):
+        return cap in self.caps
+
+
+srvs = [
+    Srv('s1', 'documentFormattingProvider', 'hoverProvider'),
+    Srv('s2', 'hoverProvider', 'documentRangeFormattingProvider'),
+    Srv('s3'),
+]
+rt = RouteTable(
+    parse_routes(
+        {
+            'format': 's3',  # s3 has neither formatting capability
+            'rename': ['s1', 's2'],  # neither has renameProvider
+            'hover': ['s2', 's1'],  # fine
+            'document-symbols': 'primary',  # a word: not checked
+            'tsserver/request': 's3',  # raw: no capability to check
+            'code-action': {'to': 's1', 'kinds': {'source': 's2'}},
+        },
+        source=SRC,
+    ),
+    ['s1', 's2', 's3'],
+)
+got = rt.missing_caps(srvs)
+assert got == [
+    "route 'format' -> 's3': s3 does not advertise documentFormattingProvider",
+    "route 'rename' -> 's1': s1 does not advertise renameProvider",
+    "route 'rename' -> 's2': s2 does not advertise renameProvider",
+    "route 'code-action' -> 's1': s1 does not advertise codeActionProvider",
+    "route 'code-action' -> 's2': s2 does not advertise codeActionProvider",
+], got
+# One capability of the family is enough (s2 can range-format)
+rt = RouteTable(parse_routes({'format': 's2'}, source=SRC), ['s1', 's2'])
+assert rt.missing_caps(srvs) == []
+# A label named twice warns once; a word is not a label, even when a
+# server happens to be called that
+rt = RouteTable(
+    parse_routes(
+        {
+            'code-action': {'to': 's3', 'kinds': {'source': 's3'}},
+            'rename': 'primary',
+        },
+        source=SRC,
+    ),
+    ['primary', 's3'],
+)
+assert rt.missing_caps([Srv('primary'), Srv('s3')]) == [
+    "route 'code-action' -> 's3': s3 does not advertise codeActionProvider"
+], rt.missing_caps([Srv('primary'), Srv('s3')])
+# A label whose server is not running is PR-13's debug line, not this
+rt = RouteTable(parse_routes({'format': 's9'}, source=SRC), ['s9'])
+assert rt.missing_caps(srvs) == []
+
 print('routing-helpers: ok')

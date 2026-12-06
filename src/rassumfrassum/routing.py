@@ -235,6 +235,21 @@ def _word(value: Value) -> Word:
     return (value,)
 
 
+def _labels_in(value: Value | KindsRoute) -> list[str]:
+    """The labels VALUE names, each once, in order of appearance."""
+    vals = (
+        [value.to, *value.kinds.values()]
+        if isinstance(value, KindsRoute)
+        else [value]
+    )
+    out: list[str] = []
+    for v in vals:
+        if v is None or v in WORDS:
+            continue
+        out.extend(v if isinstance(v, tuple) else (v,))
+    return list(dict.fromkeys(out))
+
+
 class RouteTable:
     """A validated routes dict as RA's `Routes` (§2).  LABELS are the
     servers in launch order (`all` inside `kinds`)."""
@@ -269,6 +284,31 @@ class RouteTable:
         if isinstance(value, KindsRoute):
             return None if value.to is None else _word(value.to)
         return _word(value)
+
+    def missing_caps(self, servers: list[Any]) -> list[str]:
+        """One warning per (route, label) whose server advertises none
+        of the family's capabilities (§7).  SERVERS are the running
+        ones; labels not among them are skipped."""
+        by_label = {s.label: s for s in servers}
+        out = []
+        for key, value in self.routes.items():
+            caps = list(
+                dict.fromkeys(
+                    s.cap
+                    for s in METHODS.values()
+                    if s.family == key and s.cap is not None
+                )
+            )
+            if not caps:
+                continue
+            for label in _labels_in(value):
+                srv = by_label.get(label)
+                if srv is not None and not any(srv.supports(c) for c in caps):
+                    out.append(
+                        f'route {key!r} -> {label!r}: {label} does not '
+                        f'advertise {caps[0]}'
+                    )
+        return out
 
     def keeps(self, method: str, server: Any, item: JSON) -> bool:
         return True

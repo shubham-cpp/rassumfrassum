@@ -3243,8 +3243,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §7 (as amended in PR-0), §9 (last row); SC 5
 **Description:** Scenario `route-label-no-cap` first: `format: s2` (preset dict entries, G4), and s2 has no `documentFormattingProvider`. The cap is not advertised, `formatting` gets `null`, and no server records it. Then add the once-per-route warning `route 'format' -> 's2': s2 does not advertise documentFormattingProvider`. Emit it exactly once, from the initialize advertisement step (where RA calls `select_targets(…, params=None)` over the merged capabilities), by walking `RouteTable` label entries against `Server.supports(spec.cap)`. Do **not** emit it from `LspLogic.ready()`: that hook runs after every arrival (RA §10, S6). Assert the warning's content through a pure helper (`RouteTable.missing_caps(servers)`) in `routing_helpers.py`, and its count through the scenario's stderr (exactly one line at `--log-level warn` after two hovers and a formatting request).
 **Acceptance criteria:**
-- [ ] `route-label-no-cap` passes, with the warning printed exactly once.
-- [ ] `missing_caps()` returns exactly one entry per offending (family, label) pair.
+- [x] `route-label-no-cap` passes, with the warning printed exactly once.
+- [x] `missing_caps()` returns exactly one entry per offending (family, label) pair.
 **Verification:** `bash test/route-label-no-cap/run.sh`; `bash test/routing-helpers/run.sh`; std checks.
 **Dependencies:** PR-3.
 **Files likely touched:** `src/rassumfrassum/routing.py`, `src/rassumfrassum/frassum.py` (advertisement step), `test/route-label-no-cap/*`, `test/routing-helpers/routing_helpers.py`.
