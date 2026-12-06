@@ -2680,9 +2680,9 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §1, §3 (all rows), SC 2 (+ RA-0 (a))
 **Description:** Move the remaining initialize param munging (`$streamingDiagnostics`, `positionEncodings`; the `elif method == 'initialize'` branch at `frassum.py:141`) out of `on_client_request` into `process_request`. The completion `triggerCharacter` and signatureHelp trigger filters become `MethodSpec.prefilter` entries in a registry. Assert the whole `METHODS` table equals §3.
 **Acceptance criteria:**
-- [ ] `grep -nE "method (==|!=|in) " src/rassumfrassum/frassum.py` has no hit inside `on_client_request`, `candidates` or `select_targets`.
-- [ ] `merge-unit` asserts every §3 row (strategy, family, single, cap/sub, merge, empty, timeout, wrap, prefilter).
-- [ ] `rass-init-opts`, `slow-initialize`, `first-nonnull-shortcircuit`, `completion-merge-fixes` green.
+- [x] `grep -nE "method (==|!=|in) " src/rassumfrassum/frassum.py` has no hit inside `on_client_request`, `candidates` or `select_targets`.
+- [x] `merge-unit` asserts every §3 row (strategy, family, single, cap/sub, merge, empty, timeout, wrap, prefilter).
+- [x] `rass-init-opts`, `slow-initialize`, `first-nonnull-shortcircuit`, `completion-merge-fixes` green.
 **Verification:** `bash test/merge-unit/run.sh`; `bash test/rass-init-opts/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-28a, RA-16, RA-21, RA-23, RA-24, RA-25
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/strategy.py`, `test/merge-unit/check.py`.

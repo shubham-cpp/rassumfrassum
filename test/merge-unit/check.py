@@ -1106,4 +1106,186 @@ st.inflight_pulls.clear()
 asyncio.run(pl.process_request('textDocument/hover', PP, p1))
 assert st.inflight_pulls == {}
 
+# RA-28b: the whole METHODS table is SPEC-RA §3, restated by hand
+M, O, F1, PA = Strategy.MERGE, Strategy.ONE, Strategy.FIRST, Strategy.PAIR
+T = 'textDocument/'
+LOC = {'merge': 'locations'}
+
+
+def ms(st, fam=None, **kw):
+    return MethodSpec(st, fam, **kw)
+
+
+def one(fam, cap, single=False, **kw):
+    return ms(O, fam, single=single, cap=cap, merge='first', **kw)
+
+
+def follow(parent, fam=None, **kw):
+    return ms(PA, fam, pair=parent, merge='first', **kw)
+
+
+TOK = {'owner_key': 'semanticTokens', 'single': True}
+SPEC3 = {
+    'initialize': ms(Strategy.ALL),
+    'shutdown': ms(Strategy.ALL),
+    'workspace/executeCommand': ms(Strategy.CMD),
+    T + 'hover': ms(M, 'hover', cap='hoverProvider', merge='hover'),
+    T + 'signatureHelp': ms(
+        F1,
+        'signature-help',
+        cap='signatureHelpProvider',
+        merge='first',
+        prefilter='signature-trigger',
+    ),
+    T + 'documentHighlight': ms(
+        F1, 'document-highlight', cap='documentHighlightProvider', merge='first'
+    ),
+    T + 'selectionRange': ms(
+        Strategy.PER_POS,
+        'selection-range',
+        cap='selectionRangeProvider',
+        merge='per_pos',
+    ),
+    T + 'inlayHint': ms(
+        M,
+        'inlay-hints',
+        cap='inlayHintProvider',
+        merge='inlay',
+        empty=[],
+        wrap='doc',
+        timeout_ms=2000,
+    ),
+    T + 'definition': ms(M, 'definition', cap='definitionProvider', **LOC),
+    T + 'declaration': ms(M, 'declaration', cap='declarationProvider', **LOC),
+    T + 'typeDefinition': ms(
+        M, 'typeDefinition', cap='typeDefinitionProvider', **LOC
+    ),
+    T + 'implementation': ms(
+        M, 'implementation', cap='implementationProvider', **LOC
+    ),
+    T + 'references': ms(
+        M, 'references', cap='referencesProvider', merge='references', empty=[]
+    ),
+    T + 'completion': ms(
+        M,
+        'completion',
+        cap='completionProvider',
+        merge='completion',
+        empty={'isIncomplete': False, 'items': []},
+        wrap='doc',
+        prefilter='completion-trigger',
+    ),
+    T + 'codeAction': ms(
+        M,
+        'code-action',
+        cap='codeActionProvider',
+        merge='concat',
+        empty=[],
+        wrap='doc',
+    ),
+    'workspace/symbol': ms(
+        M,
+        'workspace-symbols',
+        cap='workspaceSymbolProvider',
+        merge='workspace_symbols',
+        empty=[],
+        wrap='global',
+    ),
+    T + 'documentSymbol': one('document-symbols', 'documentSymbolProvider'),
+    T + 'rename': one('rename', 'renameProvider', single=True),
+    T + 'prepareRename': follow(
+        T + 'rename', 'rename', single=True, sub=('prepareProvider',)
+    ),
+    T + 'formatting': one('format', 'documentFormattingProvider', single=True),
+    T + 'rangeFormatting': one(
+        'format', 'documentRangeFormattingProvider', single=True
+    ),
+    T + 'onTypeFormatting': one(
+        'format-on-type', 'documentOnTypeFormattingProvider', single=True
+    ),
+    T + 'rangesFormatting': follow(
+        T + 'rangeFormatting', 'format', single=True, sub=('rangesSupport',)
+    ),
+    T + 'semanticTokens/full': one(
+        'semantic-tokens', 'semanticTokensProvider', **TOK
+    ),
+    T + 'semanticTokens/full/delta': one(
+        'semantic-tokens', 'semanticTokensProvider.full.delta', **TOK
+    ),
+    T + 'semanticTokens/range': one(
+        'semantic-tokens', 'semanticTokensProvider.range', **TOK
+    ),
+    T + 'willSaveWaitUntil': one(
+        'will-save', 'textDocumentSync.willSaveWaitUntil', single=True
+    ),
+    T + 'codeLens': one('code-lens', 'codeLensProvider'),
+    T + 'documentLink': one('document-links', 'documentLinkProvider'),
+    T + 'foldingRange': one('folding', 'foldingRangeProvider'),
+    T + 'linkedEditingRange': one(
+        'linked-editing', 'linkedEditingRangeProvider'
+    ),
+    T + 'inlineCompletion': one(
+        'inline-completion', 'inlineCompletionProvider'
+    ),
+    T + 'prepareCallHierarchy': one(
+        'call-hierarchy', 'callHierarchyProvider', single=True
+    ),
+    T + 'prepareTypeHierarchy': one(
+        'type-hierarchy', 'typeHierarchyProvider', single=True
+    ),
+    'codeLens/resolve': follow(T + 'codeLens'),
+    'documentLink/resolve': follow(T + 'documentLink'),
+    'callHierarchy/incomingCalls': follow(T + 'prepareCallHierarchy'),
+    'callHierarchy/outgoingCalls': follow(T + 'prepareCallHierarchy'),
+    'typeHierarchy/supertypes': follow(T + 'prepareTypeHierarchy'),
+    'typeHierarchy/subtypes': follow(T + 'prepareTypeHierarchy'),
+    T + 'colorPresentation': follow(T + 'documentColor'),
+    T + 'documentColor': ms(O, cap='colorProvider', merge='first'),
+    'completionItem/resolve': ms(Strategy.ORIGIN, pair=T + 'completion'),
+    'codeAction/resolve': ms(Strategy.ORIGIN, pair=T + 'codeAction'),
+    'inlayHint/resolve': ms(Strategy.ORIGIN, pair=T + 'inlayHint'),
+    'workspaceSymbol/resolve': ms(Strategy.ORIGIN, pair='workspace/symbol'),
+    T + 'diagnostic': ms(
+        M,
+        cap='diagnosticProvider',
+        merge='pull_diagnostics',
+        empty={'kind': 'full', 'items': []},
+    ),
+}
+assert METHODS.keys() == SPEC3.keys(), METHODS.keys() ^ SPEC3.keys()
+for m, want in SPEC3.items():
+    assert METHODS[m] == want, (m, METHODS[m], want)
+# Every prefilter names a registered filter
+for m, spec in METHODS.items():
+    assert spec.prefilter is None or spec.prefilter in _frassum.PREFILTERS, m
+
+# RA-28b: initialize munging happens in process_request, once
+il = make_logic([srv('i1'), srv('i2')])
+i1, i2 = il.ordered
+IP = {
+    'processId': 1,
+    'capabilities': {
+        'general': {'positionEncodings': ['utf-8', 'utf-16']},
+        'textDocument': {
+            '$streamingDiagnostics': True,
+            'hover': {'dynamicRegistration': True},
+        },
+    },
+}
+orig = copy.deepcopy(IP)
+assert asyncio.run(il.on_client_request('initialize', IP, [i1, i2])) == [i1, i2]
+assert IP == orig and il.client_caps == {}, 'on_client_request munges nothing'
+out1 = asyncio.run(il.process_request('initialize', IP, i1))
+assert il.client_caps == orig['capabilities'], il.client_caps
+assert il.client_caps is not IP['capabilities']
+assert il.opts.stream_diagnostics is True
+caps = IP['capabilities']
+assert caps['general']['positionEncodings'] == ['utf-16']
+assert '$streamingDiagnostics' not in caps['textDocument']
+assert caps['textDocument']['hover'] == {'dynamicRegistration': False}
+assert caps['textDocument']['diagnostic'] == {'dynamicRegistration': False}
+assert IP['processId'] != 1 and out1 == IP
+asyncio.run(il.process_request('initialize', IP, i2))
+assert il.client_caps == orig['capabilities'], 'munged once, caps kept'
+
 print('merge-unit: ok')

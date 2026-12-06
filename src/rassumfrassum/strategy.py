@@ -174,7 +174,7 @@ METHODS: dict[str, MethodSpec] = {
         merge='pull_diagnostics',
         empty=_PULL_EMPTY,
     ),
-    # Today: the primary (transitional rows; flipped family by family)
+    # First non-empty answer by rank (SPEC-RA §10 grace)
     TD + 'signatureHelp': _row(
         S.FIRST,
         'signature-help',

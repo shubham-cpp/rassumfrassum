@@ -324,6 +324,7 @@ class LspLogic:
         self.owners: dict[str, Server] = {}
         # The client's initialize capabilities, as it sent them
         self.client_caps: JSON = {}
+        self._init_munged = False
         # rassum's count of live aggregations, for stats()
         self.aggregation_count: Callable[[], int] = lambda: 0
         self.notify_client = notify_client
@@ -528,15 +529,6 @@ class LspLogic:
         spec = self.method_spec(method)
         if spec.strategy is Strategy.ORIGIN and _token_routed(method, params):
             return self._route_resolve(method, spec, params)
-
-        # Transitional pre-pipeline code (moves to process_request at
-        # RA-28b): initialize param munging
-        if method == 'initialize':
-            caps = params.get('capabilities')
-            self.client_caps = (
-                copy.deepcopy(caps) if isinstance(caps, dict) else {}
-            )
-            self._munge_initialize(params)
 
         # A dead owner's command fails, reaching nobody (SPEC-RA §9)
         if spec.strategy is Strategy.CMD and isinstance(params, dict):
@@ -1472,6 +1464,15 @@ class LspLogic:
                     ],
                 },
             }
+
+        if method == 'initialize' and not self._init_munged:
+            # Once, on the shared params, before the first write
+            self._init_munged = True
+            caps = params.get('capabilities')
+            self.client_caps = (
+                copy.deepcopy(caps) if isinstance(caps, dict) else {}
+            )
+            self._munge_initialize(params)
 
         if method == 'initialize' and (
             init_opts := params.get('initializationOptions')
