@@ -400,14 +400,18 @@ no server outlives the session.
 <!-- src: src/rassumfrassum/rassum.py send_shutdown, send_exit, signal_schedule; SHUTDOWN_REPLY_TIMEOUT_S, EXIT_GRACE_S, SIGNAL_GRACE_S; main.py 128 + signal -->
 
 If every server answers `shutdown` and exits before Kate's SIGTERM
-(200 ms at the earliest), rass exits 0; otherwise it exits 143.  To see a preset's times, run it once against a file:
+(200 ms at the earliest), rass exits 0; otherwise it exits 143.  To
+see which case applies to a preset, run it once against a file:
 
+<!-- snippet: shutdown-ms lang=sh tested=untested -->
 ```sh
 rass check --client kate python /path/to/project/a.py
 ```
 
 The `shutdown N ms` figure on each server line is the time from
 `shutdown` to its reply.  Ruff and ty answer in a few milliseconds.
+A server above about 200 ms means Kate's sessions end with 143.
+<!-- src: src/rassumfrassum/check.py KATE_SHUTDOWN, shutdown_ms -->
 
 ## Which server answers what
 
@@ -416,3 +420,37 @@ The `shutdown N ms` figure on each server line is the time from
 ## TOML presets
 
 ## Troubleshooting
+
+Start with `rass check`.  It runs a preset the way an editor would,
+opens the files you give it, and then reports per server: whether it
+started, its version, its `initialize` and `shutdown` times, the
+features it provides, its diagnostics and a hover sample.  A
+FINDINGS list at the end names what went wrong.
+
+<!-- snippet: check lang=sh tested=untested -->
+```sh
+rass check --client kate python /path/to/project/a.py
+rass check --verbose --position 2:5 python /path/to/project/a.py
+rass check --json python /path/to/project/a.py > report.json
+```
+
+- `--client kate` behaves like Kate 26.08.3: its capabilities, its
+  id-less `shutdown`, its answers to server requests.
+- `--settings FILE` answers `workspace/configuration` from Kate's
+  `lspclient/settings.json` (or from a plain JSON object), through
+  rass's `rass` key as in real use.
+- `--env-from-systemd` uses the desktop session's environment (see
+  [Servers missing when Kate starts from the desktop](#kate-desktop-path)).
+- `--verbose` shows rass's log and the servers' stderr as they come.
+- `--position L:C` (1-based) moves the hover sample.
+
+It exits 0 with no error finding, 1 with one (a missing binary, a
+crash, an `initialize` timeout or error, a failed request), and 2 on
+a usage error such as an unknown preset.
+<!-- src: src/rassumfrassum/check.py (rass check --help; Report.exit_code; PRESET_NOT_FOUND) -->
+
+If `rass check` is clean and the editor still misbehaves, read rass's
+log.  Set `RASS_LOG_FILE` in the editor's environment, reproduce the
+problem, and look for the `W` and `E` lines first.  The
+[Logging](#logging) section has the flags and the level to use per
+editor.

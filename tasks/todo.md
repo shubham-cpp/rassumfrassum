@@ -3905,7 +3905,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** after step 2 (check-command)
 **Description:** Add the `rass check --client kate --env-from-systemd <preset> <file>` recipe to the desktop-PATH caveat. Add the `shutdown_ms` recipe (a server above about 200 ms means 143 exits). Write a troubleshooting section: run `rass check` first, then read logs. Tag the shell lines so the argv lint covers `check` flags.
 **Acceptance criteria:**
-- [ ] The argv lint passes against `rass check --help` flags (extend the lint to subcommand help if needed).
+- [x] The argv lint passes against `rass check --help` flags (extend the lint to subcommand help if needed).
 **Verification:** `bash test/doc-snippets/run.sh`; std checks; **USER GATE (non-blocking):** run the documented `rass check` line under `systemd-run --user` on the user's session.
 **Dependencies:** ED-4, ED-11, check-command module complete.
 **Files likely touched:** `doc/editors.md`, `README.md`, `test/doc-snippets/check_snippets.py` (subcommand help).
