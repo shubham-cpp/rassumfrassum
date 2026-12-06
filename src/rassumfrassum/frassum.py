@@ -662,7 +662,8 @@ class LspLogic:
         """The servers METHOD goes to, out of CANDS: the route word
         if one applies, else SPEC's strategy.  Raise RouteTargetDead
         for a LABEL route to a dead server."""
-        word = self.routes.word(method, params) if spec.family else None
+        # Raw method keys too: family-less methods (§1, §2 step 1)
+        word = self.routes.word(method, params)
         if (
             word is None
             and not self.merge_hover

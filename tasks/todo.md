@@ -3372,7 +3372,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §1 (raw method keys), §8, §9 (raw-method row as amended in PR-0); E-37
 **Description:** Scenario `route-raw-extension` first, preset dict entries `s1`, `s2` (G4), both answering a custom request `tsserver/request`. Run 1: `rass --route tsserver/request=s2 ./preset.py` → the request reaches s2 only, and stderr at `--log-level warn` has no route warning. Run 2: preset `routes = {'textDocument/fooBar': 's2'}` → exactly one warning `route key 'textDocument/fooBar' is not a known method; routing it anyway`, and the session runs (rc 0). Code only for gaps in raw-key lookup (`word()` step 1, raw method).
 **Acceptance criteria:**
-- [ ] Both runs pass.
+- [x] Both runs pass.
 **Verification:** `bash test/route-raw-extension/run.sh`; std checks.
 **Dependencies:** PR-7.
 **Files likely touched:** `test/route-raw-extension/{run.sh,client.py,server.py,preset.py}`, possibly `src/rassumfrassum/routing.py`.
