@@ -162,6 +162,12 @@ def build_parser() -> argparse.ArgumentParser:
         help='Stream diagnostics as they arrive (default: disabled).',
     )
     parser.add_argument(
+        '--no-diagnostic-filters',
+        action='store_true',
+        help="Pass every server diagnostic through: skip servers' "
+        'diagnostics.ignore rules and the diagnostic_filter hook.',
+    )
+    parser.add_argument(
         '--route',
         action='append',
         default=[],

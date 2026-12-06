@@ -1,5 +1,6 @@
 """s1 publishes codes A and B for each document it is given, and for
-the untracked u.py; it ignores code A, and C by its effective source."""
+the untracked u.py; it ignores code A, and C by its effective source; the logic class's
+hook drops D."""
 
 import json
 import os
@@ -17,6 +18,7 @@ DIAGS = [
     {'code': 'A', 'data': {'k': 'a'}},
     {'code': 'B', 'data': {'k': 'b'}},
     {'code': 'C'},
+    {'code': 'D'},
 ]
 # C has no source: the rule sees the effective one, the label
 PULL = os.environ.get('DIAG_MODE') in ('pull', 'spull')
@@ -47,4 +49,10 @@ def servers():
 def logic_class():
     from dflogic import StatsLogic
 
-    return StatsLogic
+    class DropD(StatsLogic):
+        """The hook drops code D (SPEC-doc-filters §6 step 2)."""
+
+        def diagnostic_filter(self, server, uri, diags):
+            return [d for d in diags if d.get('code') != 'D']
+
+    return DropD

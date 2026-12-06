@@ -388,6 +388,7 @@ class LspLogic:
         self._unknown_langs: set[str] = set()
         # Server diagnostics dropped by doc-filters' rules and hook
         self.ignored_diagnostics = 0
+        self._hook_warned: set[int] = set()  # diagnostic_filter raised
         # command -> label of its dead owner (SPEC-RA §9, D-23);
         # crash-isolation fills it
         self.command_tombstones: dict[str, str] = {}
@@ -1215,32 +1216,53 @@ class LspLogic:
         self._attribute(method, params, source)
         await self.notify_client(method, params)
 
+    def diagnostic_filter(self, server: Server, uri: str, diags: list) -> list:
+        """The diagnostics of DIAGS, SERVER's for URI after its
+        `diagnostics.ignore`, to keep.  Presets override this via
+        `logic_class`; the default keeps them all (SPEC-doc-filters §6)."""
+        return diags
+
     def _admit_diagnostics(self, server: Server, uri: str, diags: list) -> list:
         """DIAGS, SERVER's for URI, less those its `diagnostics.ignore`
-        drops: the one entry for server diagnostics on every path
-        (SPEC-doc-filters §6).  Kept diagnostics are not rewritten."""
+        and `diagnostic_filter` drop: the one entry for server
+        diagnostics on every path (SPEC-doc-filters §6).  Kept
+        diagnostics are not rewritten."""
+        if not diags or getattr(self.opts, 'no_diagnostic_filters', False):
+            return diags
         doc = server.spec.doc
         rules = doc.ignore if doc is not None else ()
-        if not rules or not diags:
-            return diags
-        state = self.documents.get(uri)
-        lang = state.language_id if state is not None else ''
-        kept = [
-            d
-            for d in diags
-            if not isinstance(d, dict)
-            or not any(
-                match_diag(
-                    r,
-                    d,
-                    d.get('source') or server.label,
-                    uri,
-                    lang,
-                    self.aliases,
+        kept = diags
+        if rules:
+            state = self.documents.get(uri)
+            lang = state.language_id if state is not None else ''
+            kept = [
+                d
+                for d in diags
+                if not isinstance(d, dict)
+                or not any(
+                    match_diag(
+                        r,
+                        d,
+                        d.get('source') or server.label,
+                        uri,
+                        lang,
+                        self.aliases,
+                    )
+                    for r in rules
                 )
-                for r in rules
-            )
-        ]
+            ]
+        try:
+            out = self.diagnostic_filter(server, uri, kept)
+            if not isinstance(out, list):
+                raise TypeError(f'returned {type(out).__name__}, not a list')
+            kept = out
+        except Exception as e:  # noqa: BLE001 (preset code: fail open)
+            if id(server) not in self._hook_warned:
+                self._hook_warned.add(id(server))
+                warn(
+                    f'[{server.label}] diagnostic_filter failed, '
+                    f'keeping its diagnostics: {e!r}'
+                )
         if n := len(diags) - len(kept):
             self.ignored_diagnostics += n
             debug(f'[{server.label}] ignored {n} diagnostics for {uri}')

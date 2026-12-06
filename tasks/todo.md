@@ -3580,8 +3580,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §6 (hook, fail open), US4; CONVENTIONS `diagnostic_filter`; SC 8, SC 9
 **Description:** Scenario `diag-hook` first: a `logic_class` overriding `diagnostic_filter` drops messages containing `noise`. A raising hook keeps everything, the client gets one diagnostic list, and rass stays up (warn once per server). Add a `diag-ignore` run with `--no-diagnostic-filters` showing A and B on P1 and P4 (both the `ignore` rules and the hook are bypassed). Implement the default hook (`return diags`), the try/except with a once-per-server warning, and the `main.py` flag passed as `opts.no_diagnostic_filters`.
 **Acceptance criteria:**
-- [ ] `diag-hook` passes, including the raising hook. `diag-ignore --no-diagnostic-filters` shows everything on push and pull paths.
-- [ ] `rass --help` lists `--no-diagnostic-filters`.
+- [x] `diag-hook` passes, including the raising hook. `diag-ignore --no-diagnostic-filters` shows everything on push and pull paths.
+- [x] `rass --help` lists `--no-diagnostic-filters`.
 **Verification:** `bash test/diag-hook/run.sh`; `bash test/diag-ignore/run.sh`; std checks.
 **Dependencies:** DF-13.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `src/rassumfrassum/main.py`, `test/diag-hook/*`, `test/diag-ignore/run.sh`.

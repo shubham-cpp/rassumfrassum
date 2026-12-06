@@ -19,6 +19,9 @@ from rassumfrassum.test2 import LspTestEndpoint
 
 A, U = uri('a.py'), uri('u.py')
 MODE = os.environ['DIAG_MODE']
+# --no-diagnostic-filters: neither rules nor the hook drop anything
+OFF = bool(os.environ.get('DIAG_OFF'))
+KEPT = ['A', 'B', 'C', 'D'] if OFF else ['B']
 METHOD = {
     'push': 'textDocument/publishDiagnostics',
     'stream': '$/streamDiagnostics',
@@ -56,15 +59,15 @@ async def main():
         await pull_main(client)
         return
     got = await codes(client, {A, U})
-    assert got == {A: ['B'], U: ['B']}, got
+    assert got == {A: KEPT, U: KEPT}, got
     await change(client, 'a.py', 2)
     got = await codes(client, {A, U})
-    assert got == {A: ['B'], U: ['B']}, got
+    assert got == {A: KEPT, U: KEPT}, got
     stats = await ask(client, 'rass/stats', {})
-    assert stats['ignored_diagnostics'] == 8, stats
+    assert stats['ignored_diagnostics'] == (0 if OFF else 12), stats
     # Only a.py's B is stashed, once in each of the two generations
     # a diagnostic scope keeps (A would make it 4; u.py is untracked)
-    assert stats['stash'] == 2, stats
+    assert OFF or stats['stash'] == 2, stats
     await shutdown(client)
     await finish(client)
 
@@ -72,17 +75,17 @@ async def main():
 async def pull_main(client):
     if MODE == 'pull':
         got = await pulled(client)
-        assert got == {A: ['B']}, got
+        assert got == {A: KEPT}, got
         await change(client, 'a.py', 2)
         got = await pulled(client)
-        assert got == {A: ['B']}, got
-        want_ignored = 4
+        assert got == {A: KEPT}, got
+        want_ignored = 0 if OFF else 6
     else:
         # P5: rass pulls a.py itself on open and on change
-        assert await codes(client, {A}) == {A: ['B']}
+        assert await codes(client, {A}) == {A: KEPT}
         await change(client, 'a.py', 2)
-        assert await codes(client, {A}) == {A: ['B']}
-        want_ignored = 4
+        assert await codes(client, {A}) == {A: KEPT}
+        want_ignored = 0 if OFF else 6
     stats = await ask(client, 'rass/stats', {})
     assert stats['ignored_diagnostics'] == want_ignored, stats
     await shutdown(client)
