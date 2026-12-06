@@ -2586,8 +2586,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 completion row, §5 completionProvider per-field, §6.1 materialisation (untagged per RA-0 (e)), SC 14 (+ Behaviour change 1 list, A-Q7, E-26)
 **Description:** `completion` merge: normalise lists to `CompletionList`, concatenate by rank, no dedup, `isIncomplete` = OR; `allCommitCharacters` from the highest-ranked server, others' copied into their items when the client has `commitCharactersSupport`. Keep the `triggerCharacter` prefilter as `MethodSpec.prefilter` data. With several responders, or a client without `itemDefaults` support: materialise each source list's `itemDefaults` into its own items (`commitCharacters`, `insertTextFormat`, `insertTextMode`, `data`, `editRange` → `textEdit`), honour numeric per-field `applyKind` (Replace/Merge), then drop `itemDefaults` and `applyKind`. The single-responder pass-through is [emacs] RA-31.
 **Acceptance criteria:**
-- [ ] New scenario `completion-merge-fixes` (non-[emacs] cases): two servers → `isIncomplete` OR, items in rank order; s1's `itemDefaults.editRange`/`data` land on s1's items only; no `itemDefaults`/`applyKind` in a merged reply; `applyKind.commitCharacters = 2` unions.
-- [ ] `merge-unit` covers the commit-character copy and the materialisation table.
+- [x] New scenario `completion-merge-fixes` (non-[emacs] cases): two servers → `isIncomplete` OR, items in rank order; s1's `itemDefaults.editRange`/`data` land on s1's items only; no `itemDefaults`/`applyKind` in a merged reply; `applyKind.commitCharacters = 2` unions.
+- [x] `merge-unit` covers the commit-character copy and the materialisation table.
 **Verification:** `bash test/completion-merge-fixes/run.sh`; `bash test/cancel-request/run.sh`; `bash test/merge-unit/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-20b; RA-0 signed off (RA-A)
 **Files likely touched:** `src/rassumfrassum/merge.py`, `src/rassumfrassum/strategy.py`, `test/completion-merge-fixes/` (new), `test/merge-unit/check.py`.

@@ -1216,7 +1216,14 @@ class LspLogic:
                     ]
 
         # Normalise per method (§6 step 3), single responder included
-        ctx = MergeCtx(method, spec, self.client_caps, params)
+        ctx = MergeCtx(
+            method,
+            spec,
+            self.client_caps,
+            params,
+            responders=sum(not is_empty(i.payload) for i in ok),
+            servers=self.ordered,
+        )
         if norm := NORMALISERS.get(spec.merge or ''):
             for i in ok:
                 i.payload = norm(i.payload, ctx)
@@ -1237,11 +1244,7 @@ class LspLogic:
             return (ok[0].payload, False)
 
         name = spec.merge or 'generic'
-        fn = (
-            MERGES.get(name)
-            or self._transitional_merges.get(name)
-            or merge_generic
-        )
+        fn = MERGES.get(name) or merge_generic
         try:
             res = fn(ok, ctx)
         except Exception as e:  # noqa: BLE001 (a merge must never stop a reader)
@@ -1421,23 +1424,6 @@ class LspLogic:
         aggregate['serverInfo'] = {
             'name': merge_field('name', '+'),
             'version': merge_field('version', ','),
-        }
-
-    def _merge_completion_items(
-        self, items: list[PayloadItem], ctx: MergeCtx
-    ) -> JSON | list:
-        """Transitional (RA-20b): today's completion deep merge."""
-        acc: JSON = {}
-        for i in items:
-            p = i.payload
-            if p:
-                acc = dmerge(acc, p if isinstance(p, dict) else {'items': p})
-        return acc
-
-    @property
-    def _transitional_merges(self) -> dict[str, Callable[..., Any]]:
-        return {
-            'completion': self._merge_completion_items,
         }
 
     def process_request(

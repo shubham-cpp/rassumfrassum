@@ -27,6 +27,8 @@ class MergeCtx:
     spec: MethodSpec
     client_caps: dict = field(default_factory=dict)
     params: Any = None  # the request's params
+    responders: int = 1  # non-empty answers
+    servers: Sequence[Any] = ()  # every server, by rank
 
 
 def _blank_markup(c: Any) -> bool:
@@ -153,6 +155,123 @@ def merge_locations(items: Sequence[Item], ctx: MergeCtx) -> Any:
     if not all(_is_link(x) for x in out):
         out = [_as_location(x) for x in out]
     return out or _empty(ctx)
+
+
+def _client_completion(ctx: MergeCtx) -> dict:
+    td = ctx.client_caps.get('textDocument')
+    c = td.get('completion') if isinstance(td, dict) else None
+    return c if isinstance(c, dict) else {}
+
+
+def _takes_item_defaults(ctx: MergeCtx) -> bool:
+    cl = _client_completion(ctx).get('completionList')
+    return isinstance(cl, dict) and bool(cl.get('itemDefaults'))
+
+
+def _takes_commit_chars(ctx: MergeCtx) -> bool:
+    ci = _client_completion(ctx).get('completionItem')
+    return isinstance(ci, dict) and ci.get('commitCharactersSupport') is True
+
+
+_MERGE = 2  # ApplyKind.Merge (LSP 3.18)
+
+
+def _materialise(item: dict, defaults: dict, apply: dict) -> None:
+    """Apply a CompletionList's DEFAULTS to ITEM in place (SPEC-RA
+    §6.1), with APPLY its per-field applyKind."""
+    cc = defaults.get('commitCharacters')
+    if isinstance(cc, list):
+        own = item.get('commitCharacters')
+        if not isinstance(own, list):
+            item['commitCharacters'] = list(cc)
+        elif apply.get('commitCharacters') == _MERGE:
+            item['commitCharacters'] = _union([cc, own])
+    for k in ('insertTextFormat', 'insertTextMode'):
+        if k in defaults and k not in item:
+            item[k] = defaults[k]
+    if 'data' in defaults:
+        d = copy.deepcopy(defaults['data'])
+        own = item.get('data')
+        if 'data' not in item:
+            item['data'] = d
+        elif (
+            apply.get('data') == _MERGE
+            and isinstance(d, dict)
+            and isinstance(own, dict)
+        ):
+            item['data'] = {**d, **own}
+    er = defaults.get('editRange')
+    if isinstance(er, dict) and 'textEdit' not in item:
+        text = item.pop('textEditText', None)
+        text = text if isinstance(text, str) else item.get('label', '')
+        if 'insert' in er and 'replace' in er:
+            item['textEdit'] = {
+                'newText': text,
+                'insert': er['insert'],
+                'replace': er['replace'],
+            }
+        else:
+            item['textEdit'] = {'range': er, 'newText': text}
+
+
+def normalise_completion(payload: Any, ctx: MergeCtx) -> Any:
+    """Materialise a CompletionList's itemDefaults into its items, and
+    drop itemDefaults and applyKind, unless it is the only answer and
+    the client takes itemDefaults (SPEC-RA §6.1)."""
+    if not isinstance(payload, dict) or 'itemDefaults' not in payload:
+        return payload
+    if ctx.responders <= 1 and _takes_item_defaults(ctx):
+        return payload  # [emacs] RA-31
+    defaults = payload.pop('itemDefaults')
+    apply = payload.pop('applyKind', None)
+    items = payload.get('items')
+    if isinstance(defaults, dict):
+        for it in items if isinstance(items, list) else []:
+            if isinstance(it, dict):
+                _materialise(
+                    it, defaults, apply if isinstance(apply, dict) else {}
+                )
+    return payload
+
+
+def _all_commit_chars(server: Any) -> Any:
+    caps = getattr(server, 'caps', None)
+    cp = caps.get('completionProvider') if isinstance(caps, dict) else None
+    return cp.get('allCommitCharacters') if isinstance(cp, dict) else None
+
+
+def merge_completion(items: Sequence[Item], ctx: MergeCtx) -> Any:
+    """One CompletionList: items concatenated by rank, no dedup,
+    isIncomplete OR'd.  The highest-ranked allCommitCharacters is the
+    advertised one; other servers' are copied into their items when
+    the client takes commitCharacters (SPEC-RA §5)."""
+    owner = next(
+        (s for s in ctx.servers if isinstance(_all_commit_chars(s), list)), None
+    )
+    copy_cc = _takes_commit_chars(ctx)
+    out: list = []
+    incomplete = False
+    for it in items:
+        p = normalise_completion(it.payload, ctx)
+        if isinstance(p, dict):
+            incomplete = incomplete or p.get('isIncomplete') is True
+            p = p.get('items')
+        if not isinstance(p, list):
+            continue
+        cc = _all_commit_chars(it.server)
+        for x in p:
+            if (
+                copy_cc
+                and it.server is not owner
+                and isinstance(cc, list)
+                and isinstance(x, dict)
+                and 'commitCharacters' not in x
+            ):
+                x['commitCharacters'] = list(cc)
+            out.append(x)
+    if not out and not incomplete:
+        return _empty(ctx)
+    return {'isIncomplete': incomplete, 'items': out}
 
 
 def merge_generic(items: Sequence[Item], ctx: MergeCtx) -> Any:
@@ -348,6 +467,7 @@ MERGES: dict[str, Callable[[Sequence[Item], MergeCtx], Any]] = {
     'per_pos': merge_per_pos,
     'locations': merge_locations,
     'references': merge_locations,
+    'completion': merge_completion,
     'hover': merge_hover,
     'concat': merge_concat,
     'generic': merge_generic,
@@ -370,6 +490,7 @@ _NOT_OPTIONS = ('workDoneProgress', 'id', 'documentSelector')
 NORMALISERS: dict[str, Callable[[Any, MergeCtx], Any]] = {
     'locations': normalise_locations,
     'references': normalise_locations,
+    'completion': normalise_completion,
 }
 
 

@@ -406,6 +406,197 @@ assert NORMALISERS['references'] is norm
 got = logic.process_responses(DEF, [PayloadItem([KA, 7], s1, False)], {})
 assert got == ([LA], False), got
 
+# completion (RA-21): one CompletionList, isIncomplete OR, no dedup
+CO = 'textDocument/completion'
+COSPEC = method_spec(CO)
+cs1 = srv('c1', completionProvider={'allCommitCharacters': ['.']})
+cs2 = srv('c2', completionProvider={'allCommitCharacters': [';']})
+cs3 = srv('c3', completionProvider=True)
+cc_ok = {
+    'textDocument': {
+        'completion': {'completionItem': {'commitCharactersSupport': True}}
+    }
+}
+cctx = MergeCtx(CO, COSPEC, cc_ok, responders=3, servers=[cs1, cs2, cs3])
+com = MERGES['completion']
+got = com(
+    [
+        It([{'label': 'a'}], cs1),
+        It(
+            {
+                'isIncomplete': True,
+                'items': [
+                    {'label': 'a'},
+                    {'label': 'b', 'commitCharacters': []},
+                ],
+            },
+            cs2,
+        ),
+        It({'isIncomplete': False, 'items': [{'label': 'c'}]}, cs3),
+    ],
+    cctx,
+)
+# The owner's (c1) items get nothing; c2's lacking ones get c2's
+assert got == {
+    'isIncomplete': True,
+    'items': [
+        {'label': 'a'},
+        {'label': 'a', 'commitCharacters': [';']},
+        {'label': 'b', 'commitCharacters': []},
+        {'label': 'c'},
+    ],
+}, got
+# Without commitCharactersSupport nothing is copied
+plain_cc = MergeCtx(CO, COSPEC, {}, responders=2, servers=[cs1, cs2])
+got = com([It([{'label': 'a'}], cs1), It([{'label': 'b'}], cs2)], plain_cc)
+assert got == {
+    'isIncomplete': False,
+    'items': [{'label': 'a'}, {'label': 'b'}],
+}, got
+assert com([It(None, cs1), It('junk', cs2)], plain_cc) == method_spec(CO).empty
+
+# itemDefaults materialisation table (SPEC-RA §6.1)
+ER = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 1}}
+IR = {'insert': ER, 'replace': ER}
+
+
+def mat(defaults, item, apply=None, ctx=cctx):
+    lst = {'items': [item], 'itemDefaults': defaults}
+    if apply is not None:
+        lst['applyKind'] = apply
+    out = NORMALISERS['completion'](lst, ctx)
+    return out['items'][0], out
+
+
+MAT = [
+    (
+        {'commitCharacters': ['(']},
+        {'label': 'x'},
+        None,
+        {'label': 'x', 'commitCharacters': ['(']},
+    ),
+    (
+        {'commitCharacters': ['(']},
+        {'label': 'x', 'commitCharacters': [')']},
+        None,
+        {'label': 'x', 'commitCharacters': [')']},
+    ),
+    (
+        {'commitCharacters': ['(']},
+        {'label': 'x', 'commitCharacters': [')']},
+        {'commitCharacters': 1},
+        {'label': 'x', 'commitCharacters': [')']},
+    ),
+    (
+        {'commitCharacters': ['(']},
+        {'label': 'x', 'commitCharacters': [')', '(']},
+        {'commitCharacters': 2},
+        {'label': 'x', 'commitCharacters': ['(', ')']},
+    ),
+    (
+        {'insertTextFormat': 2, 'insertTextMode': 1},
+        {'label': 'x', 'insertTextFormat': 1},
+        None,
+        {'label': 'x', 'insertTextFormat': 1, 'insertTextMode': 1},
+    ),
+    (
+        {'data': {'a': 1}},
+        {'label': 'x'},
+        None,
+        {'label': 'x', 'data': {'a': 1}},
+    ),
+    (
+        {'data': {'a': 1}},
+        {'label': 'x', 'data': {'b': 2}},
+        None,
+        {'label': 'x', 'data': {'b': 2}},
+    ),
+    (
+        {'data': {'a': 1, 'b': 0}},
+        {'label': 'x', 'data': {'b': 2}},
+        {'data': 2},
+        {'label': 'x', 'data': {'a': 1, 'b': 2}},
+    ),
+    (
+        {'data': 5},
+        {'label': 'x', 'data': {'b': 2}},
+        {'data': 2},
+        {'label': 'x', 'data': {'b': 2}},
+    ),
+    (
+        {'editRange': ER},
+        {'label': 'x'},
+        None,
+        {'label': 'x', 'textEdit': {'range': ER, 'newText': 'x'}},
+    ),
+    (
+        {'editRange': ER},
+        {'label': 'x', 'textEditText': 'y'},
+        None,
+        {'label': 'x', 'textEdit': {'range': ER, 'newText': 'y'}},
+    ),
+    (
+        {'editRange': IR},
+        {'label': 'x'},
+        None,
+        {
+            'label': 'x',
+            'textEdit': {'newText': 'x', 'insert': ER, 'replace': ER},
+        },
+    ),
+    (
+        {'editRange': ER},
+        {'label': 'x', 'textEdit': {'range': RG, 'newText': 'z'}},
+        None,
+        {'label': 'x', 'textEdit': {'range': RG, 'newText': 'z'}},
+    ),
+    ('junk', {'label': 'x'}, 'junk', {'label': 'x'}),
+]
+for defaults, item, apply, want in MAT:
+    got, lst = mat(copy.deepcopy(defaults), copy.deepcopy(item), apply)
+    assert got == want, (defaults, item, apply, got)
+    assert 'itemDefaults' not in lst and 'applyKind' not in lst, lst
+# A half InsertReplaceEdit is not one
+half = {'insert': ER, 'start': ER['start'], 'end': ER['end']}
+got, _ = mat({'editRange': half}, {'label': 'x'})
+assert got == {'label': 'x', 'textEdit': {'range': half, 'newText': 'x'}}, got
+# An empty but incomplete answer still says so
+got = com([It({'isIncomplete': True, 'items': []}, cs1)], plain_cc)
+assert got == {'isIncomplete': True, 'items': []}, got
+# Defaults are copied, not shared between items
+two = {
+    'items': [{'label': 'p'}, {'label': 'q'}],
+    'itemDefaults': {'data': {'k': []}},
+}
+two = NORMALISERS['completion'](two, cctx)
+assert two['items'][0]['data'] is not two['items'][1]['data']
+two = {
+    'items': [{'label': 'p'}, {'label': 'q'}],
+    'itemDefaults': {'commitCharacters': ['(']},
+}
+two = NORMALISERS['completion'](two, cctx)
+assert (
+    two['items'][0]['commitCharacters']
+    is not two['items'][1]['commitCharacters']
+)
+# One responder and a client that takes itemDefaults: untouched
+idc = {
+    'textDocument': {
+        'completion': {'completionList': {'itemDefaults': ['data']}}
+    }
+}
+keep = {'items': [{'label': 'x'}], 'itemDefaults': {'data': 1}}
+assert (
+    NORMALISERS['completion'](copy.deepcopy(keep), MergeCtx(CO, COSPEC, idc))
+    == keep
+)
+got, _ = mat(
+    {'data': 1}, {'label': 'x'}, ctx=MergeCtx(CO, COSPEC, idc, responders=2)
+)
+assert got == {'label': 'x', 'data': 1}, got
+got, _ = mat({'data': 1}, {'label': 'x'}, ctx=MergeCtx(CO, COSPEC, {}))
+assert got == {'label': 'x', 'data': 1}, got
+
 # hover (RA-14): blocks by rank, deduped, one MarkupContent
 HSPEC = method_spec('textDocument/hover')
 hov = MERGES['hover']
