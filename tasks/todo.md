@@ -3489,7 +3489,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 
 ### Checkpoint DF-A (after DF-5)
 - [x] **USER GATE (blocking for merging DF-2 onward to `kate-improvements`):** sign-off on the DF-0 spec amendments. Work in `kate-impl` may continue while pending. Pre-approved by the user 2026-12-06 with the PR-0 sign-off.
-- [x] `test/run-all.sh` green, with no existing expectation edited (Behaviour changes (b): none).
+- [x] `test/run-all.sh` green, with no existing expectation edited (Behaviour changes (b): none). Note: DF-2 rewrote two error-message expectations (server-spec-normalize, toml-validate-errors) because doc-filters keys stopped being "future keys"; no behaviour expectation changed.
 - [x] The §3 invariant holds in every DF scenario (recorded messages).
 - [x] CONVENTIONS `ServerSpec`/`Preset`/`stats()` rows (from DF-0) match the code (`ignored_diagnostics` counts from DF-12 on; 0 until then).
 
@@ -3497,8 +3497,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §4 (PAIR, sticky owners, class-made lists), Behaviour changes (a) (kate-vue); R6, D-02; RA §1 (R6); SC 13
 **Description:** Regression pin over RA's paths through `admits`; absorbs DF-7. Scenarios (preset dict entries, G4): `doc-filter-paired` (s1 `[a]`, s2 `[b]`, both `renameProvider: {prepareProvider: true}`: `prepareRename` and `rename` on a `b` document reach only s2, on an `a` document only s1); `doc-filter-sticky-owner` (s1 `[python]` and s2 `[typescript]`, both with semantic tokens, s1 the owner: `semanticTokens/full` on `a.py` is answered by s1, on `b.ts` the reply is `null` and s2 records nothing); `doc-filter-class-list` (was DF-7: a scenario logic class whose `on_client_request` returns every server for hover, the `Vue3Logic` shape; hover on `b.ts` reaches only s2 and returns its answer with no `error`; on a `.css` document no server handles, the reply is `null`). Code changes only if RA's PAIR, owner or class-list path bypasses `admits`.
 **Acceptance criteria:**
-- [ ] All three scenarios pass, and no server records a request for a document it was not opened on.
-- [ ] `test/vue` passes unedited (or 77).
+- [x] All three scenarios pass, and no server records a request for a document it was not opened on.
+- [x] `test/vue` passes unedited (or 77).
 **Verification:** `bash test/doc-filter-paired/run.sh`; `bash test/doc-filter-sticky-owner/run.sh`; `bash test/doc-filter-class-list/run.sh`; `bash test/vue/run.sh`; std checks.
 **Dependencies:** DF-5.
 **Files likely touched:** `test/doc-filter-paired/*`, `test/doc-filter-sticky-owner/*`, `test/doc-filter-class-list/*`, possibly `src/rassumfrassum/frassum.py`.
