@@ -27,7 +27,7 @@ from typing import Any, BinaryIO, cast
 
 from . import __version__
 from .checkschema import FINDING_CODES, SCHEMA
-from .frassum import LspLogic
+from .frassum import LspLogic, RouteTargetDead
 from .json import encode_message, read_message
 from .logsetup import protect_stdout
 from .main import build_parser as main_parser
@@ -43,6 +43,7 @@ from .rassum import (
     kill_groups,
     run_multiplexer,
 )
+from .routing import build_routes
 from .serverspec import (
     LaunchFailed,
     ServerCrashed,
@@ -54,6 +55,7 @@ from .serverspec import (
     normalize_servers,
     supported,
 )
+from .strategy import CAP_METHODS, NO_ROUTES, Routes
 from .util import LOG_INFO, LOG_SILENT, set_log_level
 
 # stderr lines kept per server in JSON, and shown in the report
@@ -228,6 +230,13 @@ def build_parser() -> argparse.ArgumentParser:
         help='as for rass',
     )
     p.add_argument('--drop-tardy', action='store_true', help='as for rass')
+    p.add_argument(
+        '--route',
+        action='append',
+        default=[],
+        metavar='FAMILY=TARGET',
+        help='as for rass',
+    )
     return p
 
 
@@ -393,6 +402,9 @@ def human_report(report: Report, colour: bool = False) -> str:
         lines.append(paint('FILES', 'bold'))
         for f in report.files:
             lines.extend(_file_lines(f))
+    if report.routes is not None:
+        lines.append(paint('ROUTES', 'bold'))
+        lines.extend(_route_lines(report.routes) or ['  none'])
     lines.append(paint('FINDINGS', 'bold'))
     for f in report.findings:
         who = f' [{f.server}]' if f.server else ''
@@ -423,6 +435,65 @@ def _file_lines(f: dict[str, Any]) -> list[str]:
         if h['ms'] is not None:
             what += f', {h["ms"]} ms'
         out.append(f'    {h["server"]}: {what}')
+    return out
+
+
+CODE_ACTION = 'textDocument/codeAction'
+
+
+def route_rows(logic: LspLogic, routes: Routes) -> list[dict[str, Any]]:
+    """The ROUTES rows (§5.3): per family, the configured route (or
+    'default') and the targets `select_targets` picks with params None,
+    from the capabilities recorded at initialize; `code` for a family
+    the logic class intercepts.  Families nobody serves and nothing
+    routes are left out.  Then one row per `code-action[KIND]` (with
+    `only: [KIND]`) and per routed extension method."""
+    rows = getattr(routes, 'rows', None)
+    configured = dict(rows()) if rows is not None else {}
+
+    def targets(method: str, params: Any) -> list[str]:
+        spec = logic.method_spec(method)
+        cands = logic.candidates(method, spec, params)
+        try:
+            return [
+                s.label
+                for s in logic.select_targets(method, spec, cands, params)
+            ]
+        except RouteTargetDead:
+            return []
+
+    out: list[dict[str, Any]] = []
+    listed: set[str] = set()
+    for method in dict.fromkeys(CAP_METHODS.values()):
+        family = logic.method_spec(method).family
+        if family is None or family in listed:
+            continue
+        listed.add(family)
+        route = configured.get(family, 'default')
+        got: list[str] | str = (
+            'code' if family in logic.intercepts else targets(method, None)
+        )
+        if got or family in configured:
+            out.append({'family': family, 'route': route, 'targets': got})
+    for key, route in configured.items():
+        if key in listed:
+            continue
+        if key.startswith('code-action[') and key.endswith(']'):
+            kind = key[len('code-action[') : -1]
+            ctx = {'diagnostics': [], 'only': [kind]} if kind != '*' else {}
+            got = targets(CODE_ACTION, {'context': ctx})
+        else:  # an extension method
+            got = targets(key, None)
+        out.append({'family': key, 'route': route, 'targets': got})
+    return out
+
+
+def _route_lines(rows: list[dict[str, Any]]) -> list[str]:
+    out = []
+    for r in rows:
+        t = r['targets']
+        shown = t if isinstance(t, str) else ', '.join(t) or '(none)'
+        out.append(f"  {r['family']}: {r['route']} -> {shown}")
     return out
 
 
@@ -591,12 +662,14 @@ async def run(report: Report, commands: list[list[str]]) -> int:
         }
         entries = list(preset.servers)
         preset_routes = getattr(preset, 'routes', None)
+        routes_source = preset.routes_source
         origins = server_origins(preset)
     else:
         base = LspLogic
         preset_routes = None
+        routes_source = ''
     if routes_section_wanted(preset_routes, getattr(opts, 'route', None)):
-        report.routes = []  # filled by preset-routing (PR-14)
+        report.routes = []  # filled once initialize has answered
     if opts.logic_class is not None:
         try:
             base = resolve_logic_class(opts.logic_class)
@@ -616,6 +689,23 @@ async def run(report: Report, commands: list[list[str]]) -> int:
     except SpecError as e:
         report.add('error', 'PRESET_IMPORT_ERROR', None, str(e))
         return 0
+    try:
+        routes, warns = build_routes(
+            preset_routes,
+            opts.route,
+            source=routes_source,
+            labels=[s.label for s in specs],
+            logic_class=base,
+        )
+    except SpecError as e:
+        if not preset_routes and opts.route:  # only --route is wrong
+            print(f'rass check: error: {e}', file=sys.stderr)
+            report.exit_code = 2
+            return 0
+        report.add('error', 'PRESET_IMPORT_ERROR', None, str(e))
+        return 0
+    for w in warns:
+        print(f'rass check: warning: {w}', file=sys.stderr)
     # --root is the children's cwd unless the spec has its own (§1)
     specs = [s if s.cwd else replace(s, cwd=opts.root) for s in specs]
     report.servers = [_new_record(i, s) for i, s in enumerate(specs)]
@@ -625,7 +715,7 @@ async def run(report: Report, commands: list[list[str]]) -> int:
     if not passed or passed[0] is not specs[0]:
         # No promotion (§3): logic classes bind servers by position
         return 0
-    session = Session(report, passed, base)
+    session = Session(report, passed, base, routes)
     return await session.run()
 
 
@@ -1081,6 +1171,7 @@ class Recorder:
         # label -> the error message logged after it
         self.null_answer: dict[str, tuple[float, list[Any]]] = {}
         self.null_then_error: dict[str, tuple[list[Any], str]] = {}
+        self.logic: LspLogic | None = None  # the live logic instance
 
     def apply_edit(self, label: str, params: Any) -> None:
         """A server asked for an edit; check refuses it (§4)."""
@@ -1240,6 +1331,10 @@ class Recorder:
 
 def make_recording_logic(base: type[LspLogic], rec: Recorder) -> type[LspLogic]:
     class RecordingLogic(base):  # observe only; SPEC-check-command §5
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            rec.logic = self
+
         async def on_server_notification(self, method, params, source):
             rec.notification(source.label, method, params)  # read-only
             return await super().on_server_notification(method, params, source)
@@ -1375,9 +1470,14 @@ class Session:
     """One live session: the real run_multiplexer and a fake client."""
 
     def __init__(
-        self, report: Report, specs: list[ServerSpec], base: type[LspLogic]
+        self,
+        report: Report,
+        specs: list[ServerSpec],
+        base: type[LspLogic],
+        routes: Routes = NO_ROUTES,
     ) -> None:
         self.report = report
+        self.routes = routes
         self.opts = report.opts
         self.specs = specs
         self.rec = Recorder(report)
@@ -1554,7 +1654,9 @@ class Session:
             args.append('--drop-tardy')
         if self.opts.stream_diagnostics:
             args.append('--stream-diagnostics')
-        return main_parser().parse_args(args)
+        out = main_parser().parse_args(args)
+        out.routes = self.routes  # built and validated in run()
+        return out
 
     def on_signal(self, signum: int) -> None:
         if not self.stop.is_set():
@@ -1613,6 +1715,8 @@ class Session:
             return
         self.send({'method': 'initialized', 'params': {}})
         self.initialized = True
+        if self.report.routes is not None and self.rec.logic is not None:
+            self.report.routes = route_rows(self.rec.logic, self.routes)
         if self.opts.settings is not None:
             self.send(
                 {

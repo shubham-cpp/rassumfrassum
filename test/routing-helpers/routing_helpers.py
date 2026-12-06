@@ -519,4 +519,37 @@ assert [s.label for s in hier.narrow(CA, None, advs)] == everyone
 assert narrowed(hier, ['quickfix'], 'textDocument/completion') == everyone
 assert narrowed(plain, ['quickfix']) == everyone
 
+
+# --- PR-14: rows() for rass check -----------------------------------------
+
+t = RouteTable(
+    parse_routes(
+        {
+            'format': 'ruff',
+            'hover': ['s2', 's1'],
+            'inlay-hints': 'none',
+            'tsserver/request': 's2',
+            'code-action': {
+                'to': 'pyrefly',
+                'kinds': {'source.fixAll': 'ruff', 'quickfix': ['a', 'b']},
+            },
+        },
+        source=SRC,
+    ),
+    LABELS,
+)
+assert t.rows() == [
+    ('format', 'ruff'),
+    ('hover', 's2,s1'),
+    ('inlay-hints', 'none'),
+    ('tsserver/request', 's2'),
+    ('code-action', 'pyrefly'),
+    ('code-action[source.fixAll]', 'ruff'),
+    ('code-action[quickfix]', 'a,b'),
+], t.rows()
+assert table({'kinds': {'*': 'all'}}).rows() == [
+    ('code-action', 'default'),
+    ('code-action[*]', 'all'),
+]
+
 print('routing-helpers: ok')

@@ -392,6 +392,26 @@ class RouteTable:
             return server.label in got
         return got != 'none'
 
+    def rows(self) -> list[tuple[str, str]]:
+        """(key, configured target) per route, for `rass check`: label
+        lists joined with ',', a kinds route as its `to` (or
+        'default') then one `code-action[KIND]` row per kind."""
+
+        def show(value: Value) -> str:
+            return value if isinstance(value, str) else ','.join(value)
+
+        out = []
+        for key, value in self.routes.items():
+            if isinstance(value, KindsRoute):
+                to = 'default' if value.to is None else show(value.to)
+                out.append((key, to))
+                out += [
+                    (f'{key}[{k}]', show(v)) for k, v in value.kinds.items()
+                ]
+            else:
+                out.append((key, show(value)))
+        return out
+
     def missing_caps(self, servers: list[Any]) -> list[str]:
         """One warning per (route, label) whose server advertises none
         of the family's capabilities (§7).  SERVERS are the running

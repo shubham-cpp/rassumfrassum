@@ -3339,9 +3339,9 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md Assumption 5, Behaviour changes (a) 6; SPEC-check-command.md §5.3 rows, `check-routes` (R12, D-12, D10); SC 10 (check part)
 **Description:** Fills the routes section whose gate and JSON shape CK-18 owns (CK-18 emits `routes: null` and ships `test/check-routes/run.sh` as `exit 77`). Implement `RouteTable.rows() -> list[tuple[str, str]]` (family or raw key → configured target, with `kinds` flattened to `code-action[source.fixAll]`), asserts in `routing_helpers.py` first. In `check.py`, for each family compute `select_targets(method, method_spec(method), candidates(method, spec, None), None)` against the capabilities recorded at `initialize`; each row is `{family, route|default, targets}`, and a family in `LspLogic.intercepts` shows `code`. Add `--route` as a pass-through flag to `rass check`. No handler calls and no `vars()` diffing. Remove the `exit 77` from `test/check-routes/run.sh` and write its assertions (preset dict entries `s1`, `s2`): run 1, preset with hover `all` and the default codeAction → hover `["s1","s2"]`, codeAction `default` with the capable targets; run 2, `--route hover=s2` → hover `["s2"]`.
 **Acceptance criteria:**
-- [ ] `rows()` asserts cover a plain label, a list, a word and `kinds`.
-- [ ] `test/check-routes` is un-skipped and passes both runs, text and `--json`.
-- [ ] `check-ok` still has `routes == null` (no routes, no `--route`).
+- [x] `rows()` asserts cover a plain label, a list, a word and `kinds`.
+- [x] `test/check-routes` is un-skipped and passes both runs, text and `--json`.
+- [x] `check-ok` still has `routes == null` (no routes, no `--route`).
 **Verification:** `bash test/routing-helpers/run.sh`; `bash test/check-routes/run.sh`; `bash test/check-ok/run.sh`; std checks.
 **Dependencies:** PR-8, CK-18.
 **Files likely touched:** `src/rassumfrassum/routing.py`, `src/rassumfrassum/check.py`, `test/check-routes/{run.sh,assert.py,preset.py,server.py}`, `test/routing-helpers/routing_helpers.py`.
