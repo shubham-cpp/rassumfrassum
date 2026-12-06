@@ -3306,7 +3306,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Scope:** S
 
 ### Checkpoint PR-B (after PR-10b)
-- [ ] `test/run-all.sh` green, with `vue`, `tslint`, `ruff-organize-imports`, `rename-routing` and `codeaction-aggregation` unedited.
+- [x] `test/run-all.sh` green, with `vue`, `tslint`, `ruff-organize-imports`, `rename-routing` and `codeaction-aggregation` unedited.
 - [ ] The PR-0 amendments were signed off at PR-A, before PR-9's code.
 - [ ] **USER GATE (non-blocking):** run `python3 spec/research/lspprobe.py '["rass","--route","format=ruff","--","pyrefly","lsp","--","ruff","server"]' "$(mktemp -d)" a.py python 0 0` against the user's real pyrefly and ruff; formatting comes from ruff. Work may continue while pending.
 
