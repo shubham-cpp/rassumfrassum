@@ -2534,8 +2534,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 ## Task RA-17: merged into CK-20 (`check-hover-sample` case 2, part 02); no commit here.
 
 ### Checkpoint RA-C (after RA-16)
-- [ ] `test/run-all.sh` green; `TIMEOUT_SCALE=2` run green (timing tasks); ruff + basedpyright report zero findings.
-- [ ] CK-20 (part 02) has landed after RA-14: `bash test/check-hover-sample/run.sh` passes both cases.
+- [x] `test/run-all.sh` green; `TIMEOUT_SCALE=2` run green (timing tasks); ruff + basedpyright report zero findings.
+- [x] CK-20 (part 02) has landed after RA-14: `bash test/check-hover-sample/run.sh` passes both cases.
 - [ ] USER GATE (non-blocking): copy `~/.config/rassumfrassum/kate-ts.py` and its helpers (unchanged `hover_to_all`) into a `mk_tmp` dir; run `spec/research/lspprobe.py` hover samples against the copy; its class-made fan-out is now merged with `hover`, and the Tailwind and vtsls hovers both appear.
 
 ## Task RA-18: Locations and references
