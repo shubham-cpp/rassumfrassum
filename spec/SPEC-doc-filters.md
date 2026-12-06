@@ -109,6 +109,9 @@ Per preset: module-level `language_aliases = {"mylang": "python"}`.
 
 Kate's mode change sends `didClose` then `didOpen`, so it gets a fresh set naturally.
 
+- **First sight.** A URI first seen on a notification other than `didOpen` (e.g. a `didChange` with no prior `didOpen`, which creates an `LspDocument`) gets its set computed lazily with the untracked rule of §4: every server whose `exclude` does not match. With no `exclude` this is every server, so legacy presets do not change.
+- **Order.** Per-document sends iterate servers in server (launch) order, filtered by `state.servers` (`[s for s in servers if id(s) in state.servers]`), never in set order.
+
 Invariant: a server never receives `didChange`, `didSave`, `willSave` or `didClose` for a URI unless its latest message for that URI was a `didOpen`.
 
 ### 4. `admits()` document clause
@@ -119,7 +122,7 @@ Adds the document clause to the base `LspLogic.admits(server, method, params)` (
 |---|---|
 | `params is None` (advertisement) or no URI in params (`workspace/*`) | `True` |
 | URI from `params.textDocument.uri`, or `params.item.uri` for `callHierarchy/*`/`typeHierarchy/*` follow-ups; URI tracked | `id(server) in state.servers` |
-| URI untracked (never opened: peek, definition preview) | `True` unless the server's `exclude` matches the URI. Language-only selectors cannot be evaluated, so fail open. |
+| URI untracked (never opened: peek, definition preview) | `True` unless the server's `exclude` matches the URI. Only `pattern`/`scheme` excludes are evaluated; an exclude filter that sets `language` is skipped (there is no languageId). Language-only selectors cannot be evaluated, so fail open. |
 
 - Resolve requests routed by stash origin are unaffected (response-aggregation).
 - With no candidates, response-aggregation replies `EMPTY[method]` (CONVENTIONS §Interfaces). This module defines no empty table and never yields `-32601`.

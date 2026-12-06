@@ -3405,8 +3405,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md OQ1, §1, §3, §4, §5, §6; CONVENTIONS `ServerSpec`, `Preset`, `run_multiplexer`, `LspLogic.stats()` rows; G6
 **Description:** Apply the "Decided" items of the DF Module notes as spec text, with the exact lines quoted in the commit message. No code. CONVENTIONS: the `ServerSpec` row gets `doc: DocConfig | None` instead of the flat `languages`/`documents`/`exclude`/`diagnostics` keys; `run_multiplexer`'s `opts` lists `no_diagnostic_filters` and `language_aliases`; the `stats()` row lists `{aggregations, stash, unknown_language_warnings, ignored_diagnostics}`. SPEC-doc-filters: §3 adds the first-sight rule (a URI first seen on a non-`didOpen` notification gets a lazily computed set using the untracked rule), and states that per-document sends iterate in server order; §4 says untracked URIs evaluate only `pattern`/`scheme` excludes and skip filters that set `language`. The safety rail text stays as is (no wildcard rejection).
 **Acceptance criteria:**
-- [ ] Every DF "Decided" note has a matching spec line; no other spec text changes.
-- [ ] User sign-off recorded at checkpoint DF-A before DF-2 lands on `kate-improvements`.
+- [x] Every DF "Decided" note has a matching spec line; no other spec text changes.
+- [x] User sign-off recorded at checkpoint DF-A before DF-2 lands on `kate-improvements`. Pre-approved by the user 2026-12-06 with the PR-0 sign-off.
 **Verification:** `git diff --stat` shows only `spec/SPEC-doc-filters.md` and `spec/CONVENTIONS.md`; std checks (smoke).
 **Dependencies:** PR-END (promoted).
 **Files likely touched:** `spec/SPEC-doc-filters.md`, `spec/CONVENTIONS.md`.
