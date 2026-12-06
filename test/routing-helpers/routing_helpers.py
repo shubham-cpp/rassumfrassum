@@ -3,6 +3,7 @@
 from rassumfrassum.routing import (
     KindsRoute,
     RouteTable,
+    merge_routes,
     parse_cli_routes,
     parse_routes,
     validate_routes,
@@ -312,5 +313,40 @@ for bad_flag in ('format', '=ruff', 'format=', '='):
         assert str(e) == f'--route {bad_flag}: --route expects FAMILY=TARGET', e
     else:
         raise AssertionError(bad_flag)
+
+
+# --- PR-8: CLI > preset, per key -----------------------------------------
+
+pre = parse_routes(
+    {
+        'format': 'ruff',
+        'rename': 'pyrefly',
+        'code-action': {'to': 'pyrefly', 'kinds': {'source': 'ruff'}},
+    },
+    source=SRC,
+)
+cli = parse_routes(parse_cli_routes(['rename=ruff', 'hover=all']), source='c')
+got = merge_routes(pre, cli)
+assert got == {
+    'format': 'ruff',
+    'rename': 'ruff',
+    'code-action': KindsRoute(to='pyrefly', kinds={'source': 'ruff'}),
+    'hover': 'all',
+}, got
+# A CLI code-action=X replaces 'to' and keeps the preset's kinds
+got = merge_routes(
+    pre, parse_routes({'code-action': ['ruff', 'pyrefly']}, source='c')
+)
+assert got['code-action'] == KindsRoute(
+    to=('ruff', 'pyrefly'), kinds={'source': 'ruff'}
+), got
+# ... and is a plain entry when the preset has no long form
+got = merge_routes({'code-action': 'ruff'}, {'code-action': 'pyrefly'})
+assert got == {'code-action': 'pyrefly'}, got
+assert merge_routes({}, {}) == {}
+# A long form on both sides: the CLI one wins whole
+new = KindsRoute(to=None, kinds={'quickfix': 'ruff'})
+assert merge_routes(pre, {'code-action': new})['code-action'] is new
+assert pre['code-action'].to == 'pyrefly'  # inputs untouched
 
 print('routing-helpers: ok')

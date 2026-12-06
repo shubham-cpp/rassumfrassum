@@ -32,4 +32,10 @@ def logic_class():
     return HoverLogic if CASE == 'intercepted' else LspLogic
 
 
-routes = {**CASES, **WARNINGS}[CASE][0]
+ROUTES = {**CASES, **WARNINGS}[CASE][0]
+if CASE == 'fn-list':
+
+    def routes():
+        return ROUTES
+else:
+    routes = ROUTES

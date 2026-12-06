@@ -3265,8 +3265,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §1 (precedence, `routes()`), §9 (`routes()` not returning a dict); SC 9
 **Description:** Add a pure `merge_routes(preset, cli)` that merges per key, where a CLI `code-action=X` replaces `to` and keeps the preset's `kinds`, with asserts first. `preset.py` accepts `routes()` returning a dict (error otherwise). Scenario `preset-routes`: a preset `routes()` plus CLI `--route rename=s1` → the CLI wins its key, the preset wins the others, and RA defaults apply elsewhere.
 **Acceptance criteria:**
-- [ ] `merge_routes` asserts include the `code-action` `to`/`kinds` case.
-- [ ] `preset-routes` passes. A `routes()` returning a list exits 2 (row added to `route-validation`).
+- [x] `merge_routes` asserts include the `code-action` `to`/`kinds` case.
+- [x] `preset-routes` passes. A `routes()` returning a list exits 2 (row added to `route-validation`).
 **Verification:** `bash test/preset-routes/run.sh`; `bash test/route-validation/run.sh`; `bash test/routing-helpers/run.sh`; std checks.
 **Dependencies:** PR-7.
 **Files likely touched:** `src/rassumfrassum/routing.py`, `src/rassumfrassum/preset.py`, `test/preset-routes/*`, `test/route-validation/*`, `test/routing-helpers/routing_helpers.py`.

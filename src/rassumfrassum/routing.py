@@ -330,6 +330,21 @@ def parse_cli_routes(flags: list[str]) -> dict[str, str | list[str]]:
     return out
 
 
+def merge_routes(
+    preset: dict[str, Value | KindsRoute], cli: dict[str, Value | KindsRoute]
+) -> dict[str, Value | KindsRoute]:
+    """PRESET routes overridden per key by CLI ones.  A CLI value for a
+    preset long-form `code-action` replaces its `to` and keeps its
+    `kinds`.  Neither input is changed."""
+    out = dict(preset)
+    for key, value in cli.items():
+        old = out.get(key)
+        if isinstance(old, KindsRoute) and not isinstance(value, KindsRoute):
+            value = KindsRoute(to=value, kinds=old.kinds)
+        out[key] = value
+    return out
+
+
 def build_routes(
     raw: Any,
     cli: list[str] | None = None,
@@ -347,7 +362,9 @@ def build_routes(
         return NO_ROUTES, []
     parsed = {} if raw is None else parse_routes(raw, source=source)
     if cli:
-        parsed.update(parse_routes(parse_cli_routes(cli), source='--route'))
+        parsed = merge_routes(
+            parsed, parse_routes(parse_cli_routes(cli), source='--route')
+        )
         source = f'{source} + --route' if raw is not None else '--route'
     warns = validate_routes(
         parsed,

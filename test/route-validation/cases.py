@@ -2,6 +2,8 @@
 (exit 2, no server launched), WARNINGS start the session."""
 
 CASES = {
+    # bad.py turns this one into `def routes(): return [...]`
+    'fn-list': (['format', 's1'], 'routes must be a dict'),
     'unknown-family': ({'formating': 's1'}, "unknown route key 'formating'"),
     'raw-known': (
         {'textDocument/prepareRename': 's1'},

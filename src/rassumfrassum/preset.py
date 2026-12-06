@@ -207,11 +207,17 @@ def load_preset(name_or_path: str) -> Preset:
                 f'LspLogic, got {logic_class!r}'
             )
 
+    # `routes` is a dict or a function returning one; parse_routes
+    # rejects anything else.
+    routes = getattr(module, 'routes', None)
+    if callable(routes):
+        routes = routes()
+
     return Preset(
         servers=servers,
         logic_class=logic_class,
         path=path,
         path_prepend=path_prepend,
-        routes=getattr(module, 'routes', None),
+        routes=routes,
         routes_source=f'preset {where}',
     )
