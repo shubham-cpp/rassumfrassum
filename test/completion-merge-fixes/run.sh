@@ -10,4 +10,7 @@ cd "$(dirname "$0")"
 "$PYTHON" ../yoyo.py ./client.py --rass-- \
     -- "$PYTHON" ./server.py --name s1 \
     -- "$PYTHON" ./server.py --name s2
+# [emacs] One responder, a client that takes itemDefaults
+MODE=single "$PYTHON" ../yoyo.py ./client.py --rass-- \
+    -- "$PYTHON" ./server.py --name s1 --own
 echo "completion-merge-fixes: ok"

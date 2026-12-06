@@ -970,6 +970,64 @@ st.new_generation(DIAG)  # diag keeps 2
 assert st.lookup(t2) is None
 # Tokens are never reused
 assert st.wrap({}, s1, DIAG)['$rass'] > t2['$rass']
+# A shared token (itemDefaults.data) keeps its snapshot on resolve
+sh = st.wrap({'data': 1}, s1, DIAG, shared=True)
+st.update(sh, {'label': 'r', 'detail': 'd', 'data': 2})
+assert st.lookup(sh).item == {'data': 1} and st.lookup(sh).data == 1
+own = st.wrap({'data': 1}, s1, DIAG)
+st.update(own, {'label': 'r', 'data': 2})
+assert st.lookup(own).item == {'label': 'r', 'data': 2}
+
+# RA-31 [emacs]: one responder, a client taking itemDefaults
+ic = {
+    'textDocument': {
+        'completion': {'completionList': {'itemDefaults': ['data']}}
+    }
+}
+il31 = make_logic([srv('c1', completionProvider={'resolveProvider': True})])
+il31.client_caps = ic
+(c31,) = il31.ordered
+CPAR = {'textDocument': {'uri': 'file:///c.py'}}
+lst = {
+    'items': [
+        {'label': 'a'},
+        {'label': 'b', 'data': 5},
+        {'label': 'c', 'command': 'x'},
+    ],
+    'itemDefaults': {'data': {'d': 1}, 'editRange': RG},
+}
+got, err = il31.process_responses(CO, [PayloadItem(lst, c31, False)], CPAR)
+assert not err and got['itemDefaults']['editRange'] == RG, got
+tok = got['itemDefaults']['data']
+e31 = il31.resolve_stash.lookup(tok)
+assert (
+    e31 is not None
+    and e31.shared
+    and e31.data == {'d': 1}
+    and e31.server is c31
+)
+a31, b31, c31i = got['items']
+assert a31 == {'label': 'a'}, a31
+assert il31.resolve_stash.lookup(b31['data']).data == 5
+assert c31i == {'label': 'c', 'command': 'x'}, c31i
+# The defaulted item's resolve carries the default's original data
+sent = asyncio.run(
+    il31.process_request(
+        'completionItem/resolve', {'label': 'a', 'data': tok}, c31
+    )
+)
+assert sent == {'label': 'a', 'data': {'d': 1}}, sent
+# Without a data default every item is wrapped as before
+lst = {'items': [{'label': 'a'}], 'itemDefaults': {'editRange': RG}}
+got, _ = il31.process_responses(CO, [PayloadItem(lst, c31, False)], CPAR)
+assert il31.resolve_stash.lookup(got['items'][0]['data']).data is MISSING
+# Kate (no itemDefaults support): materialised, each item its own token
+il31.client_caps = {}
+lst = {'items': [{'label': 'a'}], 'itemDefaults': {'data': {'d': 1}}}
+got, _ = il31.process_responses(CO, [PayloadItem(lst, c31, False)], CPAR)
+assert 'itemDefaults' not in got
+e31 = il31.resolve_stash.lookup(got['items'][0]['data'])
+assert not e31.shared and e31.data == {'d': 1}
 
 
 # RA-25: executeCommand map by rank, collision warning, tombstones

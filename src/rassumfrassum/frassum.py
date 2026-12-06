@@ -1257,12 +1257,22 @@ class LspLogic:
             for i in ok:
                 p = i.payload
                 elems = p.get('items') if isinstance(p, dict) else p
+                # [emacs] A passed-through itemDefaults.data is one
+                # token; items without data inherit it (SPEC-RA §6.1)
+                dflt = p.get('itemDefaults') if isinstance(p, dict) else None
+                inherit = isinstance(dflt, dict) and 'data' in dflt
+                if inherit and isinstance(dflt, dict):
+                    dflt['data'] = stash.wrap(
+                        {'data': dflt['data']}, i.server, scope, shared=True
+                    )
                 for x in elems if isinstance(elems, list) else []:
                     if not isinstance(x, dict):
                         continue
                     self._record_command(x, i.server)
                     # A bare Command has no data to resolve
-                    if not isinstance(x.get('command'), str):
+                    if not isinstance(x.get('command'), str) and (
+                        'data' in x or not inherit
+                    ):
                         x['data'] = stash.wrap(x, i.server, scope)
         elif _token_routed(method, params):
             token = params.get('data')

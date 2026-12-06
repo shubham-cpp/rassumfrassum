@@ -2719,7 +2719,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §6.1 single-responder case (the only [emacs] part, RA-0 (e)) (+ A-n3, Behaviour change 11)
 **Description:** One responder and a client that declares `itemDefaults`: pass `itemDefaults` through, tokenise `itemDefaults.data` once, leave data-less items unwrapped. Materialisation (several responders or no client support) is RA-21.
 **Acceptance criteria:**
-- [ ] `completion-merge-fixes` gains: one server, client declares `itemDefaults` → passed through with a tokenised `data`; resolving a defaulted item reaches the server with the default's original `data`.
+- [x] `completion-merge-fixes` gains: one server, client declares `itemDefaults` → passed through with a tokenised `data`; resolving a defaulted item reaches the server with the default's original `data`.
 **Verification:** `bash test/completion-merge-fixes/run.sh`; `bash test/merge-unit/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-21
 **Files likely touched:** `src/rassumfrassum/merge.py`, `src/rassumfrassum/frassum.py`, `test/completion-merge-fixes/` (client, server), `test/merge-unit/check.py`.

@@ -57,6 +57,7 @@ class StashEntry:
     server: Any
     scope: Scope
     generation: int
+    shared: bool = False  # an itemDefaults.data token, many items' own
 
 
 class ResolveStash:
@@ -80,15 +81,18 @@ class ResolveStash:
             self._evict(gens.popleft())
         return gen
 
-    def wrap(self, item: Any, server: Any, scope: Scope) -> dict:
+    def wrap(
+        self, item: Any, server: Any, scope: Scope, shared: bool = False
+    ) -> dict:
         """Stash ITEM from SERVER in SCOPE's newest generation (opened
-        if SCOPE has none); return its token."""
+        if SCOPE has none); return its token.  SHARED: the token
+        stands for many items, so a resolve never updates it."""
         gens = self._scopes.get(scope)
         gen = gens[-1] if gens else self.new_generation(scope)
         n = next(self._tokens)
         data = item.get('data', MISSING) if isinstance(item, dict) else MISSING
         self._entries[n] = StashEntry(
-            copy.deepcopy(item), copy.deepcopy(data), server, scope, gen
+            copy.deepcopy(item), copy.deepcopy(data), server, scope, gen, shared
         )
         self._members[gen].append(n)
         return {TOKEN_KEY: n}
@@ -100,8 +104,9 @@ class ResolveStash:
         return None if n is None else self._entries.get(n)
 
     def update(self, data: Any, item: Any) -> None:
-        """Replace the snapshot under token DATA with resolved ITEM."""
-        if (e := self.lookup(data)) is not None:
+        """Replace the snapshot under token DATA with resolved ITEM,
+        unless the token is shared."""
+        if (e := self.lookup(data)) is not None and not e.shared:
             e.item = copy.deepcopy(item)
             e.data = copy.deepcopy(
                 item.get('data', MISSING) if isinstance(item, dict) else MISSING
