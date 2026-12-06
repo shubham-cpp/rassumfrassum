@@ -2234,8 +2234,8 @@ CK-19: merged into PR-14 (part 04; E-13/F-7).
 - An additive scenario case once hover fans out to every hover-capable server. This task replaces RA-17 (deleted in part 03); RA's Dependencies point here.
 - No `check.py` change is expected. If one is needed, the step-2 recorder was wrong.
 **Acceptance criteria:**
-- [ ] Case 2: s1 answers hover, and s2 (with `hoverProvider`) returns an error. s1 is `kind: result` with `chars > 0`, and s2 is `error` with `REQUEST_ERROR`.
-- [ ] Case 1 and the CK-11b runs are unchanged.
+- [x] Case 2: s1 answers hover, and s2 (with `hoverProvider`) returns an error. s1 is `kind: result` with `chars > 0`, and s2 is `error` with `REQUEST_ERROR`.
+- [x] Case 1 and the CK-11b runs are unchanged.
 **Verification:** std with `bash test/check-hover-sample/run.sh`.
 **Dependencies:** CK-11b, RA-14 (hover merges across capable servers)
 **Files likely touched:** `test/check-hover-sample/{run.sh,assert.py,server.py}`.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # The hover sample: per targeted server result/error/timeout, the rest
-# not-routed; --position; FILE_SKIPPED; the --files form
+# not-routed; two hover servers (CK-20); --position; FILE_SKIPPED; the --files form
 cd "$(dirname "$0")"
 . ../env.sh
 
@@ -29,6 +29,7 @@ check human 1 "$PWD/toys.py" sample.py
 check position 1 --json --position 3:5 "$PWD/toys.py" sample.py
 CHECK_HS_MODE=silent check silent 0 --json --settle-ms "$(scaled_ms 500)" \
     "$PWD/toys.py" sample.py
+CHECK_HS_MODE=pair check pair 1 --json "$PWD/toys.py" sample.py
 printf '# caf\xe9: Latin-1, not UTF-8\nVALUE = 1\n' >"$dir/latin1.py"
 CHECK_HS_MODE=null check null 1 --json "$PWD/toys.py" sample.py
 check latin1 0 --json "$PWD/toys.py" "$dir/latin1.py"

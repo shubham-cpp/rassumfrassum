@@ -1,6 +1,9 @@
 """Preset for check-hover-sample.  CHECK_HS_MODE: error (s1 answers
-hover with an error), silent (s1 never answers hover) or null (s1
-answers null and s2's binary is missing).  s2 has no hoverProvider.  Each server records to CHECK_HS_RECORD_DIR/LABEL.jsonl."""
+hover with an error), silent (s1 never answers hover), null (s1
+answers null and s2's binary is missing) or pair (s1 answers hover,
+s2 has hoverProvider and answers it with an error).  Otherwise s2 has
+no hoverProvider.  Each server records to
+CHECK_HS_RECORD_DIR/LABEL.jsonl."""
 
 import os
 import sys
@@ -18,6 +21,14 @@ def _cmd(label, *extra):
 
 def servers():
     s1 = _cmd('s1', '--name', 'alpha')
+    if MODE == 'pair':
+        return [
+            {'name': 's1', 'cmd': s1},
+            {
+                'name': 's2',
+                'cmd': _cmd('s2', '--name', 'beta', '--hover-error'),
+            },
+        ]
     s1.append(
         {'error': '--hover-error', 'silent': '--silent'}.get(
             MODE, '--hover-null'

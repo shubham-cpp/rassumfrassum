@@ -101,6 +101,14 @@ assert f['hover'] == [{'server': 's1', 'ms': h['s1']['ms'], 'kind': 'null',
                        'chars': None}], f  # fmt: skip
 assert isinstance(h['s1']['ms'], int), h
 
+# 3c. Two hover-capable servers (CK-20): s1 answers, s2 errors
+r = load('pair')
+f, h = hovers(r)
+assert h['s1']['kind'] == 'result' and h['s1']['chars'] > 0, h
+assert h['s2']['kind'] == 'error', h
+assert ('REQUEST_ERROR', 's2', 'error') in codes(r), codes(r)
+assert methods('pair', 's2').count('textDocument/hover') == 1
+
 # 4. A non-UTF-8 FILE
 r = load('latin1')
 (f,) = r['files']
