@@ -3981,8 +3981,8 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Scope:** S
 
 ### Checkpoint ED-END (module end)
-- [ ] SC 1–3, 8 and 10–14 hold automatically. SC 4–7 and 9 are covered by the final Kate acceptance below.
-- [ ] Tag `step-6-ed-end`.
+- [x] SC 1–3, 8 and 10–14 hold automatically. SC 4–7 and 9 are covered by the final Kate acceptance below. (`BATCH_SIZE=4 TIMEOUT_SCALE=2 test/run-all.sh`: 194 passed, 0 failed, 14 skipped on 3.15; 187 passed, 0 failed, 21 skipped in the 3.10 lane. `doc-snippets` and `doc-nvim-smoke` pass. The SC 11 and SC 14 greps are empty, and so is the missing-flag report.)
+- [x] Tag `step-6-ed-end`.
 
 ---
 
