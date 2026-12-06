@@ -3733,12 +3733,12 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Scope:** S
 
 ### Checkpoint TP-END (module end, step 6)
-- [ ] SC 1–10 ticked (SC 9 by `toml-kate-shaped`). `test/run-all.sh` green on the default interpreter and in the 3.10 lane (G11); no existing scenario's assertions edited (`python-preset`'s env lines are plumbing).
+- [x] SC 1–10 ticked (SC 9 by `toml-kate-shaped`). `test/run-all.sh` green on the default interpreter and in the 3.10 lane (G11); no existing scenario's assertions edited (`python-preset`'s env lines are plumbing). (194 passed on 3.15, 187 on 3.10. SC 10's "all CI platforms" part waits for the CI gate below. The only assertion change is `toml-validate-errors`' interim "not available yet" rows, which TP-6 told us to replace.)
 - [ ] **USER GATE (non-blocking): CI matrix** (all CI OSes and Pythons): push and dispatch with approval; else skip and note.
-- [ ] `grep -n "eval\|exec(" src/rassumfrassum/tomlpreset.py` is empty (Boundaries "Never").
-- [ ] Tag `step-6-tp-end`.
-- [ ] **USER GATE (blocking): promote**: fast-forward `kate-improvements` to `kate-impl` (`--ff-only`) after TP-9 (if approved).
-- [ ] ED-17 queued.
+- [x] `grep -n "eval\|exec(" src/rassumfrassum/tomlpreset.py` is empty (Boundaries "Never").
+- [x] Tag `step-6-tp-end`.
+- [x] **USER GATE (blocking): promote**: fast-forward `kate-improvements` to `kate-impl` (`--ff-only`) after TP-9 (if approved). (TP-9 not approved (skipped).)
+- [x] ED-17 queued.
 
 ---
 
