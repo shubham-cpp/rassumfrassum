@@ -3351,7 +3351,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md Testing Strategy (`python-routes-real`); user story "Kate Python"
 **Description:** Scenario `python-routes-real` with the kate-python acceptance-example routes in a scenario-local preset (bundled-style, no user paths). Assert that organize-imports and formatting come from ruff and rename comes from pyrefly. `exit 77` when `pyrefly` or `ruff` is missing.
 **Acceptance criteria:**
-- [ ] The scenario passes locally with both servers installed, and exits 77 without them.
+- [x] The scenario passes locally with both servers installed, and exits 77 without them.
 **Verification:** `bash test/python-routes-real/run.sh`; std checks.
 **Dependencies:** PR-10b.
 **Files likely touched:** `test/python-routes-real/{run.sh,client.py,preset.py,fixture/*}`.
