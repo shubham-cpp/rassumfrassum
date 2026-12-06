@@ -3382,7 +3382,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md SC 10, Acceptance examples; E-37
 **Description:** Required toy proof of SC 10, independent of the optional PR-16. Scenario `route-kate-shaped`: two scenario presets whose dict entries carry the real labels but launch toy servers with matching capabilities: `kate-python-shaped.py` (`pyrefly`, `ruff`) with the kate-python acceptance routes, and `kate-ts-shaped.py` (`vtsls`, `vscode-eslint-language-server`) with the kate-ts routes. Assert `rass check ./kate-python-shaped.py` and `./kate-ts-shaped.py` exit 0, print the routes section with every route, and print no route warning; `--json` `routes` lists the same rows.
 **Acceptance criteria:**
-- [ ] `route-kate-shaped` passes for both presets.
+- [x] `route-kate-shaped` passes for both presets.
 **Verification:** `bash test/route-kate-shaped/run.sh`; std checks.
 **Dependencies:** PR-14, PR-10b.
 **Files likely touched:** `test/route-kate-shaped/{run.sh,server.py,kate-python-shaped.py,kate-ts-shaped.py}`.
