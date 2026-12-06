@@ -121,6 +121,59 @@ def check_record_and_pid() -> None:
     assert lines[-1] == {'exit': 0}, lines[-1]
 
 
+def check_publish_did_and_record() -> None:
+    """DF-3a: --publish-did text, and --record logs textDocument/* notes."""
+    rec = TMP / 'did.jsonl'
+    toy = Toy('--name', 'sX', '--record', str(rec), '--publish-did')
+    toy.initialize()
+    uri = 'file:///tmp/a.py'
+    toy.notify(
+        'textDocument/didOpen',
+        {
+            'textDocument': {
+                'uri': uri,
+                'languageId': 'python',
+                'version': 1,
+                'text': '',
+            }
+        },
+    )
+    pub = toy.read(scaled_timeout(5)) or {}
+    assert pub.get('method') == 'textDocument/publishDiagnostics', pub
+    msgs = [d['message'] for d in pub['params']['diagnostics']]
+    assert msgs == [f'sX saw {uri} lang=python v=1'], msgs
+    toy.notify(
+        'textDocument/didChange',
+        {
+            'textDocument': {'uri': uri, 'version': 2},
+            'contentChanges': [{'text': 'x'}],
+        },
+    )
+    pub = toy.read(scaled_timeout(5)) or {}
+    msgs = [d['message'] for d in pub['params']['diagnostics']]
+    assert msgs == [f'sX saw {uri} lang=python v=2'], msgs
+    td = {'textDocument': {'uri': uri}}
+    toy.notify('textDocument/willSave', {**td, 'reason': 1})
+    toy.notify('textDocument/didSave', td)
+    toy.notify('textDocument/didClose', td)
+    sid = toy.request('shutdown')
+    assert (toy.read(scaled_timeout(5)) or {}).get('id') == sid
+    assert toy.close() == 0
+    seen = [
+        r['method']
+        for r in read_record(str(rec))
+        if r.get('dir') == 'in'
+        and r.get('method', '').startswith('textDocument/')
+    ]
+    assert seen == [
+        'textDocument/didOpen',
+        'textDocument/didChange',
+        'textDocument/willSave',
+        'textDocument/didSave',
+        'textDocument/didClose',
+    ], seen
+
+
 def check_no_hover_override() -> None:
     toy = Toy('--no-hover')
     reply = toy.initialize()
@@ -246,6 +299,7 @@ def kill(pid: int) -> None:
 def main() -> None:
     checks = [
         check_record_and_pid,
+        check_publish_did_and_record,
         check_no_hover_override,
         check_crash_on,
         check_stall_stdin,

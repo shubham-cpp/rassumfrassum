@@ -371,6 +371,38 @@ async def _run_toy_server_async(
             log(name, f"exiting after replying to {method}")
             opts.crash(0)
 
+    langs: dict[str, str] = {}  # uri -> languageId, for --publish-did
+
+    async def publish_did(method: str, params: JSON) -> None:
+        doc = params.get('textDocument') or {}
+        uri = doc.get('uri', '')
+        if method == 'textDocument/didOpen':
+            langs[uri] = doc.get('languageId', '')
+        text = (
+            f"{name} saw {uri} lang={langs.get(uri, '')} v={doc.get('version')}"
+        )
+        note = {
+            'jsonrpc': '2.0',
+            'method': 'textDocument/publishDiagnostics',
+            'params': {
+                'uri': uri,
+                'version': doc.get('version'),
+                'diagnostics': [
+                    {
+                        'range': {
+                            'start': {'line': 0, 'character': 0},
+                            'end': {'line': 0, 'character': 1},
+                        },
+                        'severity': 3,
+                        'message': text,
+                        'source': name,
+                    }
+                ],
+            },
+        }
+        opts.record_msg('out', note)
+        await write_message(writer, note)
+
     async def handle_async_request(
         msg_id: int, method: str, params: JSON | None, handler
     ):
@@ -474,6 +506,11 @@ async def _run_toy_server_async(
 
             # Handle notifications (messages without id)
             elif method and msg_id is None:
+                if opts.publish_did and method in (
+                    'textDocument/didOpen',
+                    'textDocument/didChange',
+                ):
+                    await publish_did(method, params or {})
                 if method == 'exit' and opts.ignore_exit:
                     log(name, "Ignoring exit (--ignore-exit)")
                 elif method == 'exit' and opts.waits_for_exit:
@@ -605,6 +642,12 @@ def toy_options(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         '(implies --lsp-exit)',
     )
     g.add_argument(
+        '--publish-did',
+        action='store_true',
+        help='on didOpen/didChange, publish one diagnostic '
+        '"<name> saw <uri> lang=<id> v=<version>" (DF-3a)',
+    )
+    g.add_argument(
         '--spawn-grandchild',
         action='store_true',
         help='at start, spawn a 600 s sleeper and append its pid to --pid-file',
@@ -632,6 +675,7 @@ class _ToyOpts:
         self.ignore_exit: bool = bool(get('ignore_exit', False))
         self.silent: bool = bool(get('silent', False))
         self.spawn_grandchild: bool = bool(get('spawn_grandchild', False))
+        self.publish_did: bool = bool(get('publish_did', False))
         self.waits_for_exit = self.lsp_exit or self.silent or self.ignore_exit
 
     def _append(self, obj: JSON) -> None:

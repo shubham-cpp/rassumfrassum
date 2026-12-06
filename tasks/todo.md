@@ -3438,7 +3438,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md Testing Strategy (fake server); G10
 **Description:** Split from DF-3 (F-21). If harness H lacks them, add to `test2.py`'s shared toy server: `--publish-did` (with the existing `--name N`) publishing `"<N> saw <uri> lang=<id> v=<ver>"` on `didOpen`/`didChange`, and recording of every `textDocument/*` notification (incl. `willSave`) via `--record`. Add the rows to the UF harness flags table. A pure self-check in `test/toy-harness/` (or the existing harness self-test) asserts the published text and the recorded methods. No product code.
 **Acceptance criteria:**
-- [ ] The harness self-test passes; the flags table lists the new flags with "DF-3a".
+- [x] The harness self-test passes; the flags table lists the new flags with "DF-3a".
 **Verification:** the harness self-test's `run.sh`; std checks.
 **Dependencies:** DF-0 (can run beside DF-1/DF-2).
 **Files likely touched:** `src/rassumfrassum/test2.py`, the harness self-test dir, `tasks/parts/01.md` harness table row (owned by the parent at reassembly; note it in the commit message if the table lives in `tasks/`).
