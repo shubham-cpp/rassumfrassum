@@ -2689,10 +2689,10 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Scope:** M
 
 ### Checkpoint RA-E (after RA-28b): non-[emacs] scope complete
-- [ ] `test/run-all.sh` green; ruff + basedpyright report zero findings.
-- [ ] 3.10 lane green (G11): `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh`.
-- [ ] `grep -n "_stash_data\|stashed_items\|lean_id" src` is empty.
-- [ ] SC 1–18 walked through, except [emacs] cases.
+- [x] `test/run-all.sh` green; ruff + basedpyright report zero findings.
+- [x] 3.10 lane green (G11): `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh`.
+- [x] `grep -n "_stash_data\|stashed_items\|lean_id" src` is empty.
+- [x] SC 1–18 walked through, except [emacs] cases. — SC 17 (lspprobe and Kate) is RA-END's USER GATE; `ruff-codeaction-kate-shape` (SC 15) run with `.venv/bin` on PATH, as it skips without ruff there.
 
 ## Task RA-29: [emacs] Echoed diagnostic tokens go only to their owner (droppable)
 **Spec:** RA §8 rule 1 (+ A-Q3)
