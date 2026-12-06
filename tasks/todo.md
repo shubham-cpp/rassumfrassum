@@ -3287,8 +3287,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §3 (request side, `codeActionKinds` overlap as amended in PR-0); RA §1 step 2 (unchanged); SC 6 (request part)
 **Description:** Split from the old PR-10 (F-21). Scenario `codeaction-kinds` first, request phase only: s1 and s2 (preset dict entries) both offer `source.fixAll` and `source.organizeImports`, with `kinds` → s2. Assert that `only:["source.organizeImports"]` reaches s2 only, and that a server whose advertised `codeActionKinds` do not overlap `only` is not sent the request while a `kinds` route is active. Wire `word()` with `context.only`, and put the overlap filter inside the route override in `select_targets` (no RA prefilter; with no `kinds` route the filter does not run).
 **Acceptance criteria:**
-- [ ] The `codeaction-kinds` request phase passes.
-- [ ] `codeaction-aggregation` and `ruff-organize-imports` pass unedited (no `kinds` route, so no filtering).
+- [x] The `codeaction-kinds` request phase passes.
+- [x] `codeaction-aggregation` and `ruff-organize-imports` pass unedited (no `kinds` route, so no filtering).
 **Verification:** `bash test/codeaction-kinds/run.sh`; `bash test/codeaction-aggregation/run.sh`; `bash test/ruff-organize-imports/run.sh`; std checks.
 **Dependencies:** PR-9, PR-3.
 **Files likely touched:** `src/rassumfrassum/routing.py`, `src/rassumfrassum/frassum.py` (`select_targets` route override only), `test/codeaction-kinds/{run.sh,client.py,server.py,preset.py}`.

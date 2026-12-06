@@ -482,4 +482,41 @@ assert plain.request_targets(['source']) is None
 # Non-dict items are kept
 assert hier.keeps(CA, Srv('ruff'), None)
 
+
+# --- PR-10: codeActionKinds overlap (§3 request side) -------------------
+
+
+class Adv:
+    def __init__(self, label, provider):
+        self.label, self.caps = label, {'codeActionProvider': provider}
+
+
+advs = [
+    Adv('a', {'codeActionKinds': ['source.fixAll.ruff']}),
+    Adv('b', {'codeActionKinds': ['source']}),
+    Adv('c', {'codeActionKinds': ['quickfix']}),
+    Adv('d', True),  # no kinds advertised: always kept
+    Adv('e', {'codeActionKinds': []}),
+    Adv('f', {'codeActionKinds': 'quickfix'}),  # malformed: as none
+]
+
+
+def narrowed(t, kinds, method=CA):
+    return [s.label for s in t.narrow(method, only(*kinds), advs)]
+
+
+assert narrowed(hier, ['source.fixAll']) == ['a', 'b', 'd', 'f']
+assert narrowed(hier, ['quickfix', 'source.organizeImports']) == [
+    'b',
+    'c',
+    'd',
+    'f',
+]
+assert narrowed(hier, ['source.fixAllX']) == ['b', 'd', 'f']
+# No `only`, another method, or no kinds route: unchanged
+everyone = ['a', 'b', 'c', 'd', 'e', 'f']
+assert [s.label for s in hier.narrow(CA, None, advs)] == everyone
+assert narrowed(hier, ['quickfix'], 'textDocument/completion') == everyone
+assert narrowed(plain, ['quickfix']) == everyone
+
 print('routing-helpers: ok')

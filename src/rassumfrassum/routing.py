@@ -268,6 +268,14 @@ def _only(params: JSON | None) -> list[str] | None:
     return None
 
 
+def _advertised_kinds(server: Any) -> list[str] | None:
+    """SERVER's advertised `codeActionKinds`, None if it lists none."""
+    caps = getattr(server, 'caps', None)
+    opts = caps.get('codeActionProvider') if isinstance(caps, dict) else None
+    kinds = opts.get('codeActionKinds') if isinstance(opts, dict) else None
+    return kinds if isinstance(kinds, list) else None
+
+
 class RouteTable:
     """A validated routes dict as RA's `Routes` (§2).  LABELS are the
     servers in launch order (`all` inside `kinds`)."""
@@ -408,6 +416,22 @@ class RouteTable:
                         f'advertise {caps[0]}'
                     )
         return out
+
+    def narrow(
+        self, method: str, params: JSON | None, servers: list[Any]
+    ) -> list[Any]:
+        """SERVERS whose advertised `codeActionKinds` overlap an entry
+        of `context.only`, or that advertise none (§3 request side).
+        Only while a kinds route is active; else SERVERS unchanged."""
+        only = _only(params)
+        if self._kinds is None or method != CA_METHOD or only is None:
+            return servers
+        return [
+            s
+            for s in servers
+            if (kinds := _advertised_kinds(s)) is None
+            or any(_within(a, o) or _within(o, a) for a in kinds for o in only)
+        ]
 
     def keeps(self, method: str, server: Any, item: JSON) -> bool:
         """Response side (§3): False for a code action from SERVER that

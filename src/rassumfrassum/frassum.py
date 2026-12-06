@@ -671,6 +671,9 @@ class LspLogic:
             targets = self._apply_word(word, spec, cands)
         else:
             targets = self._default_targets(method, spec, cands, params)
+        if (narrow := getattr(self.routes, 'narrow', None)) is not None:
+            # codeActionKinds overlap, while a kinds route is active
+            targets = narrow(method, params, targets)
         if spec.prefilter and len(targets) > 1 and params is not None:
             targets = PREFILTERS[spec.prefilter](targets, params)
         return targets
