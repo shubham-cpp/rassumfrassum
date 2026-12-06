@@ -3045,12 +3045,12 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Scope:** S
 
 ### Checkpoint CI-END: module done
-- [ ] `test/run-all.sh` green with all 25 CI scenarios (the 24 spec'd plus `crash-notify`); ruff + basedpyright report zero findings; SC 1–11 walked through.
-- [ ] Tag `step-4-end` on `kate-impl` (G5).
+- [x] `test/run-all.sh` green with all 25 CI scenarios (the 24 spec'd plus `crash-notify`); ruff + basedpyright report zero findings; SC 1–11 walked through. (161 passed on 3.15, 156 on 3.10, std rc 0. Every scenario named in SC 1–11 exists and passes, except `dead-label-route`, which preset-routing (step 5) adds. SC 10: since `step-3-end` only `drop-tardy-response` and `hung-server-fatal` changed among existing scenarios, both §6 rows.)
+- [x] Tag `step-4-end` on `kate-impl` (G5).
 - [ ] USER GATE (non-blocking): Kate 26.08.3 on the `kate-impl` build: `kate-python` `pkill -9 -f 'ruff server'` (hover works, ruff diagnostics vanish, one warning); `kate-vue` `pkill -9 -f vtsls` (nothing hangs); `pkill -9 pyrefly` (one Error, Kate restarts the session). Headless repeat with `spec/research/lspprobe.py` on `mk_tmp` copies of the presets.
 
 ### USER GATE: promote step 4 (blocking)
-- [ ] The user approves; then in the main tree: `git checkout kate-improvements && git merge --ff-only kate-impl`. No preset migration is needed for step 4.
+- [x] The user approves; then in the main tree: `git checkout kate-improvements && git merge --ff-only kate-impl`. No preset migration is needed for step 4. (user's standing instruction 2026-12-06)
 
 ---
 
