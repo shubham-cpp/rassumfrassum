@@ -3314,8 +3314,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §4; R10; SC 7
 **Description:** Scenario `route-intercepts` first: a scenario logic class with `intercepts = frozenset({'hover'})` plus the route `hover: s2` exits 2 before launch. Without the route, hover advertisement is the union and the class's targets answer. Then set `Vue3Logic.intercepts = frozenset({'hover', 'signature-help'})` in `presets/vue.py` (near `:194-202`). Confirm that PR-2's validator gets `intercepts` from the final logic class, including after a `--logic-class` override.
 **Acceptance criteria:**
-- [ ] `route-intercepts` passes. `--logic-class` overriding to a class with `intercepts` also rejects the route.
-- [ ] `test/vue` passes unedited (or exits 77 when vue servers are missing, as today).
+- [x] `route-intercepts` passes. `--logic-class` overriding to a class with `intercepts` also rejects the route.
+- [x] `test/vue` passes unedited (or exits 77 when vue servers are missing, as today).
 **Verification:** `bash test/route-intercepts/run.sh`; `bash test/vue/run.sh`; std checks.
 **Dependencies:** PR-4.
 **Files likely touched:** `src/rassumfrassum/presets/vue.py`, `src/rassumfrassum/main.py`, `test/route-intercepts/*`.
