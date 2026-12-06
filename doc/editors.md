@@ -460,13 +460,16 @@ items first, so a client never sees one server's defaults applied to
 another server's items.
 <!-- src: src/rassumfrassum/merge.py link_support, normalise_locations, merge_completion -->
 
-**Timing.**  rass waits up to 3000 ms for the servers it asked.  For
-hover, signatureHelp, documentHighlight and selectionRange, once the
-highest-ranked server has answered with something, the others get
-150 ms more.  If it answered with nothing, the 3000 ms bound stands,
-so a slower server can still supply the only answer.  Inlay hints
-wait up to 2000 ms.
-<!-- src: src/rassumfrassum/strategy.py HOVER_GRACE_MS, GRACE_FAMILIES, MethodSpec.timeout_ms; frassum.py LspLogic.ready -->
+**Timing.**  Once the first server has answered, rass waits up to
+3000 ms more for the others (2000 ms for inlay hints), then replies
+with what it has.  For hover, signatureHelp, documentHighlight and
+selectionRange, once the highest-ranked server has answered with
+something, the others get only 150 ms.  If it answered with nothing,
+the 3000 ms bound stands, so a slower server can still supply the
+only answer.  If no server answers at all, `--request-timeout-ms`
+(30 s) ends the wait with an empty reply, or an error for requests
+that change things, such as rename.
+<!-- src: src/rassumfrassum/strategy.py HOVER_GRACE_MS, GRACE_FAMILIES, MethodSpec.timeout_ms; frassum.py LspLogic.ready; rassum.py _continue_aggregation (the first reply starts the timer), request_deadline -->
 
 **No server can answer.**  When no running server advertises the
 capability, rass answers with an empty result (`null`, `[]`, or an
