@@ -167,6 +167,24 @@ environment, and says which server failed and why.  To fix it, add the
 directories to `~/.config/environment.d/*.conf` (then log in again),
 prepend them in the preset, or start Kate from a shell.
 
+### Ruff quick fixes
+
+Kate keeps no `data` on the diagnostics it stores, so the diagnostics
+it sends back in a `codeAction` request have none.  Ruff offers a
+per-diagnostic fix ("Remove unused import", "Disable for this line")
+only when that `data` comes back.  Without it, Kate shows only "Fix
+all auto-fixable problems" and "Organize imports" for Ruff.
+<!-- src: kate v26.08.3 apps/lib/diagnostics/diagnostic_types.h:31-38 (Diagnostic has no data); ruff 0.17.6 server probed with and without data -->
+
+rass restores it.  It remembers the `data` of every diagnostic a
+server published and puts it back on the matching diagnostic (same
+range, code, message and source) before the `codeAction` request
+reaches that server.  Each server gets back only its own `data`.  This
+needs rass with response-aggregation: the `kate-improvements` branch
+of this repository.  rass 0.3.5 and earlier releases don't have it,
+so with them Kate shows only the two actions above.
+<!-- src: src/rassumfrassum/frassum.py _restore_diagnostic, DiagIndex; test/ruff-codeaction-kate-shape; git merge-base: 7b29687 (RA-26) not in origin/master -->
+
 ## Eglot
 
 `source-reading`: checked against `eglot.el` on Emacs master, not run
@@ -415,6 +433,65 @@ A server above about 200 ms means Kate's sessions end with 143.
 
 ## Which server answers what
 
+A request goes only to the servers whose `initialize` reply
+advertised the matching capability.  "Rank" below is the order of the
+servers in the preset; the first one is the primary.
+
+| Request | Goes to | Reply |
+|---|---|---|
+| hover | every capable server | one markdown block per server in rank order, separated by a rule; identical text appears once, and a single answer passes unchanged |
+| signatureHelp, documentHighlight | every capable server | the first non-empty answer by rank |
+| selectionRange | every capable server | for each position, the first non-null answer by rank |
+| definition, declaration, typeDefinition, implementation | every capable server | all locations, duplicates (same file and range) dropped |
+| references | every capable server | all locations, duplicates dropped, always `Location[]` |
+| completion | every capable server | one list with every server's items; incomplete if any server's list is |
+| codeAction, inlayHint, `workspace/symbol`, pull diagnostics | every capable server | all answers concatenated by rank |
+| rename, formatting, rangeFormatting, onTypeFormatting, documentSymbol, semanticTokens, codeLens, documentLink, foldingRange, documentColor, linkedEditingRange, call and type hierarchy, willSaveWaitUntil | the first capable server by rank | that server's answer |
+| resolve requests (`completionItem/resolve`, `codeAction/resolve`, ...) | the server that made the item | |
+| `workspace/executeCommand` | the server that advertised or last emitted the command; on a clash between advertisements the higher-ranked server keeps it | |
+| any other method | the primary | |
+<!-- src: src/rassumfrassum/strategy.py METHODS, SINGLE_FAMILIES; merge.py merge_hover, merge_locations, merge_per_pos, merge_completion; frassum.py select_targets -->
+
+Definitions come back as `LocationLink[]` to a client that declares
+`linkSupport` for that request, such as Eglot, and as `Location[]` to
+one that doesn't, such as Kate.  Completion lists from several servers
+are merged into one: rass copies each list's `itemDefaults` into its
+items first, so a client never sees one server's defaults applied to
+another server's items.
+<!-- src: src/rassumfrassum/merge.py link_support, normalise_locations, merge_completion -->
+
+**Timing.**  rass waits up to 3000 ms for the servers it asked.  For
+hover, signatureHelp, documentHighlight and selectionRange, once the
+highest-ranked server has answered with something, the others get
+150 ms more.  If it answered with nothing, the 3000 ms bound stands,
+so a slower server can still supply the only answer.  Inlay hints
+wait up to 2000 ms.
+<!-- src: src/rassumfrassum/strategy.py HOVER_GRACE_MS, GRACE_FAMILIES, MethodSpec.timeout_ms; frassum.py LspLogic.ready -->
+
+**No server can answer.**  When no running server advertises the
+capability, rass answers with an empty result (`null`, `[]`, or an
+empty completion list), not a "method not found" error.  `rass check`
+shows each server's features, so you can see which server, if any,
+provides a request.
+<!-- src: src/rassumfrassum/rassum.py empty_for; strategy.py empty_for -->
+
+To send hover and signatureHelp to the primary only, set
+`merge_hover = False` on the logic class in a user preset:
+
+```python
+from rassumfrassum.frassum import LspLogic
+
+class PrimaryHover(LspLogic):
+    merge_hover = False
+
+def servers():
+    return [['ty', 'server'], ['ruff', 'server']]
+
+def logic_class():
+    return PrimaryHover
+```
+<!-- src: src/rassumfrassum/frassum.py LspLogic.merge_hover, select_targets; preset.py logic_class -->
+
 ## Per-document servers
 
 ## TOML presets
@@ -454,3 +531,6 @@ log.  Set `RASS_LOG_FILE` in the editor's environment, reproduce the
 problem, and look for the `W` and `E` lines first.  The
 [Logging](#logging) section has the flags and the level to use per
 editor.
+
+In Kate, if Ruff offers only "Fix all auto-fixable problems" and
+"Organize imports", see [Ruff quick fixes](#ruff-quick-fixes).

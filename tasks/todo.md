@@ -3916,7 +3916,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** after step 3 (response-aggregation)
 **Description:** Section 11 "Which server answers what": hover merged by default (3000 ms / 150 ms policy), the opt-out `LspLogic.merge_hover = False`, the FIRST/ONE/single-target families, and `EMPTY` replies instead of `-32601`, pointing at `rass check`. Protocol policy: merged `positionEncoding` pinned to `utf-16`. Ruff quick-fix note: before RA only "Fix all" and "Organize imports"; after RA, per-diagnostic fixes (name the rass version).
 **Acceptance criteria:**
-- [ ] The SC 12 wording is present. The reviewer gate against RA's Behaviour changes (a) passes.
+- [x] The SC 12 wording is present. The reviewer gate against RA's Behaviour changes (a) passes.
 **Verification:** `bash test/doc-snippets/run.sh`; std checks.
 **Dependencies:** ED-12, response-aggregation module complete.
 **Files likely touched:** `README.md`, `doc/editors.md`.
