@@ -166,6 +166,27 @@ def servers():
     ]
 ```
 
+An entry may also be a dict.  `cmd` is the argv and is required.
+`name` sets the label (letters, digits and `_.@/+-`; not `primary`,
+`first`, `all` or `none`).  `env` adds variables to the server's
+environment, and a `None` value removes one.  `cwd` sets its working
+directory.  With `optional` true, a server that cannot start is
+skipped with a warning; the first server, the primary, cannot be
+optional.  A module-level `path_prepend` list puts directories in
+front of `PATH`, for rass and every server, before `servers()` runs:
+
+```python
+path_prepend = ['~/.npm-global/bin']
+
+def servers():
+    return [
+        ['pylsp'],
+        {'cmd': ['ruff', 'server'], 'env': {'RUFF_CACHE_DIR': '/tmp/ruff'}},
+        {'cmd': ['codebook-lsp', 'serve'], 'name': 'spell', 'optional': True},
+    ]
+```
+<!-- src: src/rassumfrassum/serverspec.py ALLOWED_KEYS, normalize_servers, effective_env; preset.py load_preset, _apply_path_prepend; rassum.py _drop_optional -->
+
 ### Configuring individual servers
 
 The `initializationOptions` field of the LSP `initialize` request can
@@ -188,9 +209,10 @@ at individual multiplexed servers without the server seeing it.
 }
 ```
 
-Rass strips the `rass` key before forwarding.  The remaining keys in
-`rass` are Python regexes matched against each server's executable
-name; a match merges that value on top of the generic options.  So
+Rass strips the `rass` key before forwarding.  The keys in `rass`
+are Python regexes searched for in each server's label (see below);
+the first one that matches merges its value on top of the generic
+options.  So
 above, `ty` gets `{"settings": {"someCommonOption": true}}` and
 `ruff` gets `{"settings": {"someCommonOption": true, "fixAll": true,
 "organizeImports": true}}`.
@@ -226,13 +248,14 @@ receives `{"settings": {"someCommonOption": true, "fixAll": true,
 The `settings` of a `workspace/didChangeConfiguration` notification
 get the same treatment, so each server receives its own copy.
 
-In both cases the regex is matched against the server's name.  For
-`initializationOptions` this is necessarily the executable name, since
-the server hasn't had a chance to report its own name yet.  For
-`workspace/configuration` it is the name the server reported in its
-`initialize` response.  For well-behaved servers like `ty` and `ruff`
-these are the same, so a regex like `ruff` works identically in both
-contexts.
+A server's label is its `name` (see [User Presets](#user-presets)),
+else the basename of its executable.  When two servers would get the
+same label, the later one gets `#` and its position in the list:
+`python`, `python#1`.  The regex is searched for in the label and in
+the executable's basename, and, once the server has answered
+`initialize`, in the name it reported there.  So `ruff` matches Ruff
+everywhere, and `python#1` only the second `python` server.
+<!-- src: src/rassumfrassum/serverspec.py normalize_servers; frassum.py Server.aliases, Server.matches, _rass_overlay -->
 
 ## Performance
 

@@ -3872,7 +3872,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** after step 1 (server-spec)
 **Description:** Update the `:initializationOptions (:rass …)` / `init_options.rass` wording: keys are regexes matched against the server label (`name`, else the executable basename, `#N` on collision). Mention dict entries `{name, cmd, env, cwd, optional}` and `path_prepend` briefly in the README "User Presets" section, so section 13 can reference them later.
 **Acceptance criteria:**
-- [ ] Label examples match CONVENTIONS (`python`, `python#1`). The argv lint passes.
+- [x] Label examples match CONVENTIONS (`python`, `python#1`). The argv lint passes.
 **Verification:** `bash test/doc-snippets/run.sh`; std checks.
 **Dependencies:** ED-5, server-spec module complete.
 **Files likely touched:** `README.md`, `doc/editors.md`.

@@ -194,9 +194,11 @@ Bind presets explicitly for other modes, or to pass options:
 For a one-off, `C-u M-x eglot` and type `rass python`.
 
 **Per-server options.**  Put them under `:rass` in
-`:initializationOptions`.  Each key under `:rass` is a regex matched
-against a server's executable name (see the README's "Configuring
-individual servers"):
+`:initializationOptions`.  Each key under `:rass` is a regex searched
+for in each server's label: its `name`, else its executable's
+basename, with `#` and its position added when two servers would
+clash (`python`, `python#1`).  See the README's "Configuring
+individual servers":
 
 <!-- snippet: eglot-init-options lang=elisp tested=source-reading -->
 ```elisp
