@@ -3215,8 +3215,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §9 (all error rows, incl. PR-0's `kinds` row); SC 8
 **Description:** Write the scenario `test/route-validation/` first. `run.sh` sources `test/env.sh` (G2, F-2). For each §9 error row, a small preset in the scenario dir runs `rass ./bad-N.py </dev/null` (env.sh's `rass` function). Assert rc 2, the stable key/label substring on stderr, and no toy-server pid file (`--pid-file`) created. Fix whatever wiring PR-3 left (for example, warnings logged with `warn`, errors raised before `run_multiplexer`).
 **Acceptance criteria:**
-- [ ] Every §9 error row exits 2, and no server pid file exists afterwards.
-- [ ] Warning rows (unknown label in a list, `textDocument/fooBar`) start the session (rc 0 after `shutdown`/`exit`).
+- [x] Every §9 error row exits 2, and no server pid file exists afterwards.
+- [x] Warning rows (unknown label in a list, `textDocument/fooBar`) start the session (rc 0 after `shutdown`/`exit`).
 **Verification:** `bash test/route-validation/run.sh`; std checks.
 **Dependencies:** PR-3.
 **Files likely touched:** `test/route-validation/run.sh`, `test/route-validation/*.py` (bad presets), `src/rassumfrassum/main.py`.
