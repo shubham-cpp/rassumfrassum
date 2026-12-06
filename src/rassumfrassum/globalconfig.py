@@ -30,6 +30,14 @@ PATH_KEYS = ('prepend', 'append')
 _PRESET_KEYS = ('servers', 'routes', 'logic_class', 'language_aliases')
 
 
+class GlobalConfigError(SpecError):
+    """A config that cannot be used; PATH and SOURCE say which (§5)."""
+
+    def __init__(self, msg: str, path: str | None, source: str):
+        super().__init__(msg)
+        self.path, self.source = path, source
+
+
 @dataclass
 class GlobalConfig:
     path: str | None
@@ -51,7 +59,9 @@ def find_config(no_config: bool = False) -> tuple[str | None, str]:
             return None, 'disabled'
         path = os.path.abspath(os.path.expanduser(value))
         if not os.path.isfile(path):
-            raise SpecError(f'{ENV_VAR}={value}: no such file')
+            raise GlobalConfigError(
+                f'{ENV_VAR}={value}: no such file', path, ENV_VAR
+            )
         return path, ENV_VAR
     for d in dict.fromkeys(_get_config_dirs()):
         if (d / CONFIG_NAME).is_file():
@@ -98,7 +108,7 @@ def _check(data: dict[str, Any]) -> tuple[list[str], list[str]]:
 def load_global_config(no_config: bool = False) -> GlobalConfig:
     """Find and read the global config; nothing is applied yet.
 
-    Raise `SpecError` (`FILE: key.path: message`) for a bad file.  On a
+    Raise `GlobalConfigError` (`FILE: key.path: message`) for a bad file.  On a
     Python without tomllib a file that exists is skipped, with a reason
     in `ignored` (§4)."""
     path, source = find_config(no_config)
@@ -110,11 +120,14 @@ def load_global_config(no_config: bool = False) -> GlobalConfig:
             source,
             ignored=f'{path} ignored: TOML needs Python 3.11+',
         )
-    data = _parse(path)
     try:
-        prepend, append = _check(data)
+        data = _parse(path)  # its errors carry the PATH: prefix
+        try:
+            prepend, append = _check(data)
+        except SpecError as e:
+            raise SpecError(f'{path}: {e}') from None
     except SpecError as e:
-        raise SpecError(f'{path}: {e}') from None
+        raise GlobalConfigError(str(e), path, source) from None
     return GlobalConfig(path, source, prepend, append)
 
 

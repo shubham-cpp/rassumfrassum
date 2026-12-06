@@ -28,6 +28,12 @@ from typing import Any, BinaryIO, cast
 from . import __version__
 from .checkschema import FINDING_CODES, SCHEMA
 from .frassum import LspLogic, RouteTargetDead
+from .globalconfig import (
+    GlobalConfig,
+    GlobalConfigError,
+    apply_global_config,
+    load_global_config,
+)
 from .json import encode_message, read_message
 from .logsetup import protect_stdout
 from .main import build_parser as main_parser
@@ -184,6 +190,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         '--path', metavar='PATHSTR', help='replace PATH before preset import'
+    )
+    p.add_argument(
+        '--no-config',
+        action='store_true',
+        help='as for rass: read no global rass.toml',
     )
     p.add_argument(
         '--env-from-systemd',
@@ -360,6 +371,14 @@ def _header_lines(report: Report) -> list[str]:
         if env.get('path_override'):
             source += ', PATH from --path'
         lines.append(f'  env: {source}')
+        if config := env.get('config'):
+            lines.append(f"  config: {config['path'] or config['source']}")
+        by_config = env.get('path_added_by_config') or {}
+        if added := [
+            *by_config.get('prepend', []),
+            *by_config.get('append', []),
+        ]:
+            lines.append(f'  PATH added by config: {os.pathsep.join(added)}')
         if added := env.get('path_added_by_preset'):
             lines.append(f"  PATH added by preset: {os.pathsep.join(added)}")
     return lines
@@ -606,6 +625,15 @@ def _new_record(index: int, spec: ServerSpec) -> dict[str, Any]:
 async def run(report: Report, commands: list[list[str]]) -> int:
     """Fill REPORT.  Return the signal number if one stopped check."""
     opts = report.opts
+    # The file is chosen by the environment check runs in, before
+    # --env-from-systemd replaces it (RASS_CONFIG and --no-config stay
+    # in the caller's hands); its PATH goes on the new base (§3, §5)
+    config_error = None
+    try:
+        config = load_global_config(opts.no_config)
+    except GlobalConfigError as e:
+        config_error = e
+        config = GlobalConfig(e.path, e.source)
     if opts.env_from_systemd:
         try:
             systemd_env = read_systemd_env()
@@ -617,14 +645,32 @@ async def run(report: Report, commands: list[list[str]]) -> int:
         os.environ.update(systemd_env)
     if opts.path is not None:
         os.environ['PATH'] = opts.path  # before the preset import (§2)
-    path_before = _path_dirs()
+    path_before_config = _path_dirs()
     report.env = {
         'source': 'systemd' if opts.env_from_systemd else 'inherit',
         'path_override': opts.path is not None,
-        'path_before_preset': path_before,
+        'config': {'path': config.path, 'source': config.source},
+        'path_before_config': path_before_config,
+        'path_added_by_config': {'prepend': [], 'append': []},
+        'path_before_preset': path_before_config,
         'path_added_by_preset': [],
         'path_removed_by_preset': [],
     }
+    if config_error is not None:
+        report.add(
+            'error',
+            'GLOBAL_CONFIG_ERROR',
+            None,
+            str(config_error),
+            'fix the file, or pass --no-config',
+        )
+        report.exit_code = 2
+        return 0
+    if config.ignored:
+        report.add('warn', 'GLOBAL_CONFIG_IGNORED', None, config.ignored)
+    report.env['path_added_by_config'] = apply_global_config(config)
+    path_before = _path_dirs()
+    report.env['path_before_preset'] = path_before
     entries: list = []
     origins: list[str] = []
     if opts.preset is not None:

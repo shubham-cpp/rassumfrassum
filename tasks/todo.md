@@ -4072,7 +4072,7 @@ On 3.10, a `rass.toml` that exists produces a warning and the run continues with
 - **Findings:** `GLOBAL_CONFIG_IGNORED` (warn, 3.10). Errors are `GLOBAL_CONFIG_ERROR` with exit 2.
 - Both codes are added to `checkschema`.
 **Acceptance criteria:**
-- [ ] Scenario `check-global-config` covers the text and JSON fields for lookup, `RASS_CONFIG`, disabled and none, plus `--path` combined with the config, the error finding, and schema validity.
+- [x] Scenario `check-global-config` covers the text and JSON fields for lookup, `RASS_CONFIG`, disabled and none, plus `--path` combined with the config, the error finding, and schema validity.
 **Verification:** scenario; existing `check-env*` scenarios unchanged; std checks.
 **Dependencies:** GC-1, GC-4
 **Files likely touched:** `src/rassumfrassum/check.py`, `src/rassumfrassum/checkschema.py`, `test/check-global-config/`
