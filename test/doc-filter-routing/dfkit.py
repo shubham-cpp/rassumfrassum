@@ -24,10 +24,10 @@ def uri(path):
     return f'file:///tmp/df/{path}'
 
 
-def toy(label, doc=None, *extra, caps=None, server=SERVER):
+def toy(label, doc=None, *extra, caps=None, server=SERVER, sname=None):
     """A dict entry for LABEL with the doc-filters keys in DOC,
-    recording to $DF_REC/LABEL.jsonl."""
-    cmd = [sys.executable, server, '--name', label]
+    recording to $DF_REC/LABEL.jsonl.  SNAME is its serverInfo name."""
+    cmd = [sys.executable, server, '--name', sname or label]
     if server == SERVER:
         cmd += ['--caps', json.dumps(caps or {})]
     if rec := os.environ.get('DF_REC'):
@@ -95,6 +95,23 @@ async def open_doc(client, path, lang, text='x\n', version=1):
 
 async def notify_doc(client, method, path, **extra):
     await client.notify(method, {'textDocument': {'uri': uri(path)}, **extra})
+
+
+async def change(client, path, version, text='y\n', ranged=False):
+    """A didChange of PATH to VERSION: range-less, or an insert at 0:0."""
+    c = {'text': text}
+    if ranged:
+        c['range'] = {
+            'start': {'line': 0, 'character': 0},
+            'end': {'line': 0, 'character': 0},
+        }
+    await client.notify(
+        'textDocument/didChange',
+        {
+            'textDocument': {'uri': uri(path), 'version': version},
+            'contentChanges': [c],
+        },
+    )
 
 
 async def ask(client, method, params, *, timeout=10):

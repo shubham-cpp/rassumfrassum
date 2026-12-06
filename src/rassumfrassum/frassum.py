@@ -992,7 +992,8 @@ class LspLogic:
         }
         rangeless = any('range' not in c for c in content_changes)
 
-        for server in self.servers.values():
+        # The document's servers only, in server order (doc-filters §3)
+        for server in self.doc_servers(state):
             if server.sync_kind == 1:
                 params = full_params
             elif rangeless and any(

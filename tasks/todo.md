@@ -3459,8 +3459,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §3 (`didChange` row incl. the reopen), invariant; SC 1, SC 2
 **Description:** Split from DF-3 (F-21). Extend `doc-filter-routing` first: `didChange` on `a.py` reaches only s1, including the case where s1 is a ranged-only server (the synthesised `didClose`/`didOpen` pair goes to s1 only). Write `doc-filter-legacy-unchanged` (argv preset and CLI `--`, no selectors: every server records every `did*`, in server order, as today). Make `_forward_did_change` (`frassum.py:330-385`, called at `:301`) iterate `state.servers` in server order instead of every server.
 **Acceptance criteria:**
-- [ ] `doc-filter-routing` and `doc-filter-legacy-unchanged` pass.
-- [ ] `textdocumentsync-batch-after-full`, `textdocumentsync-mixed` and `file-watcher-filtering` pass unedited.
+- [x] `doc-filter-routing` and `doc-filter-legacy-unchanged` pass.
+- [x] `textdocumentsync-batch-after-full`, `textdocumentsync-mixed` and `file-watcher-filtering` pass unedited.
 **Verification:** `bash test/doc-filter-routing/run.sh`; `bash test/doc-filter-legacy-unchanged/run.sh`; `bash test/textdocumentsync-mixed/run.sh`; std checks.
 **Dependencies:** DF-3.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/doc-filter-routing/*`, `test/doc-filter-legacy-unchanged/*`.
