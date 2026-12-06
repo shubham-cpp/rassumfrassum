@@ -34,6 +34,10 @@ class Preset:
     language_aliases: dict[str, str] = field(default_factory=dict)
 
 
+# globalconfig.CONFIG_NAME (defined here: globalconfig imports this module)
+GLOBAL_CONFIG_NAME = 'rass.toml'
+
+
 def looks_like_path(s: str) -> bool:
     """Whether S names a preset file rather than a preset name."""
     seps = {'/', os.sep, os.altsep} - {None}
@@ -116,6 +120,8 @@ def _find_preset(name_or_path: str) -> str:
             d / f'{name_or_path}{suffix}'
             for suffix in ('.toml', '.py')
             if (d / f'{name_or_path}{suffix}').is_file()
+            # the global config, never a preset (SPEC-global-config §1)
+            and f'{name_or_path}{suffix}' != GLOBAL_CONFIG_NAME
         ]
         if len(found) > 1:
             raise SpecError(

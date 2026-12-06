@@ -4040,7 +4040,7 @@ Source spec: `spec/SPEC-global-config.md` (approved 2026-12-06). Same loop as ea
 **Spec:** §1; SC 4
 **Description:** `_find_preset` skips `rass.toml` in every searched directory.
 **Acceptance criteria:**
-- [ ] With `rass.toml` in a config dir, `rass rass` and `rass check rass` report `preset 'rass' not found`.
+- [x] With `rass.toml` in a config dir, `rass rass` and `rass check rass` report `preset 'rass' not found`.
 **Verification:** scenario `global-config-not-preset`; std checks.
 **Dependencies:** GC-1
 **Files likely touched:** `src/rassumfrassum/preset.py`, `test/global-config-not-preset/`

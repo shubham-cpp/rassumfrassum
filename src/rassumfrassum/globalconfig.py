@@ -10,7 +10,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Any
 
-from .preset import _apply_path_prepend, _get_config_dirs
+from .preset import GLOBAL_CONFIG_NAME, _apply_path_prepend, _get_config_dirs
 from .serverspec import SpecError
 from .tomlpreset import (
     VERSION,
@@ -21,7 +21,7 @@ from .tomlpreset import (
     unknown_key,
 )
 
-CONFIG_NAME = 'rass.toml'
+CONFIG_NAME = GLOBAL_CONFIG_NAME
 ENV_VAR = 'RASS_CONFIG'
 
 TOP_KEYS = ('version', 'env')
