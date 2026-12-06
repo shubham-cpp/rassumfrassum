@@ -40,6 +40,8 @@ from .stash import (
 )
 from .strategy import (
     CAP_METHODS,
+    GRACE_FAMILIES,
+    HOVER_GRACE_MS,
     METHODS,
     NO_ROUTES,
     MethodSpec,
@@ -1150,18 +1152,29 @@ class LspLogic:
         """Called after each reply to an aggregated METHOD: True
         answers with ITEMS now, a number shortens the wait for
         OUTSTANDING to that many seconds, False keeps waiting."""
-        if self.method_spec(method).strategy is not Strategy.FIRST:
-            return False
+        spec = self.method_spec(method)
         last = len(self._rank)
+
+        def rank(s: Server) -> int:
+            return self._rank.get(id(s), last)
+
         hits = [
-            self._rank.get(id(i.server), last)
+            rank(i.server)
             for i in items
             if not i.is_error and not is_empty(i.payload)
         ]
-        # FIRST: a non-empty answer that no outstanding server outranks
-        return bool(hits) and all(
-            self._rank.get(id(s), last) > min(hits) for s in outstanding
-        )
+        if spec.strategy is Strategy.FIRST:
+            # A non-empty answer that no outstanding server outranks
+            return bool(hits) and all(rank(s) > min(hits) for s in outstanding)
+        if spec.family in GRACE_FAMILIES and hits:
+            # HOVER_POLICY: grace once the top-ranked target answered
+            # non-empty; until then the method's timeout stands
+            top = min(
+                [rank(i.server) for i in items] + [rank(s) for s in outstanding]
+            )
+            if min(hits) == top:
+                return HOVER_GRACE_MS / 1000
+        return False
 
     def stats(self) -> dict[str, int]:
         """Live aggregations and resolve tokens, for scenario logic."""

@@ -77,6 +77,14 @@ SINGLE_FAMILIES = frozenset(
     }
 )
 
+# HOVER_POLICY (CONVENTIONS): these families wait up to the method's
+# timeout for the top-ranked target; once it answered non-empty the
+# others get HOVER_GRACE_MS (SPEC-RA §10)
+GRACE_FAMILIES = frozenset(
+    {'hover', 'signature-help', 'document-highlight', 'selection-range'}
+)
+HOVER_GRACE_MS = 150
+
 S = Strategy
 TD = 'textDocument/'
 

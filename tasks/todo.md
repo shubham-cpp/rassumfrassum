@@ -2509,7 +2509,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §10 hover/signatureHelp/documentHighlight/selectionRange timing; CONVENTIONS `HOVER_POLICY` (as amended by RA-0 (c)), `HOVER_GRACE_MS` (+ R8, D-03, Behaviour change 2)
 **Description:** `ready()` for these four methods: while the top-ranked target is outstanding the bound is 3000 ms (from the first arrival); once it answered non-empty return `HOVER_GRACE_MS / 1000`; an empty top answer opens no grace. Stragglers at grace expiry are cancelled.
 **Acceptance criteria:**
-- [ ] New scenario `hover-grace`. Every delay is `scaled_ms`, at least 3× above the 150 ms grace and at least 3× below the 3000 ms bound at `TIMEOUT_SCALE` ≤ 2 (G8). An "immediate" answer has no delay.
+- [x] New scenario `hover-grace`. Every delay is `scaled_ms`, at least 3× above the 150 ms grace and at least 3× below the 3000 ms bound at `TIMEOUT_SCALE` ≤ 2 (G8). An "immediate" answer has no delay.
   - s1 non-empty after `scaled_ms 500`, s2 immediate non-empty → both blocks (s2's early answer opens no grace).
   - s1 immediate non-empty, s2 after `scaled_ms 600` → only s1's block, and s2's record shows `$/cancelRequest`.
   - s1 non-empty after `scaled_ms 500`, s2 immediately `null` → s1's block.

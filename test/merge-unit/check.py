@@ -244,6 +244,18 @@ assert (
     is False
 )
 
+# HOVER_POLICY: grace once the top-ranked target answered non-empty
+HV = 'textDocument/hover'
+hv_ok = {'contents': 'x'}
+assert logic.ready(HV, [PayloadItem(hv_ok, s1, False)], [s2]) == 0.15
+assert logic.ready(HV, [PayloadItem(hv_ok, s2, False)], [s1]) is False
+assert (
+    logic.ready(HV, [PayloadItem({'contents': ''}, s1, False)], [s2]) is False
+)
+assert logic.ready(HV, [PayloadItem(err, s1, True)], [s2]) is False
+two = [PayloadItem(None, s1, False), PayloadItem(hv_ok, s2, False)]
+assert logic.ready(HV, two, [s3]) is False  # s1 empty: no grace
+
 # signatureHelp trigger prefilter: trigger or retrigger characters;
 # nobody's character, or none at all, keeps every target
 t1 = srv('t1', signatureHelpProvider={'triggerCharacters': ['(']})
