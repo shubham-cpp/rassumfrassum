@@ -2,12 +2,15 @@
 
 from rassumfrassum.docfilter import (
     LANGUAGE_ALIASES,
+    DocConfig,
     DocKey,
     DocumentFilter,
     Selector,
     canon,
     handles,
+    parse_selector,
 )
+from rassumfrassum.serverspec import SpecError, normalize_servers
 
 A = LANGUAGE_ALIASES
 
@@ -113,3 +116,74 @@ assert handles(w, DocKey('file:///c%3A/USERS/me/a.py', 'python'), A)
 assert not handles(pat('/w/A.py'), doc('/w/a.py'), A)
 
 print('doc-filter-selector-unit: matcher ok')
+
+
+def err(entry: dict, label: str = 'srv') -> str:
+    try:
+        parse_selector(entry, label)
+    except SpecError as e:
+        return str(e)
+    raise AssertionError(f'no error for {entry!r}')
+
+
+# no selector keys -> None (handles everything)
+assert parse_selector({'cmd': ['x']}, 'x') is None
+# languages is sugar for documents
+sugar = parse_selector({'languages': ['python', 'toml']}, 'x')
+long = parse_selector(
+    {'documents': [{'language': 'python'}, {'language': 'toml'}]}, 'x'
+)
+assert isinstance(sugar, DocConfig) and sugar == long
+assert sugar.selector == Selector(
+    include=(DocumentFilter(language='python'), DocumentFilter(language='toml'))
+)
+# languages OR'ed with documents
+both_ = parse_selector(
+    {'languages': ['python'], 'documents': [{'pattern': '*.toml'}]}, 'x'
+)
+assert both_ is not None
+assert handles(both_.selector, doc('/w/a.py'), A)
+assert handles(both_.selector, doc('/w/pyproject.toml', 'toml'), A)
+assert not handles(both_.selector, doc('/w/a.ts', 'typescript'), A)
+# only exclude -> include everything
+oe = parse_selector({'exclude': [{'pattern': '**/node_modules/**'}]}, 'x')
+assert oe is not None and oe.selector is not None
+assert oe.selector.include is None
+assert handles(oe.selector, doc('/w/a.css', 'css'), A)
+assert not handles(oe.selector, doc('/w/node_modules/a.css', 'css'), A)
+# errors name the label
+e = err({'documents': [{}]}, 'tw')
+assert "'tw'" in e and 'at least one' in e, e
+e = err({'exclude': [{}]}, 'tw')
+assert "'tw'" in e and 'at least one' in e, e
+e = err({'documents': [{'langauge': 'python'}]}, 'tw')
+assert "'tw'" in e and 'langauge' in e, e
+e = err({'languages': 'python'}, 'tw')
+assert "'tw'" in e and 'list' in e, e
+e = err({'languages': ['']}, 'tw')
+assert "'tw'" in e, e
+e = err({'documents': [{'pattern': 3}]}, 'tw')
+assert "'tw'" in e and 'pattern' in e, e
+e = err({'diagnostics': {'severity': ['hint']}}, 'pyrefly')
+assert "'pyrefly'" in e and 'deferred to doc-dedup, not available' in e, e
+e = err({'diagnostics': {'bogus': 1}}, 'pyrefly')
+assert "'pyrefly'" in e and 'bogus' in e, e
+e = err({'diagnostics': []}, 'pyrefly')
+assert "'pyrefly'" in e, e
+
+# through normalize_servers: ServerSpec.doc, unknown key still an error
+specs = normalize_servers([['a'], {'cmd': ['b'], 'languages': ['typescript']}])
+assert specs[0].doc is None
+assert specs[1].doc == parse_selector({'languages': ['typescript']}, 'b')
+try:
+    normalize_servers([{'cmd': ['b'], 'languags': ['ts']}])
+    raise AssertionError('unknown key accepted')
+except SpecError as ex:
+    assert 'languags' in str(ex), ex
+try:
+    normalize_servers([{'cmd': ['b'], 'documents': [{}]}], origins=['P: s0'])
+    raise AssertionError('empty filter accepted')
+except SpecError as ex:
+    assert str(ex).startswith("P: s0: server 'b': "), ex
+
+print('doc-filter-selector-unit: parser ok')

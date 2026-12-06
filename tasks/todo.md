@@ -3427,8 +3427,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §1, OQ1 (as amended in DF-0), Assumption 1; D9; SC 10 (selector part)
 **Description:** Add `parse_selector(entry, label) -> DocConfig | None` to `docfilter.py` and the `ServerSpec.doc` field (DF-0 already changed the CONVENTIONS row; this task does not edit `spec/`). `languages` is sugar for `documents`. A `documents`/`exclude` filter needs at least one key. Only `exclude` → include all. `diagnostics.severity` and preset-level `diagnostics.dedup` → "deferred to doc-filters' doc-dedup, not available". Unknown keys are errors. Wire it into server-spec's validator (replacing "provided by doc-filters, not available yet") and read module-level `language_aliases` into `Preset.language_aliases`, passed on as `opts.language_aliases`. Extend the unit script first.
 **Acceptance criteria:**
-- [ ] Unit asserts cover sugar equivalence, only-exclude, empty-filter error, unknown key, and the `severity`/`dedup` deferred messages (naming the label).
-- [ ] A preset with a bad selector exits 2 before launch (one-line scenario check added to `doc-filter-selector-unit/run.sh`, using env.sh's `rass`).
+- [x] Unit asserts cover sugar equivalence, only-exclude, empty-filter error, unknown key, and the `severity`/`dedup` deferred messages (naming the label).
+- [x] A preset with a bad selector exits 2 before launch (one-line scenario check added to `doc-filter-selector-unit/run.sh`, using env.sh's `rass`).
 **Verification:** `bash test/doc-filter-selector-unit/run.sh`; std checks.
 **Dependencies:** DF-1, server-spec module complete.
 **Files likely touched:** `src/rassumfrassum/docfilter.py`, `src/rassumfrassum/server_spec.py` or wherever server-spec's validator lives, `src/rassumfrassum/preset.py`, `src/rassumfrassum/main.py` (`opts.language_aliases`), `test/doc-filter-selector-unit/*`.

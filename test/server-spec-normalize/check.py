@@ -141,11 +141,11 @@ cases = {
         [{'command': ['a']}],
         ['servers()[0]', "did you mean 'cmd'"],
     ),
-    'future key': (
-        [{'cmd': ['ruff', 'server'], 'languages': ['python']}],
+    'doc-filters key': (
+        [{'cmd': ['ruff', 'server'], 'languages': 'python'}],
         [
             'servers()[0]',
-            "key 'languages' is provided by doc-filters, not available yet",
+            "server 'ruff': 'languages' must be a list",
         ],
     ),
     'entry not list': ([42], ['servers()[0]']),

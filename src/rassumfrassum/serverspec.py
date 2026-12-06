@@ -17,17 +17,18 @@ import signal
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-ALLOWED_KEYS = frozenset({'cmd', 'name', 'env', 'cwd', 'optional'})
+if TYPE_CHECKING:
+    from .docfilter import DocConfig
+
+ALLOWED_KEYS = frozenset(
+    {'cmd', 'name', 'env', 'cwd', 'optional'}
+    | {'languages', 'documents', 'exclude', 'diagnostics'}  # doc-filters
+)
 # Error text only, not a registry.  A module that lands adds its key to
 # ALLOWED_KEYS and its validation to normalize_servers, and deletes its row.
-FUTURE_KEY_OWNER = {
-    'languages': 'doc-filters',
-    'documents': 'doc-filters',
-    'exclude': 'doc-filters',
-    'diagnostics': 'doc-filters',
-}
+FUTURE_KEY_OWNER: dict[str, str] = {}
 RESERVED_LABELS = frozenset({'primary', 'first', 'all', 'none'})  # route words
 LABEL_RE = re.compile(r'[A-Za-z0-9_.@/+-]+')  # explicit names
 
@@ -55,6 +56,7 @@ class ServerSpec:
     cwd: str | None = None  # absolute
     optional: bool = False
     origin: str = ''  # error-message prefix
+    doc: 'DocConfig | None' = None  # doc-filters: selector and rules
 
 
 class SpecError(Exception):
@@ -254,6 +256,8 @@ def normalize_servers(
     An entry is an argv list/tuple or a mapping with the keys in
     ALLOWED_KEYS.  ORIGINS, one per entry, prefix every error message.
     Raise `SpecError` on any invalid entry."""
+    from .docfilter import parse_selector  # docfilter imports SpecError
+
     entries = list(entries)
     if origins is None:
         origins = [f'server {i}' for i in range(len(entries))]
@@ -299,6 +303,7 @@ def normalize_servers(
                     f'{origin}: the first server (the primary) may not be optional'
                 )
             item['optional'] = optional
+        item['_entry'] = entry
         parsed.append(item)
 
     taken: set[str] = set()
@@ -318,7 +323,12 @@ def normalize_servers(
                     f"{item['origin']}: label '{label}' is already taken; set 'name'"
                 )
         taken.add(label)
-        specs.append(ServerSpec(label=label, **item))
+        entry = item.pop('_entry')
+        try:
+            doc = parse_selector(entry, label)
+        except SpecError as e:
+            raise SpecError(f"{item['origin']}: {e}") from None
+        specs.append(ServerSpec(label=label, doc=doc, **item))
     return specs
 
 

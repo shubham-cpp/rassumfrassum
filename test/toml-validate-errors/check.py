@@ -216,11 +216,11 @@ got = owner_error('emptycmd.toml', 'version = 1\n[[servers]]\ncmd = []\n')
 assert got == "servers[0]: 'cmd' must not be empty", got
 print('ok emptycmd.toml')
 got = owner_error(
-    'lang.toml', S3.replace('["a"]', '["a"]\nlanguages = ["c"]', 1)
+    'lang.toml', S3.replace('["a"]', '["a"]\ndocuments = [{}]', 1)
 )
 assert got == (
-    "servers[0]: server 'a': key 'languages' is provided by doc-filters, "
-    'not available yet'
+    "servers[0]: server 'a': documents[0]: a filter needs at least one of "
+    'language, scheme, pattern'
 ), got
 print('ok lang.toml')
 got = owner_error('routes.toml', 'version = 1\n[routes]\nhover = "all"\n')

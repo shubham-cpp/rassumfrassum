@@ -220,6 +220,7 @@ def main(argv=None) -> None:
 
     parser = build_parser()
     opts = parser.parse_args(rass_args)
+    opts.language_aliases = {}  # doc-filters; a preset may set them
 
     # After parse_args (--help and --version print to stdout), before
     # anything opens a file (which could take a closed fd 1) or loads a
@@ -259,6 +260,7 @@ def main(argv=None) -> None:
             sys.exit(2)
         preset_logic_class = preset.logic_class
         preset_routes, routes_source = preset.routes, preset.routes_source
+        opts.language_aliases = preset.language_aliases
         entries = list(preset.servers)
         origins = server_origins(preset)
     entries += server_commands

@@ -11,6 +11,7 @@ from pathlib import Path
 from types import ModuleType
 
 from . import frassum
+from .docfilter import check_aliases, check_preset_diagnostics
 from .frassum import LspLogic
 from .serverspec import SpecError
 
@@ -29,6 +30,8 @@ class Preset:
     # logic class and the labels are final (SPEC-preset-routing §9)
     routes: object = None
     routes_source: str = ''
+    # doc-filters: matching-only languageId aliases
+    language_aliases: dict[str, str] = field(default_factory=dict)
 
 
 def looks_like_path(s: str) -> bool:
@@ -213,11 +216,21 @@ def load_preset(name_or_path: str) -> Preset:
     if callable(routes):
         routes = routes()
 
+    aliases = getattr(module, 'language_aliases', None)
+    if callable(aliases):
+        aliases = aliases()
+    aliases = (
+        {} if aliases is None else check_aliases(aliases, f'preset {where}')
+    )
+    if hasattr(module, 'diagnostics'):
+        check_preset_diagnostics(module.diagnostics, where)
+
     return Preset(
         servers=servers,
         logic_class=logic_class,
         path=path,
         path_prepend=path_prepend,
+        language_aliases=aliases,
         routes=routes,
         routes_source=f'preset {where}',
     )
