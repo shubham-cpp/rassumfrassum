@@ -3224,9 +3224,9 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 
 ### Checkpoint PR-A (after PR-4)
 - [ ] **USER GATE (blocking for PR-9 and later):** sign-off on the PR-0 spec amendments (diff shown to the user). Work on PR-5…PR-8 may continue while it is pending.
-- [ ] `test/run-all.sh` green, with no existing expectation edited.
-- [ ] `routing-helpers`, `route-named-format` and `route-validation` pass on the default interpreter.
-- [ ] CONVENTIONS routes plumbing rows (from PR-0) match the code.
+- [x] `test/run-all.sh` green, with no existing expectation edited.
+- [x] `routing-helpers`, `route-named-format` and `route-validation` pass on the default interpreter.
+- [x] CONVENTIONS routes plumbing rows (from PR-0) match the code.
 
 ## Task PR-5: Route words reach RA unchanged (regression pin, no code expected)
 **Spec:** SPEC-preset-routing.md §1 (values), §6, Objective, Behaviour changes (a) 5; RA §2 table, RA §2 (R9); SC 3, SC 4, SC 7 (hover part)
