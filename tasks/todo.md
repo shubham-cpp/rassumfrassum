@@ -3522,7 +3522,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §5 (pull bullets); SC 7
 **Description:** Scenario `doc-filter-neighbours` first: `--stream-diagnostics` with an inter-file pull server. After `didChange` on `a.py`, the python-only server is never pulled for neighbour `b.ts`. In `_pull_and_stream_diags` (`frassum.py:900-953`), pull server `s` for a URI only if `id(s)` is in that URI's `servers`, for both the changed URI and neighbours.
 **Acceptance criteria:**
-- [ ] `doc-filter-neighbours` passes. `neighbour-diagnostics` and `basedpyright+ruff+codebook-streaming` pass unedited (or 77).
+- [x] `doc-filter-neighbours` passes. `neighbour-diagnostics` and `basedpyright+ruff+codebook-streaming` pass unedited (or 77).
 **Verification:** `bash test/doc-filter-neighbours/run.sh`; `bash test/neighbour-diagnostics/run.sh`; std checks.
 **Dependencies:** DF-5.
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/doc-filter-neighbours/*`.

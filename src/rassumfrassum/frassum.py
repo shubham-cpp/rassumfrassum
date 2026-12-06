@@ -1754,8 +1754,9 @@ class LspLogic:
             if not server.supports('diagnosticProvider'):
                 continue
             # Use as background task to avoid blocking other
-            # servers.
-            asyncio.create_task(doit(server, orig_uri, state))
+            # servers.  Only for URIs in the server's set (§5).
+            if id(server) in state.servers:
+                asyncio.create_task(doit(server, orig_uri, state))
             # Neighbours can only change if the server's diagnostics
             # depend on other files.
             provider = server.caps.get('diagnosticProvider')
@@ -1766,7 +1767,7 @@ class LspLogic:
             )
             if include_neighbours and inter_file:
                 for uri, other in self.documents.items():
-                    if uri != orig_uri:
+                    if uri != orig_uri and id(server) in other.servers:
                         asyncio.create_task(doit(server, uri, other))
 
     def _wrap_diagnostics(
