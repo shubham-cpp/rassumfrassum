@@ -2729,7 +2729,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §1 "[emacs] Fan-out param hygiene" (+ 07 P9, Behaviour change 12)
 **Description:** In `process_request`, only when there is more than one target: drop `partialResultToken`; keep `workDoneToken` for the highest-ranked target only (also on `initialize`).
 **Acceptance criteria:**
-- [ ] New scenario `fanout-token-stripping`: fanned hover → no `partialResultToken` anywhere, `workDoneToken` only at s1; single-target rename keeps both.
+- [x] New scenario `fanout-token-stripping`: fanned hover → no `partialResultToken` anywhere, `workDoneToken` only at s1; single-target rename keeps both.
 **Verification:** `bash test/fanout-token-stripping/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-28b
 **Files likely touched:** `src/rassumfrassum/frassum.py`, `test/fanout-token-stripping/` (new).

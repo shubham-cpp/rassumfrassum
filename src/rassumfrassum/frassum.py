@@ -325,6 +325,9 @@ class LspLogic:
         # The client's initialize capabilities, as it sent them
         self.client_caps: JSON = {}
         self._init_munged = False
+        # The request being dispatched goes to these, by rank: rassum
+        # sets it before calling process_request for each
+        self.targets: list[Server] = []
         # rassum's count of live aggregations, for stats()
         self.aggregation_count: Callable[[], int] = lambda: 0
         self.notify_client = notify_client
@@ -1490,6 +1493,20 @@ class LspLogic:
             params = {
                 **params,
                 'initializationOptions': _rass_overlay(init_opts, server),
+            }
+
+        if (
+            len(self.targets) > 1
+            and isinstance(params, dict)
+            and params.keys() & {'partialResultToken', 'workDoneToken'}
+        ):
+            # [emacs] Fan-out param hygiene (SPEC-RA §1): no partial
+            # results; progress from the highest-ranked target only
+            top = server is self.targets[0]
+            params = {
+                k: v
+                for k, v in params.items()
+                if k != 'partialResultToken' and (k != 'workDoneToken' or top)
             }
 
         return params

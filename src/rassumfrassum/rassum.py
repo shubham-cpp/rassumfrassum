@@ -887,6 +887,7 @@ async def run_multiplexer(
             # per-server params.  A target that died meanwhile is
             # refused, and then handled as a death (SPEC-CI §2 #3)
             refused: list[InferiorProcess] = []
+            logic.targets = target_servers
             for t in target_servers:
                 server_params = await logic.process_request(method, params, t)
                 msg = {

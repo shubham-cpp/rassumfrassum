@@ -1348,4 +1348,43 @@ assert IP['processId'] != 1 and out1 == IP
 asyncio.run(il.process_request('initialize', IP, i2))
 assert il.client_caps == orig['capabilities'], 'munged once, caps kept'
 
+# RA-32 [emacs]: fan-out param hygiene, on a copy
+hl = make_logic([srv('h1'), srv('h2')])
+h1, h2 = hl.ordered
+TOKS = {'partialResultToken': 'p', 'workDoneToken': 'w', 'x': 1}
+shared = dict(TOKS)
+assert (
+    asyncio.run(hl.process_request('textDocument/hover', shared, h1)) == shared
+)
+hl.targets = [h1, h2]
+assert asyncio.run(hl.process_request('textDocument/hover', shared, h1)) == {
+    'workDoneToken': 'w',
+    'x': 1,
+}
+assert asyncio.run(hl.process_request('textDocument/hover', shared, h2)) == {
+    'x': 1
+}
+assert shared == TOKS, 'the shared params are untouched'
+assert (
+    asyncio.run(
+        hl.process_request(
+            'textDocument/hover', {'partialResultToken': 'p'}, h1
+        )
+    )
+    == {}
+)
+# Also on initialize: progress from the top-ranked server only
+ip = {'capabilities': {}, 'workDoneToken': 'w'}
+assert (
+    asyncio.run(hl.process_request('initialize', ip, h1))['workDoneToken']
+    == 'w'
+)
+assert 'workDoneToken' not in asyncio.run(
+    hl.process_request('initialize', ip, h2)
+)
+hl.targets = [h2]
+assert (
+    asyncio.run(hl.process_request('textDocument/hover', shared, h2)) == shared
+)
+
 print('merge-unit: ok')
