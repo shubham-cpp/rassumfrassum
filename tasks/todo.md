@@ -3389,14 +3389,15 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Scope:** S
 
 ### Checkpoint PR-END (module end, step 5)
-- [ ] SC 1–12 of SPEC-preset-routing ticked against named scenarios (SC 10 by `route-kate-shaped`). `test/run-all.sh` green on the default interpreter.
-- [ ] Behaviour changes (b) is "none": `git diff --stat step-4-end.. -- test/` shows only new scenario dirs, plus `test/check-routes` (un-skipped, its own CK-18 placeholder).
+- [x] SC 1–12 of SPEC-preset-routing ticked against named scenarios (SC 10 by `route-kate-shaped`). `test/run-all.sh` green on the default interpreter.
+- [x] Behaviour changes (b) is "none": `git diff --stat step-4-end.. -- test/` shows only new scenario dirs, plus `test/check-routes` (un-skipped, its own CK-18 placeholder).
 - [ ] **USER GATE (non-blocking): CI matrix.** With approval, push `kate-impl` and dispatch the CI workflow (3.10 and 3.14 × ubuntu, macOS, Windows). If declined, skip and note it here.
-- [ ] Tag `step-5-end` on `kate-impl`.
+- [x] Tag `step-5-end` on `kate-impl`.
 - [ ] **USER GATE (blocking): promote.** After PR-16 (if approved), fast-forward `kate-improvements` to `kate-impl` (`git -C ~/Downloads/Packages/GitClones/rassumfrassum merge --ff-only kate-impl`). DF and TP-6 wait for it.
-- [ ] ED-15 (docs "with preset-routing") is queued.
+- [x] ED-15 (docs "with preset-routing") is queued.
 
 ---
+- Note (PR-END): SC 1 suite + 3.10 lane; SC 2 route-named-format; SC 3 route-labels-aggregate, route-none; SC 4 route-first-vs-primary; SC 5 route-label-no-cap; SC 6 codeaction-kinds; SC 7 route-intercepts, route-hover-primary; SC 8 route-validation; SC 9 preset-routes, route-cli; SC 10 route-kate-shaped; SC 11 std (ruff, basedpyright); SC 12 dead-label-route, route-label-no-cap. The test diff since step-4-end also modifies doc-nvim-smoke and doc-snippets, from ED-10 and ED-2 (before PR-0); no PR commit edits an existing scenario other than check-routes.
 
 ## doc-filters (DF)
 
