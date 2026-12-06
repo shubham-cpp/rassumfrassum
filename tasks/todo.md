@@ -3854,7 +3854,8 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 - [x] **USER GATE (blocking for promoting ED-2 onward):** sign-off on the ED-0 amendment. — signed off by the user 2026-12-06.
 - [x] `doc-snippets` and `doc-nvim-smoke` pass and are part of `test/run-all.sh`. (2026-12-06: `uv run test/run-all.sh` runs both, 159 passed; plain `run-all` skips doc-nvim-smoke because ty is only in the venv.)
 - [ ] **USER GATE (non-blocking):** lspprobe with each Kate snippet's argv on python, TS and vue fixtures (the user's real servers): initialize OK, diagnostics from every child, hover non-empty. Record the result in the checkpoint notes. Work may continue while pending.
-- [ ] SC 1, SC 8, SC 11 and SC 14 hold. D2 items not yet tickable are listed with their owning ED task.
+- [x] SC 1, SC 8, SC 11 and SC 14 hold. D2 items not yet tickable are listed with their owning ED task.
+  (2026-12-06, after ED-14: SC 1 the README matrix has the D1 #2 columns for all five editors; SC 8 `uv run bash test/doc-nvim-smoke/run.sh` ok with both snippets unmodified; SC 11 and SC 14 greps return nothing. Not yet tickable: D2 Kate desktop-PATH caveat, its TOML `[env] PATH.prepend` fix → ED-17; section 11 `routes` / `hover = "primary"` / `--route` → ED-15; section 12 "Per-document servers" (empty) → ED-16; section 13 "TOML presets" (empty) → ED-17; ticking the D2 boxes in SPEC-editor-docs, `tested=` relabels and the missing-flag report (`--files`, `--path`, `--settings-key`, `--settle-ms`, `--timeout-ms`, `--version`) → ED-18; Kate flat-format/vue/tslint checks in Kate itself (SC 4-7) → the USER GATE above. D3 item 1 "other answers are logged": rass pins `positionEncoding` without logging, so the README says only that it is pinned.)
 
 ## Task ED-8: Docs with upstream-fixes (U1, U7, U11)
 **Spec:** SPEC-editor-docs.md D1 #7, #9 (U11 log level), #10 (U1), D3 item 4, D2 Eglot (`eglot-workspace-configuration`); SC 9 (U1 part)
