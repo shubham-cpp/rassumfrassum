@@ -11,7 +11,9 @@ import platform
 import re
 from typing import Any, TypeVar
 
+from .docfilter import check_aliases
 from .preset import Preset, _apply_path_prepend, resolve_logic_class
+from .routing import parse_routes
 from .serverspec import SpecError, normalize_servers
 
 VERSION = 1
@@ -28,8 +30,7 @@ TOP_KEYS = (
 
 # Keys of one `[[servers]]` table, and their checkers' expected types.
 SERVER_KEYS = ('name', 'cmd', 'env', 'cwd', 'optional')
-# Owned by doc-filters; passed through to its validators (or to
-# server-spec's "not available yet" error until it lands).
+# Owned by doc-filters; passed through to its validators.
 SERVER_OWNER_KEYS = ('languages', 'documents', 'exclude', 'diagnostics')
 
 _PLACEHOLDER = re.compile(r'\$\{([^}]*)\}')
@@ -231,6 +232,9 @@ def _check_top(data: dict[str, Any]) -> None:
             _check_server(f'servers[{i}]', entry)
     if 'env' in data:
         _check_env(data['env'])
+    for key in ('routes', 'language_aliases'):
+        if key in data:
+            _expect(key, data[key], dict, 'a table')
     if 'logic_class' in data:
         _expect(
             'logic_class', data['logic_class'], str, 'a string (a dotted name)'
@@ -250,8 +254,19 @@ def load_toml(path: str) -> dict[str, Any]:
     return data
 
 
-# Keys whose owner module has not landed yet.
-_NOT_YET = {'routes': 'preset-routing', 'language_aliases': 'doc-filters'}
+def _check_routes(path: str, routes: dict[str, Any]) -> None:
+    """Run preset-routing's shape check on each `[routes]` key.
+
+    Its errors get the `FILE: routes.<key>: ` prefix, once.  Labels are
+    checked later, against the final server list (as for `.py`)."""
+    for key, value in routes.items():
+        try:
+            parse_routes({key: value}, source='')
+        except SpecError as e:
+            msg = str(e).removeprefix(': ').removeprefix(f'route {key!r}')
+            raise SpecError(
+                f'{path}: routes.{key}: {msg.lstrip(": ")}'
+            ) from None
 
 
 def load_toml_preset(path: str) -> Preset:
@@ -260,11 +275,12 @@ def load_toml_preset(path: str) -> Preset:
     Runs the same validators as a `.py` preset before anything else
     happens, then applies `[env] PATH.prepend`."""
     data = load_toml(path)
-    for key, owner in _NOT_YET.items():
-        if key in data:
-            raise SpecError(
-                f'{path}: {key}: provided by {owner}, not available yet'
-            )
+    routes = data.get('routes')
+    if routes is not None:
+        _check_routes(path, routes)
+    aliases = check_aliases(
+        data.get('language_aliases', {}), f'{path}: language_aliases'
+    )
     servers = data.get('servers', [])
     normalize_servers(
         servers, origins=[f'{path}: servers[{i}]' for i in range(len(servers))]
@@ -281,4 +297,7 @@ def load_toml_preset(path: str) -> Preset:
         logic_class=logic_class,
         path=path,
         path_prepend=path_prepend,
+        routes=routes,
+        routes_source=f'{path}: routes',
+        language_aliases=aliases,
     )

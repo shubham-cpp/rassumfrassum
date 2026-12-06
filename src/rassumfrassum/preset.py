@@ -24,12 +24,12 @@ class Preset:
 
     servers: list  # raw entries; normalize_servers validates them
     logic_class: type[LspLogic] | None
-    path: str  # absolute file name
+    path: str = field(compare=False)  # absolute file name
     path_prepend: list[str] = field(default_factory=list)
     # Raw `routes` (None: not declared); main validates them once the
     # logic class and the labels are final (SPEC-preset-routing §9)
     routes: object = None
-    routes_source: str = ''
+    routes_source: str = field(default='', compare=False)
     # doc-filters: matching-only languageId aliases
     language_aliases: dict[str, str] = field(default_factory=dict)
 

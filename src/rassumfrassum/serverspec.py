@@ -55,7 +55,7 @@ class ServerSpec:
     )  # overlay; None unsets
     cwd: str | None = None  # absolute
     optional: bool = False
-    origin: str = ''  # error-message prefix
+    origin: str = field(default='', compare=False)  # error-message prefix
     doc: 'DocConfig | None' = None  # doc-filters: selector and rules
 
 

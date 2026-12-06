@@ -3683,8 +3683,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-toml-presets.md §1 (`[routes]` incl. `[routes.code-action]`, `languages`/`documents`/`exclude`, `diagnostics.ignore`, `[language_aliases]`, `logic_class`), §5 (owner validation prefix, as amended in TP-0); SC 3, SC 4
 **Description:** Script `toml-equivalence` first. For pairs `x.toml`/`x.py` with the same content covering every §1 key, the resulting `Preset`s are equal with plain `==` (`Preset.path` and `ServerSpec.origin` are `compare=False` per TP-0; this task adds those `field(compare=False)` declarations), and `logic_class` is the same object. Also assert that `--logic-class` overrides a TOML `logic_class`. Pass `[routes]`, the doc-filter keys and `[language_aliases]` through to PR's and DF's validators. Wrap their `SpecError`s with the `FILE: routes.<key>: ` / `servers[i]: ` prefix. Add `routes.hover: …` and `servers[0].diagnostics.ignore[0]: …` rows to `toml-validate-errors`.
 **Acceptance criteria:**
-- [ ] `toml-equivalence` passes for every §1 key (no 77-skips; PR and DF have landed).
-- [ ] Owner errors carry the key-path prefix exactly once.
+- [x] `toml-equivalence` passes for every §1 key (no 77-skips; PR and DF have landed).
+- [x] Owner errors carry the key-path prefix exactly once.
 **Verification:** `bash test/toml-equivalence/run.sh`; `bash test/toml-validate-errors/run.sh`; std checks.
 **Dependencies:** TP-5, TP-A sign-off, PR-8, PR-9, DF-2, DF-11.
 **Files likely touched:** `src/rassumfrassum/tomlpreset.py`, the module defining `ServerSpec`/`Preset` (`compare=False`), `test/toml-equivalence/{run.sh,check.py,pairs/*}`, `test/toml-validate-errors/check.py`.

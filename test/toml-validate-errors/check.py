@@ -195,7 +195,7 @@ print('ok good.toml')
 
 
 # Through the full loader: owner (server-spec) errors carry the key path
-# once; keys of owners not yet landed are refused (TP-5).
+# once (TP-5, TP-6).
 def owner_error(name: str, text: str) -> str:
     path = tmp / name
     path.write_text(text)
@@ -223,16 +223,41 @@ assert got == (
     'language, scheme, pattern'
 ), got
 print('ok lang.toml')
-got = owner_error('routes.toml', 'version = 1\n[routes]\nhover = "all"\n')
-assert got == 'routes: provided by preset-routing, not available yet', got
+# routes and language_aliases go to their owners (TP-6): key path once.
+got = owner_error('routes.toml', 'version = 1\n[routes]\nhover = 5\n')
+assert got == (
+    'routes.hover: expected a route word, a label or a list of labels, got 5'
+), got
 print('ok routes.toml')
-got = owner_error(
-    'alias.toml', 'version = 1\n[language_aliases]\njs = "javascript"\n'
-)
-assert got == 'language_aliases: provided by doc-filters, not available yet', (
+got = owner_error('routekey.toml', 'version = 1\n[routes]\nhovr = "all"\n')
+assert got == "routes.hovr: unknown route key 'hovr'; did you mean 'hover'?", (
     got
 )
+print('ok routekey.toml')
+got = owner_error(
+    'kinds.toml',
+    'version = 1\n[routes.code-action]\nkinds = { "quickfix" = 1 }\n',
+)
+assert got.startswith("routes.code-action: kinds 'quickfix': expected"), got
+print('ok kinds.toml')
+expect(
+    'routestr.toml',
+    'version = 1\nroutes = "all"\n',
+    'routes: expected a table, got a string',
+)
+got = owner_error('alias.toml', 'version = 1\n[language_aliases]\njs = 1\n')
+assert got.startswith(
+    "language_aliases: 'language_aliases' must map non-empty strings"
+), got
 print('ok alias.toml')
+got = owner_error(
+    'ignore.toml',
+    S + 'diagnostics.ignore = [{ cod = "x" }]\n',
+)
+assert got.startswith(
+    "servers[0]: server 'a': diagnostics.ignore[0]: unknown key 'cod'"
+), got
+print('ok ignore.toml')
 got = owner_error(
     'logic.toml', 'version = 1\nlogic_class = "no_such_rass_mod.X"\n'
 )
