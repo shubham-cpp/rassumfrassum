@@ -4014,8 +4014,8 @@ Source spec: `spec/SPEC-global-config.md` (approved 2026-12-06). Same loop as ea
 **Spec:** SPEC-global-config §1, §2; SC 8
 **Description:** New `src/rassumfrassum/globalconfig.py`. Lookup: `RASS_CONFIG` (empty means disabled; a missing FILE is an error), else the first `rass.toml` in `_get_config_dirs()`. Schema: `version`, `[env] PATH.prepend` and `PATH.append`. Reuse tomlpreset's `_parse`, `_expect_strings`, `unknown_key` and `_expand`. Errors read `FILE: key.path: message`. Apply prepend with `_apply_path_prepend`, and append with a new helper that skips entries already on PATH. `test/env.sh` exports `RASS_CONFIG=`.
 **Acceptance criteria:**
-- [ ] Unit scenario `global-config-unit` covers lookup order, `RASS_CONFIG` (file, empty, missing), the schema and errors, and expansion, prepend and append semantics.
-- [ ] `test/env.sh` exports `RASS_CONFIG=`.
+- [x] Unit scenario `global-config-unit` covers lookup order, `RASS_CONFIG` (file, empty, missing), the schema and errors, and expansion, prepend and append semantics.
+- [x] `test/env.sh` exports `RASS_CONFIG=`.
 **Verification:** `bash test/global-config-unit/run.sh`; std checks.
 **Dependencies:** None
 **Files likely touched:** `src/rassumfrassum/globalconfig.py`, `test/env.sh`, `test/global-config-unit/`

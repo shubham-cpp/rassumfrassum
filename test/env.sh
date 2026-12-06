@@ -12,6 +12,9 @@ _rass_repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export PYTHONPATH="$_rass_repo/src${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHON="${PYTHON:-python3}"
 export TIMEOUT_SCALE="${TIMEOUT_SCALE:-1}"
+# No global rass.toml: a developer's own file must not change outcomes
+# (SPEC-global-config §1).  A scenario that wants one sets RASS_CONFIG.
+export RASS_CONFIG=
 
 rass() { "$PYTHON" -m rassumfrassum "$@"; }
 
