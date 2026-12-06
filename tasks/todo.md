@@ -3990,7 +3990,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 
 Run after PR-END, DF-END, TP-END and ED-END. Any applied migrations (PR-16, DF-15, TP-9) need the user's approval first. Use a throwaway `XDG_CONFIG_HOME` for steps (a)–(d), and never edit the real `~/.config/kate` or `katerc` (editor-docs Boundaries).
 
-- [ ] `test/run-all.sh` green locally, also with `BATCH_SIZE=4 TIMEOUT_SCALE=2`, and in the 3.10 lane (G11).
+- [x] `test/run-all.sh` green locally, also with `BATCH_SIZE=4 TIMEOUT_SCALE=2`, and in the 3.10 lane (G11). (At e0aac90: 194 passed, 0 failed on 3.15; 187 passed, 0 failed on 3.10.)
 - [ ] **USER GATE (non-blocking): CI matrix** (3.10 and 3.14 × ubuntu, macOS, Windows): push and dispatch with approval; else skip and note.
 - [ ] `capability-map.md` §Behaviour changes (b): `git diff step-4-end.. -- test/` of existing scenario expectations matches only the listed rows (steps 5–6 list none; `check-routes` un-skip and `python-preset` env lines are plumbing).
 - [ ] **USER GATE (blocking for the final promote):** Kate 26.08.3, `kate -n` with the documented flat-format block, opening `.py/.ts/.tsx/.vue` under one root:
