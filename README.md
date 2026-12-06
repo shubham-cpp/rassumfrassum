@@ -55,11 +55,15 @@ What each editor does with rass, as of the version in the last column
 
 | Editor | Natively multi-server? | Wiring | `initializationOptions` | Settings | rass's stderr goes to | When rass exits | `--log-level` | Tested |
 |---|---|---|---|---|---|---|---|---|
-| Kate 26.08 | no (27.x: one running server per document) | `servers.<lang>.command` in `lspclient/settings.json` | `initializationOptions` | `settings` | Output pane, "LSP Client" tab | restarts it; gives up after two failures within 60 s | `warn` | source-reading |
+| Kate 26.08 | no (27.x: one running server per document) | `servers.<lang>.command` in `lspclient/settings.json` | `initializationOptions` | `settings` | Output pane, "LSP Client" tab | restarts it; gives up at the second death within 60 s of a start | `warn` | source-reading |
 | Eglot | no | `eglot-server-programs`, or `C-u M-x eglot` | `:initializationOptions` | `eglot-workspace-configuration` | `*EGLOT events*` (`[stderr]` prefix) | restarts it (`eglot-autoreconnect`) | `info` | source-reading |
 | lsp-mode | yes (main client plus add-ons) | `lsp-register-client` | `:initialization-options` | `lsp-register-custom-settings` | `*NAME::stderr*` (unbounded) | asks before restarting | `info` | unverified |
 | Neovim 0.11+ | yes | `vim.lsp.config` `cmd` | `init_options` | `settings` | `lsp.log`, every chunk as `[ERROR]` | no restart (`:lsp restart`) | `warn` | unverified |
 | Helix | yes (`language-servers`) | `[language-server.NAME]` `command`, `args` | `config` | `config` | `helix.log`, only with `hx -v` | no restart | `warn` | untested |
+
+rass exits when the editor shuts it down or when its primary server
+(the first one) dies.  A secondary server's death leaves it running;
+see [When a server dies](doc/editors.md#when-a-server-dies).
 
 Where the editor is natively multi-server, rass still helps with one
 preset shared across editors, presets with logic (`vue`, `tslint`)
@@ -412,11 +416,14 @@ simply dropped and the client sees whatever it got when the timeout
 expired.  If it's false, the most up-to-date state of the aggregation
 is simply retransmitted to the client.  The default is false.
 
-The `--initialize-timeout-ms N` option sets how long rass waits for all
-servers to answer `initialize` before replying to the client with what
-it has.  A server that misses it is ignored for the whole session, so
+The `--initialize-timeout-ms N` option sets how long rass waits,
+after the first server answers `initialize`, for the others.  A
+secondary server that misses it is stopped for the whole session, so
 the default, 20000, is generous, but below Eglot's 30 seconds
-`eglot-connect-timeout`.  Other requests wait 3000ms.
+`eglot-connect-timeout`.  A late primary is waited for until
+`--request-timeout-ms`; then the client gets an error naming it.  See
+[When a server dies](doc/editors.md#when-a-server-dies).
+<!-- src: src/rassumfrassum/rassum.py late_initialize, _continue_aggregation; main.py --initialize-timeout-ms -->
 
 The `--request-timeout-ms N` option bounds every request rass
 forwards, `initialize` included.  The default is 30000.  At that

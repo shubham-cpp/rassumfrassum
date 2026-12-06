@@ -431,6 +431,50 @@ The `shutdown N ms` figure on each server line is the time from
 A server above about 200 ms means Kate's sessions end with 143.
 <!-- src: src/rassumfrassum/check.py KATE_SHUTDOWN, shutdown_ms -->
 
+### When a server dies
+
+**A secondary server** (any but the first in the preset) can die
+without ending the session.  rass counts as a death: the process
+exiting (even with code 0), its output closing or breaking the LSP
+framing (a bad `Content-Length` header), a failed write to it, and a server that stops reading its
+input while more than 16 MiB wait for it.  rass keeps serving with
+the other servers.  It clears the dead server's diagnostics, ends its
+progress reports, and tells the editor once, as a warning:
+
+```text
+[rass] ruff stopped (exit code 2); other servers are unaffected. Restart the language server to bring it back.
+```
+
+A request that only the dead server was answering gets the error
+`[rass] ruff exited before answering 'textDocument/formatting'`, and
+running one of its commands gets `[rass] command '...' belonged to
+ruff, which exited`.
+The server stays stopped until the editor restarts rass (in Kate,
+Restart LSP Server).
+<!-- src: src/rassumfrassum/rassum.py on_server_death, signal_death, HUNG_QUEUE_BYTES, cleanup rows 3-12 -->
+
+**At start-up**, `--initialize-timeout-ms` (20 s) counts from the
+first server's `initialize` reply.  A secondary that has not answered
+by then is dead in the same way.  A primary that has not answered is
+waited for, with a warning in the log, until `--request-timeout-ms`
+(30 s).  Then the editor gets the error `[rass] no reply from ty`
+(the primary's label) in reply to `initialize`.
+<!-- src: src/rassumfrassum/rassum.py late_initialize, request_deadline; main.py --initialize-timeout-ms default 20000 -->
+
+**The primary** dying ends the session.  rass shows the editor an
+error, `[rass] ty (primary) stopped (signal SIGSEGV); rass is exiting
+so the editor can restart it.`, logs a crash report with the end of
+the server's stderr, stops the other servers and exits 1.
+<!-- src: src/rassumfrassum/rassum.py fatal_death; main.py MultiplexerError → exit 1 -->
+
+Kate then shows "Server terminated unexpectedly ... Restarting" and
+starts rass again.  A death less than 60 s after rass started counts
+as a failure; at the second failure in a Kate session, Kate shows "NOT
+Restarting" and leaves rass stopped.  Eglot restarts rass if it ran for more
+than `eglot-autoreconnect` seconds (3 by default).  rass has no flag
+of its own for restarts.
+<!-- src: kate v26.08.3 addons/lspclient/lspclientservermanager.cpp:604-636 (failcount, 60 s, retry), :870-873 (failcount kept across starts); emacs master lisp/progmodes/eglot.el:446-452, 1900-1907 -->
+
 ## Which server answers what
 
 A request goes only to the servers whose `initialize` reply

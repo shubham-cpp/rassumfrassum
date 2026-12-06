@@ -3927,7 +3927,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** after step 4 (crash-isolation)
 **Description:** Kate crash note: a secondary's death keeps rass running, with one `showMessage`. A secondary that misses `--initialize-timeout-ms` is dead. A slow primary is waited for up to `REQUEST_TIMEOUT_S`; at that deadline the client gets `-32803` naming the primary (S1, S3). A primary death exits non-zero and Kate restarts it, and gives up after two failures within 60 s. There is no `--no-restart`. Update the matrix restart column. Eglot: `eglot-autoreconnect`.
 **Acceptance criteria:**
-- [ ] The note matches crash-isolation Behaviour changes (a) and the S1 deadline. The forbidden `--no-restart` string stays absent.
+- [x] The note matches crash-isolation Behaviour changes (a) and the S1 deadline. The forbidden `--no-restart` string stays absent.
 **Verification:** `bash test/doc-snippets/run.sh`; std checks.
 **Dependencies:** ED-13, crash-isolation module complete.
 **Files likely touched:** `README.md`, `doc/editors.md`.
