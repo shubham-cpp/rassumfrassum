@@ -2736,8 +2736,8 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Scope:** S
 
 ### Checkpoint RA-END: module done
-- [ ] `test/run-all.sh` green with all 20 RA scenarios (`merge-unit` … `ruff-codeaction-kate-shape`) and only the RA Behaviour changes (b) edits; ruff + basedpyright report zero findings.
-- [ ] Tag `step-3-end` on `kate-impl` (G5).
+- [x] `test/run-all.sh` green with all 20 RA scenarios (`merge-unit` … `ruff-codeaction-kate-shape`) and only the RA Behaviour changes (b) edits; ruff + basedpyright report zero findings. — 164 passed with `.venv/bin` on PATH (all 20 incl. `ruff-codeaction-kate-shape`); one extra edit beyond (b): `request-id-reuse` reads either location shape (RA-18 commit).
+- [x] Tag `step-3-end` on `kate-impl` (G5).
 - [ ] USER GATE (non-blocking): copy `kate-ts.py`, `kate-css.py`, `kate-html.py` and their helpers from `~/.config/rassumfrassum` into a `mk_tmp` dir, remove `hover_to_all` from the copies, and run `spec/research/lspprobe.py` hover samples against them.
 - [ ] USER GATE (non-blocking): Kate 26.08.3 on the `kate-impl` build, existing presets unchanged: a Tailwind class hover shows Tailwind CSS; a TS symbol shows the vtsls type; a symbol both know shows both, vtsls first; completion docs while typing; kate-vue colouring intact; `kate-python` Ruff F401 "Remove unused import" from the diagnostics panel.
 
