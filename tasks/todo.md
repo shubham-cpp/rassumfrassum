@@ -3547,8 +3547,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §6 (`DiagRule` table, safety rail, load errors); SC 10
 **Description:** Add `parse_rules(raw, label) -> list[DiagRule]` and `match_diag(rule, diag, source, uri, lang, aliases)` to `docfilter.py`, asserts first in `doc-filter-selector-unit`. Fields are AND'ed. `code` uses `fnmatchcase` for strings and equality for ints (also as a string). `source` and `message` use `re.search` (`message.value` for MarkupContent). `severity` accepts numbers or names, and a diagnostic without severity never matches. `tags` is any-of. `documents` uses §2. An empty rule, a codeless rule whose severity can include 1, a bad regex and unknown keys are load errors naming the label and rule index. The safety rail is exactly the spec's (no extra wildcard-`code` rejection; ED-16 documents the loophole). Add one scenario check to `doc-filter-selector-unit/run.sh`: a preset with a codeless, severity-less rule exits 2 before launch with the rail message.
 **Acceptance criteria:**
-- [ ] Each field has a positive and a negative assert. The AND assert and every load-error message (label + index) pass.
-- [ ] The bad-`DiagRule` preset exits 2 and starts no server (`--pid-file` absent).
+- [x] Each field has a positive and a negative assert. The AND assert and every load-error message (label + index) pass.
+- [x] The bad-`DiagRule` preset exits 2 and starts no server (`--pid-file` absent).
 **Verification:** `bash test/doc-filter-selector-unit/run.sh`; std checks.
 **Dependencies:** DF-2.
 **Files likely touched:** `src/rassumfrassum/docfilter.py`, `test/doc-filter-selector-unit/{unit.py,run.sh,bad-rule.py}`.

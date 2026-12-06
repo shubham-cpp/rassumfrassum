@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from typing import NamedTuple
 from urllib.parse import unquote, urlsplit
 
@@ -64,7 +65,28 @@ class DocConfig:
     """A server's doc-filters config: its selector and diagnostic rules."""
 
     selector: Selector | None = None
-    ignore: tuple = ()
+    ignore: tuple[DiagRule, ...] = ()
+
+
+@dataclass(frozen=True)
+class DiagRule:
+    """One `diagnostics.ignore` rule: every field that is set must
+    match (SPEC-doc-filters §6)."""
+
+    code: tuple[str | int, ...] | None = None
+    source: re.Pattern | None = None
+    severity: frozenset[int] | None = None
+    tags: frozenset[int] | None = None
+    message: re.Pattern | None = None
+    documents: tuple[DocumentFilter, ...] | None = None
+
+
+SEVERITIES = {'error': 1, 'warning': 2, 'information': 3, 'hint': 4}
+_RULE_KEYS = ('code', 'source', 'severity', 'tags', 'message', 'documents')
+RAIL = (
+    'refusing a rule that can hide errors without naming a code; '
+    "add severity: ['warning','information','hint']"
+)
 
 
 def canon(language: str, aliases: dict[str, str]) -> str:
@@ -189,14 +211,144 @@ def parse_selector(entry, label: str) -> DocConfig | None:
             if k == 'severity':
                 raise SpecError(f'{who}: diagnostics.severity: {_DEFERRED}')
             if k == 'ignore':
-                raise SpecError(
-                    f'{who}: diagnostics.ignore: provided by doc-filters, '
-                    'not available yet'
-                )
+                ignore = tuple(parse_rules(diags['ignore'], label))
+                continue
             raise SpecError(
                 f'{who}: diagnostics: unknown key {k!r} (allowed: ignore)'
             )
     return DocConfig(selector=selector, ignore=ignore)
+
+
+def _code_ok(c) -> bool:
+    return (isinstance(c, str) and bool(c)) or (
+        isinstance(c, int) and not isinstance(c, bool)
+    )
+
+
+def _regex(v, where: str, k: str) -> re.Pattern:
+    if not isinstance(v, str) or not v:
+        raise SpecError(f"{where}: '{k}' must be a non-empty regex, got {v!r}")
+    try:
+        return re.compile(v)
+    except re.error as e:
+        raise SpecError(f"{where}: '{k}': bad regex {v!r}: {e}") from None
+
+
+def _rule(r, where: str, who: str) -> DiagRule:
+    if not isinstance(r, dict):
+        raise SpecError(f'{where}: must be a mapping, got {r!r}')
+    if not r:
+        raise SpecError(f'{where}: an empty rule would ignore everything')
+    for k in r:
+        if k not in _RULE_KEYS:
+            raise SpecError(
+                f'{where}: unknown key {k!r} (allowed: {", ".join(_RULE_KEYS)})'
+            )
+    f: dict = {}
+    if 'code' in r:
+        codes = r['code'] if isinstance(r['code'], list) else [r['code']]
+        if not codes or not all(_code_ok(c) for c in codes):
+            raise SpecError(
+                f"{where}: 'code' must be a string, an int or a non-empty "
+                f'list of them, got {r["code"]!r}'
+            )
+        f['code'] = tuple(codes)
+    for k in ('source', 'message'):
+        if k in r:
+            f[k] = _regex(r[k], where, k)
+    if 'severity' in r:
+        sev = r['severity']
+        if not isinstance(sev, list) or not sev:
+            sev = [sev]
+        out = set()
+        for v in sev:
+            if isinstance(v, str) and v in SEVERITIES:
+                out.add(SEVERITIES[v])
+            elif v in (1, 2, 3, 4) and not isinstance(v, bool):
+                out.add(v)
+            else:
+                raise SpecError(
+                    f"{where}: 'severity' items must be 1..4 or one of "
+                    f'{", ".join(SEVERITIES)}, got {v!r}'
+                )
+        f['severity'] = frozenset(out)
+    if 'tags' in r:
+        tags = r['tags']
+        if (
+            not isinstance(tags, list)
+            or not tags
+            or not all(t in (1, 2) and not isinstance(t, bool) for t in tags)
+        ):
+            raise SpecError(
+                f"{where}: 'tags' must be a list of 1|2, got {tags!r}"
+            )
+        f['tags'] = frozenset(tags)
+    if 'documents' in r:
+        f['documents'] = _filters(r['documents'], 'documents', where)
+    rule = DiagRule(**f)
+    if rule.code is None and (rule.severity is None or 1 in rule.severity):
+        raise SpecError(f'{where}: {RAIL}')
+    return rule
+
+
+def parse_rules(raw, label: str) -> list[DiagRule]:
+    """The DiagRules of server LABEL's `diagnostics.ignore` RAW."""
+    who = f"server '{label}'"
+    if not isinstance(raw, list):
+        raise SpecError(
+            f"{who}: 'diagnostics.ignore' must be a list of rules, got {raw!r}"
+        )
+    return [
+        _rule(r, f'{who}: diagnostics.ignore[{i}]', who)
+        for i, r in enumerate(raw)
+    ]
+
+
+def _code_matches(item: str | int, code) -> bool:
+    if isinstance(item, int):
+        return code == item or str(code) == str(item)
+    return fnmatchcase(str(code), item)
+
+
+def match_diag(
+    rule: DiagRule,
+    diag: dict,
+    source: str,
+    uri: str,
+    lang: str,
+    aliases: dict[str, str],
+) -> bool:
+    """Whether RULE matches DIAG, published for URI (languageId LANG)
+    with effective SOURCE.  Every set field must match."""
+    if rule.code is not None:
+        code = diag.get('code')
+        if code is None or isinstance(code, bool):
+            return False
+        if not any(_code_matches(c, code) for c in rule.code):
+            return False
+    if rule.source is not None and not rule.source.search(source or ''):
+        return False
+    if rule.severity is not None:
+        sev = diag.get('severity')
+        if not isinstance(sev, int) or sev not in rule.severity:
+            return False
+    if rule.tags is not None:
+        tags = diag.get('tags')
+        if not isinstance(tags, list) or not any(
+            isinstance(t, int) and t in rule.tags for t in tags
+        ):
+            return False
+    if rule.message is not None:
+        msg = diag.get('message', '')
+        if isinstance(msg, dict):
+            msg = msg.get('value', '')
+        if not isinstance(msg, str) or not rule.message.search(msg):
+            return False
+    if rule.documents is not None:
+        key = DocKey(uri, lang or '')
+        if not any(filter_matches(f, key, aliases) for f in rule.documents):
+            return False
+    return True
 
 
 def check_preset_diagnostics(value, where: str) -> None:
