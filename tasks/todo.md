@@ -3182,8 +3182,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §1, §9 (rows: unknown family, raw method in `METHODS`, `kinds` misuse incl. PR-0's `primary`/`first` row, `routes` not a dict); D8, R13
 **Description:** Create `routing.py` with `parse_routes(raw, *, source) -> dict` that checks key and value shapes only, against RA's `METHODS`. Unknown family without `/` → `SpecError` with a `difflib` did-you-mean. A raw method that is in `METHODS` → "route the 'X' family instead of M", or "'M' cannot be routed" for ORIGIN/CMD/ALL/pull diagnostics. `kinds` on a family other than `code-action`, an empty kind key, an unknown long-form key, a value that is not str/list/dict, or `primary`/`first` as a `kinds` value → error. `routes` not a dict → `preset NAME: routes must be a dict`. Write the failing pure script first: `test/routing-helpers/run.sh` (sources `test/env.sh`) + `routing_helpers.py` (plain asserts on each message's stable substring).
 **Acceptance criteria:**
-- [ ] `routing_helpers.py` asserts every listed §9 row's message (key and suggestion substring), and passes.
-- [ ] The family list is derived from `METHODS[*].family` (no literal list in `routing.py`). An assert checks that `'format'` and `'code-action'` are accepted.
+- [x] `routing_helpers.py` asserts every listed §9 row's message (key and suggestion substring), and passes.
+- [x] The family list is derived from `METHODS[*].family` (no literal list in `routing.py`). An assert checks that `'format'` and `'code-action'` are accepted.
 **Verification:** `bash test/routing-helpers/run.sh`; std checks.
 **Dependencies:** PR-0, RA module complete (`strategy.METHODS`), SS (`SpecError`).
 **Files likely touched:** `src/rassumfrassum/routing.py` (new), `test/routing-helpers/run.sh` (new), `test/routing-helpers/routing_helpers.py` (new).
