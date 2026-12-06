@@ -3298,8 +3298,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §3 (response side, advertisement); RA §5 (`codeActionKinds`), RA §6 step 2; SC 6 (response part)
 **Description:** Extend `codeaction-kinds` first with the response phase: an unfiltered request drops s1's `source.*` but keeps s1's quickfix, also when s2 returns nothing (single-responder path); kept actions carry `$rass` tokens and dropped ones are not resolvable; `codeAction/resolve` reaches the originator; advertised `codeActionKinds` are filtered. `keeps`/`keeps_kind` are already called by RA; fix any wiring gap here.
 **Acceptance criteria:**
-- [ ] `codeaction-kinds` passes in full, including the single-responder path.
-- [ ] `codeaction-aggregation` and `ruff-organize-imports` pass unedited.
+- [x] `codeaction-kinds` passes in full, including the single-responder path.
+- [x] `codeaction-aggregation` and `ruff-organize-imports` pass unedited.
 **Verification:** `bash test/codeaction-kinds/run.sh`; `bash test/codeaction-aggregation/run.sh`; `bash test/ruff-organize-imports/run.sh`; std checks.
 **Dependencies:** PR-10.
 **Files likely touched:** `src/rassumfrassum/routing.py`, `test/codeaction-kinds/*`.
