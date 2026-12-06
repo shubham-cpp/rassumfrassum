@@ -3232,8 +3232,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §1 (values), §6, Objective, Behaviour changes (a) 5; RA §2 table, RA §2 (R9); SC 3, SC 4, SC 7 (hover part)
 **Description:** Regression pin over RA's route-word semantics; absorbs PR-12. Four scenarios, written first, each using a scenario preset with dict entries `s1`, `s2` (G4). `route-labels-aggregate`: `hover: [s2, s1]` → both receive hover, and s1's block comes first (rank order, not list order). `route-none`: `inlay-hints: none` → `inlayHintProvider` absent, and a request gets `[]` with no server recording it. `route-first-vs-primary`: the primary lacks `codeLensProvider` → codeLens reaches s2 under the default and under `primary`, the advertised cap is s2's, and `first` on document-highlight fans out. `route-hover-primary` (was PR-12): a logic class with `merge_hover = True` and the route `hover: primary` → hover reaches s1 only, and s2 records no hover. Code changes only if a scenario exposes a gap in `word()`.
 **Acceptance criteria:**
-- [ ] All four scenarios pass.
-- [ ] No change to `strategy.py` route-word semantics. Any gap found is reported to the RA owner, not patched here.
+- [x] All four scenarios pass.
+- [x] No change to `strategy.py` route-word semantics. Any gap found is reported to the RA owner, not patched here.
 **Verification:** `bash test/route-labels-aggregate/run.sh`; `bash test/route-none/run.sh`; `bash test/route-first-vs-primary/run.sh`; `bash test/route-hover-primary/run.sh`; std checks.
 **Dependencies:** PR-3.
 **Files likely touched:** `test/route-labels-aggregate/*`, `test/route-none/*`, `test/route-first-vs-primary/*`, `test/route-hover-primary/*`, possibly `src/rassumfrassum/routing.py`.
