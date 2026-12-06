@@ -608,6 +608,120 @@ nothing is configured.
 
 ## Per-document servers
 
+By default every server in a preset gets every document.  Three
+per-server keys narrow that down:
+
+- `languages`: a list of languageIds.  `"*"` matches any non-empty
+  languageId.
+- `documents`: a list of LSP document filters, each with at least one
+  of `language`, `scheme` and `pattern` (a glob on the file's path;
+  only `file:` documents have one).  Every key a filter sets must
+  match.  `languages` and `documents` add up.
+- `exclude`: document filters, checked last; a match removes the
+  document.  With only `exclude`, the server gets everything else.
+
+A server that does not get a document never sees its `didOpen`,
+changes or requests.  A request on a document that no server gets is
+answered empty, and rass logs, once per languageId, `no server
+handles languageId 'X' (uri …)`: that usually means a `languages`
+list is missing an id.
+<!-- src: spec/SPEC-doc-filters.md §1, §2, Behaviour changes (a); src/rassumfrassum/docfilter.py parse_selector, handles, filter_matches; frassum.py LspLogic._open_set -->
+
+**Which languageId does the editor send?**  Kate sends the name of
+the `servers` entry in its LSP settings whose `highlightingModeRegex`
+matched the document, so a `.tsx` file is `typescriptreact`, a
+`.jsx` file `javascriptreact` and an SCSS file `scss`, not
+`typescript`, `javascript` or `css`.  List those ids as well.  Other
+editors send their own names; when a selector seems to miss, the
+`no server handles` warning names the id that arrived.  For matching
+only, rass treats these as the same:
+
+| Sent | Matches |
+|---|---|
+| `sh`, `bash`, `zsh` | `shellscript` |
+| `c-sharp` | `csharp` |
+| `js` | `javascript` |
+| `jsx`, `js-jsx` | `javascriptreact` |
+| `ts` | `typescript` |
+| `tsx` | `typescriptreact` |
+| `py` | `python` |
+
+A preset adds its own with a module-level `language_aliases` dict,
+such as `{'mylang': 'python'}`.  Aliases never change the
+`languageId` that servers receive.
+<!-- src: ~/.cache/rass-work/kate-26.08.3 addons/lspclient/lspclientservermanager.cpp:359-395 (languageId from the matching servers key), addons/lspclient/settings.json:153,303,317; src/rassumfrassum/docfilter.py LANGUAGE_ALIASES, check_aliases -->
+
+This keeps Tailwind out of `node_modules` and gives the TypeScript
+servers only JavaScript and TypeScript:
+
+<!-- snippet: doc-filters lang=python tested=untested preset=user -->
+```python
+"""~/.config/rassumfrassum/ts-tailwind.py"""
+
+JS_TS = ['javascript', 'javascriptreact', 'typescript', 'typescriptreact']
+
+def servers():
+    return [
+        {'name': 'vtsls', 'cmd': ['vtsls', '--stdio'], 'languages': JS_TS},
+        {'name': 'eslint', 'cmd': ['vscode-eslint-language-server', '--stdio'],
+         'languages': JS_TS},
+        {'name': 'tailwind', 'cmd': ['tailwindcss-language-server', '--stdio'],
+         'languages': [*JS_TS, 'html', 'css', 'scss'],
+         'exclude': [{'pattern': '**/node_modules/**'}]},
+    ]
+```
+<!-- src: spec/SPEC-doc-filters.md §7 -->
+
+If Tailwind's `tailwindCSS.includeLanguages` setting maps another id,
+list that id in Tailwind's `languages` too.
+
+### Ignoring diagnostics
+
+`diagnostics.ignore` drops a server's diagnostics before the editor
+sees them.  Each rule is a dict; every field it sets must match:
+
+| Field | Matches when |
+|---|---|
+| `code` | the code matches one item: a glob for strings (`"F4*"`), equality for numbers |
+| `source` | a regex found in the diagnostic's source (else the server's label) |
+| `severity` | the severity is listed: `1`–`4` or `"error"`, `"warning"`, `"information"`, `"hint"` |
+| `tags` | any listed tag (`1` unnecessary, `2` deprecated) |
+| `message` | a regex found in the message |
+| `documents` | the document matches one of these filters |
+
+```python
+{'name': 'pyrefly', 'cmd': ['pyrefly', 'lsp'],
+ 'diagnostics': {'ignore': [{'code': 'unused-import'}]}}
+```
+
+An empty rule is refused, and so is a rule without `code` that could
+match errors: it must list a `severity` without `"error"`, or rass
+exits with `refusing a rule that can hide errors without naming a
+code; add severity: ['warning','information','hint']`.
+
+**Caution:** the check only asks for a `code`, not a useful one.
+`'code': '*'`, or a list of nothing but wildcards, passes it and
+hides errors as well.  Name the real codes.
+
+A logic class can drop more with its `diagnostic_filter(server, uri,
+diags)` method, which returns the diagnostics to keep; it runs after
+the server's `ignore` rules, and if it raises, rass logs a warning
+once per server and keeps the list.  `--no-diagnostic-filters` turns
+off both, which is the quick way to see whether a filter is hiding
+something.  Dropped diagnostics are gone: they are never published
+or restored later.
+<!-- src: spec/SPEC-doc-filters.md §6; src/rassumfrassum/docfilter.py parse_rules (safety rail); frassum.py LspLogic.diagnostic_filter, _admit_diagnostics; main.py (--no-diagnostic-filters) -->
+
+You may not need rass for this.  Pyrefly, for example, reads its own
+settings from `pyproject.toml`:
+
+<!-- snippet: pyrefly-ignore lang=toml tested=unverified -->
+```toml
+[tool.pyrefly.errors]
+unused-import = "ignore"
+```
+<!-- src: spec/SPEC-doc-filters.md §7 (research 04 §2.4) -->
+
 ## TOML presets
 
 ## Troubleshooting

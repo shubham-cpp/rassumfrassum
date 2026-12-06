@@ -3952,7 +3952,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** after step 6 (doc-filters; DF-END)
 **Description:** Section 12 "Per-document servers": `languages`/`documents`/`exclude`, Kate languageIds (`typescriptreact`, `javascriptreact`, `scss`, …) and the alias table, the unknown-languageId warning, the Tailwind `node_modules` example, `diagnostics.ignore` with the safety rail, a **caution** that `code: "*"` (or any wildcard-only code list) passes the rail and hides errors too, so name real codes (E-19), the `diagnostic_filter` hook, `--no-diagnostic-filters`, and the no-rass pyrefly `pyproject.toml` alternative.
 **Acceptance criteria:**
-- [ ] The tagged Python example parses (add `lang=python` to the checker via `ast.parse` if needed). The argv lint accepts `--no-diagnostic-filters`. The wildcard caution is present.
+- [x] The tagged Python example parses (add `lang=python` to the checker via `ast.parse` if needed). The argv lint accepts `--no-diagnostic-filters`. The wildcard caution is present.
 **Verification:** `bash test/doc-snippets/run.sh`; std checks.
 **Dependencies:** ED-15, DF-14 (DF-END).
 **Files likely touched:** `README.md`, `doc/editors.md`, `test/doc-snippets/check_snippets.py`.
