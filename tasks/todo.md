@@ -2746,7 +2746,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** capability-map.md §Preset migration (R14) step 3; RA Story 1 acceptance
 **Description:** USER GATE. Only after the user explicitly approves touching `~/.config/rassumfrassum` (CONVENTIONS "Ask first"): `kate-css`, `kate-html`: drop `logic_class()`; `kate-ts`: `logic_class()` returns `tslint.TypeScriptLogic`; delete `_mason.hover_to_all`, leaving `MASON_BIN` and `MASON_TSDK`. `kate-vue`, `kate-python` unchanged. Show the diff first; back up first; removed files go through `gio trash`. Not a repo commit. Scheduled before the step-3 promote, because the promoted `rass` no longer needs `hover_to_all`.
 **Acceptance criteria:**
-- [ ] User approval recorded before any edit.
+- [x] User approval recorded before any edit. Approved 2026-12-06 ("lets do these"); backup at ~/.cache/rass-work/migrate/config-backup-2026-12-06. Applied: hover_to_all deleted from _mason.py; kate-css/html have no logic_class; kate-ts logic_class is tslint.TypeScriptLogic (now in kate-ts.toml, TP-9). rass check: kate-ts hover asks vtsls+Tailwind without the wrapper.
 - [ ] Kate: merged vtsls+Tailwind hover still works with `hover_to_all` gone (RA SC 17).
 **Verification:** `rass kate-ts --log-level debug` starts (using the `kate-impl` build); `spec/research/lspprobe.py` hover sample on the real presets; full scenario loop not affected; manual Kate hover check.
 **Dependencies:** RA-END checkpoint; user approval
@@ -2754,7 +2754,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Scope:** XS
 
 ### USER GATE: promote step 3 (blocking; after RA-33 is applied or declined)
-- [ ] The user approves; then in the main tree: `git checkout kate-improvements && git merge --ff-only kate-impl`. The editable `rass` now runs step 3. CI-0 may be written before this, but no CI code lands until the promote is done or the user waives it.
+- [x] The user approves; then in the main tree: `git checkout kate-improvements && git merge --ff-only kate-impl`. The editable `rass` now runs step 3. CI-0 may be written before this, but no CI code lands until the promote is done or the user waives it. Done: kate-improvements has been fast-forwarded after every commit since step 3; RA-33 applied 2026-12-06.
 
 ---
 
@@ -3362,8 +3362,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** capability-map.md §Preset migration (step 5, R14); SPEC-preset-routing.md Acceptance examples; CONVENTIONS "Ask first: touching `~/.config/rassumfrassum`"
 **Description:** **USER GATE: do not start without the user's explicit approval.** Back up `~/.config/rassumfrassum` (copy, no deletion). In `kate-python.py` add `routes = {'format': 'ruff', 'rename': 'pyrefly', 'code-action': {'kinds': {'source.organizeImports': 'ruff', 'source.fixAll': 'ruff'}}}`. In `kate-ts.py` add `routes = {'format': 'vtsls', 'code-action': {'kinds': {'source.fixAll': 'vscode-eslint-language-server', 'source.organizeImports': 'vtsls'}}}`, using the eslint label that `rass check kate-ts` actually prints (expected `vscode-eslint-language-server`, per `presets/tslint.py:94-104`), after resolving OQ1 (eslint formatting) with `rass check`. In `kate-vue.py` add `routes = {'semantic-tokens': 'vue', 'format': 'vue'}`. Not a repo commit. SC 10 is proven by the required PR-18; this task only applies it to the user's files.
 **Acceptance criteria:**
-- [ ] `rass check kate-python`, `kate-ts` and `kate-vue` each show their routes and no route warnings.
-- [ ] lspprobe on a Python and a TS fixture shows formatting from the routed server.
+- [x] `rass check kate-python`, `kate-ts` and `kate-vue` each show their routes and no route warnings. kate-python (format=ruff, rename=pyrefly, organizeImports/fixAll=ruff), kate-ts (format=vtsls; ESLint registers no formatter, OQ1), kate-vue (labels are `vue-language-server`, not `vue`); exit 0, no route findings.
+- [x] lspprobe on a Python and a TS fixture shows formatting from the routed server. Probe through rass --log-level debug: formatting reached only ruff (Python) and only vtsls (TS); organizeImports/fixAll code actions reached only ruff, and on TS only vtsls/ESLint.
 **Verification:** USER GATE (manual): `rass check --client kate kate-python /path/to/project/a.py` (same for kate-ts, kate-vue); `python3 spec/research/lspprobe.py '["rass","kate-python"]' /tmp/proj a.py python 0 0`.
 **Dependencies:** PR-14, PR-15, PR-18, user approval.
 **Files likely touched:** `~/.config/rassumfrassum/kate-python.py`, `kate-ts.py`, `kate-vue.py` (user files, outside the repo).
@@ -3591,7 +3591,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** capability-map.md §Preset migration (step 6); SPEC-doc-filters.md §7; Boundaries "Ask first: editing the user's presets"
 **Description:** **USER GATE: do not start without the user's explicit approval.** Back up `~/.config/rassumfrassum`. In `kate-ts.py`, `kate-css.py` and `kate-html.py`, convert the Tailwind entry to a dict and add `'exclude': [{'pattern': '**/node_modules/**'}]`. Optionally add `languages` per §7. Optionally, with separate approval, add pyrefly `diagnostics.ignore: [{code: 'unused-import'}]` to `kate-python.py`, or recommend the per-project `pyproject.toml` alternative instead.
 **Acceptance criteria:**
-- [ ] `rass check kate-ts` passes with no config error. lspprobe opening a `node_modules/**` `.d.ts` shows Tailwind does not receive it.
+- [x] `rass check kate-ts` passes with no config error. lspprobe opening a `node_modules/**` `.d.ts` shows Tailwind does not receive it. kate-ts/css/html exclude `**/node_modules/**` for Tailwind; check on node_modules/x/index.d.ts shows Tailwind `not-routed` (vs `null` on a.ts). Optional pyrefly unused-import ignore not applied (needs separate approval).
 **Verification:** USER GATE (manual): `rass check --client kate kate-ts /path/to/project/a.ts`; `python3 spec/research/lspprobe.py '["rass","kate-ts"]' /tmp/proj node_modules/x/index.d.ts typescript 0 0`.
 **Dependencies:** DF-14, PR-16 (if applied), user approval.
 **Files likely touched:** `~/.config/rassumfrassum/kate-ts.py`, `kate-css.py`, `kate-html.py` (and optionally `kate-python.py`), outside the repo.
@@ -3715,8 +3715,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** capability-map.md §Preset migration (step 6, optional); SPEC-toml-presets.md §7, SC 9
 **Description:** **USER GATE: do not start without the user's explicit approval.** Back up `~/.config/rassumfrassum`. Write `kate-css.toml`, `kate-html.toml`, `kate-python.toml` and `kate-ts.toml` carrying the servers, `PATH.prepend`, routes (PR-16) and filters (DF-15). `gio trash` the matching `.py` (never `rm`; never keep both, or discovery errors). `kate-vue` and `_mason.py` stay. Confirm `kate-vue.py` no longer needs anything from `_mason.py` that a trashed preset provided. SC 9 itself is proven by the required TP-10; this task applies it to the user's files.
 **Acceptance criteria:**
-- [ ] `rass check --client kate kate-<x>` passes for each converted preset, with the same argv and PATH head as before.
-- [ ] lspprobe on Python and TS fixtures answers as before the conversion.
+- [x] `rass check --client kate kate-<x>` passes for each converted preset, with the same argv and PATH head as before. kate-{python,ts,css,html}.toml installed, .py trashed (kate-vue.py and _mason.py kept). Same labels, argv, resolved executables and PATH added (mason/bin) as before; same finding codes; also exit 0 under --env-from-systemd with Kate settings.
+- [x] lspprobe on Python and TS fixtures answers as before the conversion. lspprobe (minimal PATH) kate-python: pyrefly+ruff diagnostics; kate-ts: vtsls hover `const x: number`.
 **Verification:** USER GATE (manual): `rass check --client kate --env-from-systemd kate-python /path/to/project/a.py` (each preset); `python3 spec/research/lspprobe.py '["rass","kate-python"]' /tmp/proj a.py python 0 0`.
 **Dependencies:** TP-10, TP-8, TP-6, PR-16 and DF-15 (if applied), user approval.
 **Files likely touched:** `~/.config/rassumfrassum/kate-{css,html,python,ts}.{toml,py}` (user files, outside the repo).
