@@ -4003,3 +4003,99 @@ Run after PR-END, DF-END, TP-END and ED-END. Any applied migrations (PR-16, DF-1
 - [ ] **USER GATE (non-blocking):** Kate master (if built): repeat (a)–(e) with the ≥27 block, then drop its "unverified" label (editor-docs OQ3).
 - [ ] Tag `step-6-end`. **USER GATE (blocking): final promote**: fast-forward `kate-improvements` to `kate-impl` (`--ff-only`).
 - [ ] Results recorded in the checkpoint notes. Nothing pushed or filed upstream without approval.
+
+---
+
+# global-config (step 7): `rass.toml`, PATH for every run
+
+Source spec: `spec/SPEC-global-config.md` (approved 2026-12-06). Same loop as earlier steps: red, green, mutation checks, std run, tick, commit, promote.
+
+## Task GC-1: Loader module and test isolation
+**Spec:** SPEC-global-config §1, §2; SC 8
+**Description:** New `src/rassumfrassum/globalconfig.py`. Lookup: `RASS_CONFIG` (empty means disabled; a missing FILE is an error), else the first `rass.toml` in `_get_config_dirs()`. Schema: `version`, `[env] PATH.prepend` and `PATH.append`. Reuse tomlpreset's `_parse`, `_expect_strings`, `unknown_key` and `_expand`. Errors read `FILE: key.path: message`. Apply prepend with `_apply_path_prepend`, and append with a new helper that skips entries already on PATH. `test/env.sh` exports `RASS_CONFIG=`.
+**Acceptance criteria:**
+- [ ] Unit scenario `global-config-unit` covers lookup order, `RASS_CONFIG` (file, empty, missing), the schema and errors, and expansion, prepend and append semantics.
+- [ ] `test/env.sh` exports `RASS_CONFIG=`.
+**Verification:** `bash test/global-config-unit/run.sh`; std checks.
+**Dependencies:** None
+**Files likely touched:** `src/rassumfrassum/globalconfig.py`, `test/env.sh`, `test/global-config-unit/`
+**Scope:** S
+
+## Task GC-2: rass applies the config to every launch form; `--no-config`
+**Spec:** §1, §3; SC 1, 2, 3
+**Description:** In `main.py`, after logging is set up and before the preset loads, load and apply the global config. Add `--no-config`, which wins over `RASS_CONFIG`.
+**Acceptance criteria:**
+- [ ] Scenario `global-config-launch` covers these cases:
+  - a `--` server found only in DIR runs with the config and fails `not found in PATH=` under `--no-config`;
+  - a preset run sees DIR at the head of PATH;
+  - global `[A]` plus preset `[B]` gives `B:A:…`;
+  - global append `[C]` gives `…:C`;
+  - an entry already on PATH does not move.
+**Verification:** `bash test/global-config-launch/run.sh`; std checks.
+**Dependencies:** GC-1
+**Files likely touched:** `src/rassumfrassum/main.py`, `test/global-config-launch/`
+**Scope:** S
+
+## Task GC-3: `rass.toml` is never a preset
+**Spec:** §1; SC 4
+**Description:** `_find_preset` skips `rass.toml` in every searched directory.
+**Acceptance criteria:**
+- [ ] With `rass.toml` in a config dir, `rass rass` and `rass check rass` report `preset 'rass' not found`.
+**Verification:** scenario `global-config-not-preset`; std checks.
+**Dependencies:** GC-1
+**Files likely touched:** `src/rassumfrassum/preset.py`, `test/global-config-not-preset/`
+**Scope:** XS
+
+## Task GC-4: Fatal errors, and the Python 3.10 warning
+**Spec:** §4; SC 5, 6
+**Description:** These are each one `config error:` line with exit 2, before any server starts:
+- an unknown key;
+- a wrong type;
+- `version = 2`;
+- a syntax error (the message carries the line and column).
+
+On 3.10, a `rass.toml` that exists produces a warning and the run continues without it.
+**Acceptance criteria:**
+- [ ] Scenario `global-config-errors` covers the four errors, checks that no server was started, and checks the 3.10 warning path (on 3.10 for real; on 3.11+ by simulating a missing `tomllib`).
+**Verification:** scenario on both lanes; std checks.
+**Dependencies:** GC-2
+**Files likely touched:** `src/rassumfrassum/globalconfig.py`, `src/rassumfrassum/main.py`, `test/global-config-errors/`
+**Scope:** S
+
+## Task GC-5: `rass check` reports the config
+**Spec:** §4, §5; SC 6, 7
+**Description:**
+- `--no-config` on `rass check`.
+- The config is applied after the base env (`--env-from-systemd`, `--path`) and before the preset.
+- **Text report:** a `config:` header line, and a `PATH added by config:` line.
+- **JSON:** `env.config {path, source}`, `env.path_added_by_config {prepend, append}` and `env.path_before_config`. `path_before_preset` is now the PATH after the config step.
+- **Findings:** `GLOBAL_CONFIG_IGNORED` (warn, 3.10). Errors are `GLOBAL_CONFIG_ERROR` with exit 2.
+- Both codes are added to `checkschema`.
+**Acceptance criteria:**
+- [ ] Scenario `check-global-config` covers the text and JSON fields for lookup, `RASS_CONFIG`, disabled and none, plus `--path` combined with the config, the error finding, and schema validity.
+**Verification:** scenario; existing `check-env*` scenarios unchanged; std checks.
+**Dependencies:** GC-1, GC-4
+**Files likely touched:** `src/rassumfrassum/check.py`, `src/rassumfrassum/checkschema.py`, `test/check-global-config/`
+**Scope:** M
+
+## Task GC-6: Docs
+**Spec:** SC 9
+**Description:** A README section and a `doc/editors.md` section. Each covers the file, the schema, the precedence order and the Mason example, and documents `--no-config` and `RASS_CONFIG`. The `kate-desktop-path` troubleshooting entry names `rass.toml` first. Every claim is checked against the code.
+**Acceptance criteria:**
+- [ ] `bash test/doc-snippets/run.sh` passes, the missing-flag report is empty, and the new TOML snippets parse.
+**Verification:** `bash test/doc-snippets/run.sh`; `uv run -q bash test/doc-nvim-smoke/run.sh`; std checks.
+**Dependencies:** GC-2 to GC-5
+**Files likely touched:** `README.md`, `doc/editors.md`
+**Scope:** S
+
+### Checkpoint GC-END
+- [ ] SC 1–10 hold. Std is green on 3.15 and 3.10. SC 8: one std run with `XDG_CONFIG_HOME` pointed at a scratch dir that holds a hostile `rass.toml` is still green.
+- [ ] Real smoke test: a scratch `rass.toml` with Mason's PATH, used for `rass check -- pyrefly lsp` and for `kate-python`; `--no-config` makes the first fail with not-found.
+- [ ] Tag `step-7-gc-end`. Promote (`kate-improvements` fast-forwarded after each commit).
+
+## Task GC-7 (optional, needs user approval): Migrate the user's config to `rass.toml`
+**Description:** **USER GATE.** Back up `~/.config/rassumfrassum` first. Write `rass.toml` with Mason's `bin` in `PATH.prepend`, and drop the `[env] PATH.prepend` lines from the `kate-*.toml` presets. `kate-vue.py` keeps `path_prepend`, or drops it too once the global config covers it.
+**Acceptance criteria:**
+- [ ] `rass check --client kate --env-from-systemd kate-<x>` gives the same argv and resolved executables as before, and `rass check -- pyrefly lsp` finds Mason's pyrefly.
+**Dependencies:** GC-END, user approval.
+**Scope:** XS
