@@ -3416,8 +3416,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-doc-filters.md §2, Code Style; R4; SC 6 (unit part), SC 11
 **Description:** Create `docfilter.py` with `DocKey`, `DocumentFilter`, `Selector`, `LANGUAGE_ALIASES`, `canon()` and `handles(sel, doc, aliases)`. Languages match through aliases (an empty languageId never matches; `"*"` matches any non-empty languageId). The scheme must match exactly. Patterns go only through `util.glob_matches` on the percent-decoded path of `file:` URIs. Windows `/C:/` paths are casefolded. Exclude beats include, and `None` matches everything. Write `test/doc-filter-selector-unit/` (pure asserts, `run.sh` sources `test/env.sh`) first: `**` at depth 0, 1 and 3, `{a,b}`, `[!x]`, base-less `*.toml` at depth 3, `untitled:` never matching a pattern, a `scheme: untitled` filter matching it, `languages: ["*"]`, `bash`→`shellscript`, a preset alias (`{'kate-py': 'python'}`) passed as `aliases`, Windows casefold.
 **Acceptance criteria:**
-- [ ] All matcher asserts listed in the `doc-filter-selector-unit` row (matcher part) plus the `"*"`, scheme and preset-alias asserts pass on the default interpreter (pure; no OS dependency).
-- [ ] `grep -n "PurePosixPath\|lsp_glob" src/rassumfrassum/docfilter.py` finds nothing.
+- [x] All matcher asserts listed in the `doc-filter-selector-unit` row (matcher part) plus the `"*"`, scheme and preset-alias asserts pass on the default interpreter (pure; no OS dependency).
+- [x] `grep -n "PurePosixPath\|lsp_glob" src/rassumfrassum/docfilter.py` finds nothing.
 **Verification:** `bash test/doc-filter-selector-unit/run.sh`; std checks.
 **Dependencies:** DF-0, core-protocol module complete (`util.glob_matches`).
 **Files likely touched:** `src/rassumfrassum/docfilter.py` (new), `test/doc-filter-selector-unit/{run.sh,unit.py}` (new).
