@@ -349,4 +349,137 @@ new = KindsRoute(to=None, kinds={'quickfix': 'ruff'})
 assert merge_routes(pre, {'code-action': new})['code-action'] is new
 assert pre['code-action'].to == 'pyrefly'  # inputs untouched
 
+
+# --- PR-9: code-action kinds (§3) -----------------------------------------
+
+CA = 'textDocument/codeAction'
+LABELS = ['pyrefly', 'ruff', 'mypy']
+
+
+def table(route, labels=LABELS):
+    return RouteTable(parse_routes({'code-action': route}, source=SRC), labels)
+
+
+def only(*kinds):
+    return {'context': {'diagnostics': [], 'only': list(kinds)}}
+
+
+def act(kind=None):
+    a = {'title': 't'}
+    if kind is not None:
+        a['kind'] = kind
+    return a
+
+
+def keeps(t, label, kind):
+    """keeps() on an action of KIND agrees with keeps_kind()."""
+    got = t.keeps(CA, Srv(label), act(kind))
+    if kind is not None:
+        assert t.keeps_kind(Srv(label), kind) == got, (label, kind)
+    return got
+
+
+hier = table(
+    {
+        'to': 'pyrefly',
+        'kinds': {
+            'source': 'mypy',
+            'source.fixAll': 'ruff',
+            'source.fixAll.ruff': ['ruff', 'pyrefly'],
+            'quickfix': 'all',
+            'refactor.inline': 'none',
+        },
+    }
+)
+# T(kind): longest dot-hierarchy prefix
+assert hier.target('source') == ('mypy',)
+assert hier.target('source.organizeImports') == ('mypy',)
+assert hier.target('source.fixAll') == ('ruff',)
+assert hier.target('source.fixAll.ruff') == ('ruff', 'pyrefly')
+assert hier.target('source.fixAll.ruff.extra') == ('ruff', 'pyrefly')
+assert hier.target('source.fixAllX') == ('mypy',)  # not a dot prefix
+assert hier.target('sourcex') == ('pyrefly',)  # no key: '*' -> to
+# 'all' is every label in launch order, 'none' is ()
+assert hier.target('quickfix') == tuple(LABELS)
+assert hier.target('refactor.inline') == ()
+# '*' before to; no '*' and no to: RA default (None)
+star = table({'to': 'pyrefly', 'kinds': {'*': 'ruff', 'source': 'mypy'}})
+assert star.target('quickfix') == ('ruff',)
+assert star.target('*') == ('ruff',)
+bare = table({'kinds': {'source': 'ruff'}})
+assert bare.target('quickfix') is None
+assert bare.target('source.organizeImports') == ('ruff',)
+
+# Request side (unions in launch order): union over keys narrower or broader than each `only`
+# entry, plus T('*') when no key is a prefix of it
+# Broader keys count too ('source' is a prefix of 'source.fixAll');
+# the response side then drops mypy's source.fixAll actions
+assert hier.request_targets(['source.fixAll']) == ('pyrefly', 'ruff', 'mypy')
+assert hier.request_targets(['source.fixAll.ruff']) == (
+    'pyrefly',
+    'ruff',
+    'mypy',
+)
+assert star.request_targets(['source.organizeImports']) == ('mypy',)
+assert hier.request_targets(['source']) == ('pyrefly', 'ruff', 'mypy')
+assert hier.request_targets(['source.organizeImports']) == ('mypy',)
+assert hier.request_targets(['refactor']) == ('pyrefly',)  # '*' -> to
+assert hier.request_targets(['refactor.inline']) == 'none'
+assert hier.request_targets(['quickfix', 'source.fixAll']) == (
+    'pyrefly',
+    'ruff',
+    'mypy',
+)
+assert bare.request_targets(['quickfix']) is None  # RA default
+assert bare.request_targets(['source']) == ('ruff',)
+assert star.request_targets(['refactor']) == ('ruff',)
+# word(): with only, without only, and for advertisement (params=None)
+assert hier.word(CA, {'context': {'diagnostics': []}}) == (
+    'pyrefly',
+    'ruff',
+    'mypy',
+)
+assert hier.word(CA, None) == hier.word(CA, {'context': {}})
+# A malformed `only` counts as none
+assert hier.word(CA, {'context': {'only': [1]}}) == hier.word(CA, None)
+kinds_only = table({'kinds': {'source': 'ruff', 'quickfix': 'pyrefly'}})
+assert kinds_only.word(CA, None) is None  # no '*', no to: RA default
+fix = table({'to': 'none', 'kinds': {'source.fixAll': 'ruff'}})
+assert fix.word(CA, None) == ('ruff',)
+assert fix.word(CA, only('quickfix')) == 'none'
+assert fix.word(CA, only('source.fixAll.x')) == ('ruff',)
+assert hier.word(CA, only('refactor')) == ('pyrefly',)
+# A word in `to` stands alone; mixed with labels it widens to 'all'
+assert table({'to': 'primary', 'kinds': {}}).word(CA, None) == 'primary'
+prim = table({'to': 'primary', 'kinds': {'source': 'ruff'}})
+assert prim.word(CA, only('quickfix')) == 'primary'
+assert prim.word(CA, None) == 'all'
+assert table({'to': 'all', 'kinds': {'source': 'ruff'}}).word(CA, None) == 'all'
+
+# Response side: server in T(action.kind); kind-less uses T('*')
+assert keeps(hier, 'ruff', 'source.fixAll')
+assert not keeps(hier, 'mypy', 'source.fixAll')
+assert keeps(hier, 'mypy', 'source.organizeImports')
+assert not keeps(hier, 'ruff', 'source.organizeImports')
+assert keeps(hier, 'pyrefly', 'source.fixAll.ruff')
+assert keeps(hier, 'mypy', 'quickfix')
+assert not keeps(hier, 'ruff', 'refactor.inline')
+assert keeps(hier, 'pyrefly', None)  # kind-less: '*' -> to
+assert not keeps(hier, 'ruff', None)
+cmd = {'title': 'Run', 'command': 'x.run', 'arguments': []}  # bare Command
+assert hier.keeps(CA, Srv('pyrefly'), cmd)
+assert not hier.keeps(CA, Srv('ruff'), cmd)
+assert keeps(bare, 'mypy', 'quickfix')  # RA default keeps everything
+assert not keeps(bare, 'mypy', 'source')
+assert keeps(prim, 'mypy', 'quickfix')  # a word `to` filters nothing
+assert not keeps(fix, 'ruff', 'quickfix')  # to: none
+# Other methods, and code-action without kinds, keep everything
+assert hier.keeps('textDocument/completion', Srv('ruff'), act('source'))
+plain = RouteTable(parse_routes({'code-action': 'ruff'}, source=SRC), LABELS)
+assert plain.keeps(CA, Srv('mypy'), act('source'))
+assert plain.keeps_kind(Srv('mypy'), 'source')
+assert plain.request_targets(['source']) is None
+# Non-dict items are kept
+assert hier.keeps(CA, Srv('ruff'), None)
+
 print('routing-helpers: ok')

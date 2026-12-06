@@ -250,6 +250,24 @@ def _labels_in(value: Value | KindsRoute) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+CODE_ACTION = 'code-action'
+CA_METHOD = 'textDocument/codeAction'
+
+
+def _within(kind: str, key: str) -> bool:
+    """KEY is KIND or a dot-hierarchy prefix of it."""
+    return kind == key or kind.startswith(key + '.')
+
+
+def _only(params: JSON | None) -> list[str] | None:
+    """`context.only` of code-action PARAMS, if a list of strings."""
+    ctx = params.get('context') if isinstance(params, dict) else None
+    only = ctx.get('only') if isinstance(ctx, dict) else None
+    if isinstance(only, list) and all(isinstance(o, str) for o in only):
+        return only
+    return None
+
+
 class RouteTable:
     """A validated routes dict as RA's `Routes` (§2).  LABELS are the
     servers in launch order (`all` inside `kinds`)."""
@@ -277,13 +295,94 @@ class RouteTable:
         return key if key in self.routes else None
 
     def word(self, method: str, params: JSON | None) -> Word | None:
+        """METHOD's route word for PARAMS (§2); None: RA's default."""
         key = self.key(method)
         if key is None:
             return None
         value = self.routes[key]
         if isinstance(value, KindsRoute):
-            return None if value.to is None else _word(value.to)
+            return self.request_targets(_only(params))
         return _word(value)
+
+    @property
+    def _kinds(self) -> KindsRoute | None:
+        value = self.routes.get(CODE_ACTION)
+        return value if isinstance(value, KindsRoute) else None
+
+    def _resolve(self, value: Value) -> tuple[str, ...]:
+        """A value inside `kinds` as labels (§1: labels, none, all)."""
+        if value == 'all':
+            return tuple(self.labels)
+        if value == 'none':
+            return ()
+        return (value,) if isinstance(value, str) else value
+
+    def _star(self, route: KindsRoute) -> Word | None:
+        """T('*'): the '*' entry, else `to`, else None (RA default)."""
+        if '*' in route.kinds:
+            return self._resolve(route.kinds['*'])
+        return None if route.to is None else _word(route.to)
+
+    def target(self, kind: str) -> Word | None:
+        """T(KIND) (§3): the targets of the longest `kinds` key that is
+        a dot-hierarchy prefix of KIND, else T('*').  None is RA's
+        default (all candidates)."""
+        route = self._kinds
+        if route is None:
+            return None
+        best = max(
+            (k for k in route.kinds if _within(kind, k)),
+            key=len,
+            default=None,
+        )
+        if best is None:
+            return self._star(route)
+        return self._resolve(route.kinds[best])
+
+    def request_targets(self, only: list[str] | None) -> Word | None:
+        """The request-side word for `context.only` ONLY (§3); with no
+        ONLY, the union of every kind target (also advertisement)."""
+        route = self._kinds
+        if route is None:
+            return None
+        if only is None:
+            parts = [self._resolve(v) for v in route.kinds.values()]
+            return self._union([*parts, self._star(route)])
+        parts: list[Word | None] = []
+        for o in only:
+            keys = [k for k in route.kinds if k != '*']
+            parts += [
+                self._resolve(route.kinds[k])
+                for k in keys
+                if _within(o, k) or _within(k, o)
+            ]
+            if not any(_within(o, k) for k in keys):
+                parts.append(self._star(route))
+        return self._union(parts)
+
+    def _union(self, parts: list[Word | None]) -> Word | None:
+        """One word for the union of PARTS: None (RA default) wins,
+        then 'all'/'first'; 'primary' stands alone or widens to 'all'
+        beside labels; labels come back in launch order."""
+        if any(p is None for p in parts):
+            return None
+        if any(p in ('all', 'first') for p in parts):
+            return 'all'
+        labels = {x for p in parts if isinstance(p, tuple) for x in p}
+        if 'primary' in parts:
+            return 'all' if labels else 'primary'
+        if not labels:
+            return 'none'
+        order = {x: i for i, x in enumerate(self.labels)}
+        return tuple(sorted(labels, key=lambda x: order.get(x, len(order))))
+
+    def _holds(self, server: Any, kind: str) -> bool:
+        """SERVER in T(KIND); a word (or RA's default) filters nothing
+        but 'none'."""
+        got = self.target(kind)
+        if isinstance(got, tuple):
+            return server.label in got
+        return got != 'none'
 
     def missing_caps(self, servers: list[Any]) -> list[str]:
         """One warning per (route, label) whose server advertises none
@@ -311,10 +410,19 @@ class RouteTable:
         return out
 
     def keeps(self, method: str, server: Any, item: JSON) -> bool:
-        return True
+        """Response side (§3): False for a code action from SERVER that
+        is not in T(its kind); kind-less actions and bare Commands use
+        T('*')."""
+        if self._kinds is None or method != CA_METHOD:
+            return True
+        if not isinstance(item, dict):
+            return True
+        kind = item.get('kind')  # absent on bare Commands
+        return self._holds(server, kind if isinstance(kind, str) else '*')
 
     def keeps_kind(self, server: Any, kind: str) -> bool:
-        return True
+        """Advertisement (§3, C-17): SERVER in T(KIND)."""
+        return self._kinds is None or self._holds(server, kind)
 
 
 def parse_cli_routes(flags: list[str]) -> dict[str, str | list[str]]:

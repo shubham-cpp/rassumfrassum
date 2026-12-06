@@ -3276,8 +3276,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §3 (`T(kind)`, request side, response side, advertisement; `kinds` values as amended in PR-0); C-17
 **Description:** Implement pure `T(kind)` (longest dot-hierarchy prefix, then `'*'`, then `to`, then the RA default), `request_targets(only)` (union rule over `context.only`), `RouteTable.keeps(method, server, action)` (kind-less actions and bare `Command`s use `T('*')`) and `keeps_kind(server, kind)`. `all` inside `kinds` resolves to every label in launch order; `none` to `()`. Asserts go in `routing_helpers.py` first. Cover `source` vs `source.fixAll` vs `source.fixAll.ruff`, `only` entries both narrower and broader than keys, no `'*'`, and no `to`.
 **Acceptance criteria:**
-- [ ] Every §3 bullet has at least one assert. `keeps_kind` and `keeps` agree for the same kind.
-- [ ] `word('textDocument/codeAction', None)` returns the union of all kind targets (advertisement).
+- [x] Every §3 bullet has at least one assert. `keeps_kind` and `keeps` agree for the same kind.
+- [x] `word('textDocument/codeAction', None)` returns the union of all kind targets (advertisement).
 **Verification:** `bash test/routing-helpers/run.sh`; std checks.
 **Dependencies:** PR-2 (same file; can run in parallel with PR-3…PR-8); PR-0 signed off at PR-A.
 **Files likely touched:** `src/rassumfrassum/routing.py`, `test/routing-helpers/routing_helpers.py`.
