@@ -297,6 +297,7 @@ same messages; turn on one, not both.
 ```lua
 vim.lsp.config('rass-python', {
   cmd = { 'rass', '--log-level', 'warn', 'python' },
+  cmd_env = { RASS_LOG_FILE = vim.fn.stdpath('log') .. '/rass.log' },
   filetypes = { 'python' },
   root_markers = { 'pyproject.toml', 'setup.py', '.git' },
   init_options = { rass = { ruff = { settings = { lineLength = 100 } } } },
@@ -309,6 +310,12 @@ Neovim writes **every** chunk of a server's stderr to `lsp.log` as
 `[ERROR]`, so rass's default `event` level fills it with megabytes of
 false alarms.  Use `--log-level warn`.
 <!-- src: neovim v0.12.7 runtime/lua/vim/lsp/_transport.lua:34-36 -->
+
+`cmd_env` sets `RASS_LOG_FILE` for rass alone, so the `event` trace
+goes to `rass.log` next to `lsp.log` while Neovim sees only `warn`.
+The file is appended to and never rotated: drop the line when you
+no longer need the trace.
+<!-- src: neovim v0.12.7 runtime/lua/vim/lsp/client.lua:70,490; src/rassumfrassum/main.py RASS_LOG_FILE; logsetup.py open_log_file -->
 
 Neovim is natively multi-server; rass's value is the same as for
 lsp-mode.  Don't also `vim.lsp.enable('ruff')`: Ruff would run twice.
@@ -323,6 +330,7 @@ lsp-mode.  Don't also `vim.lsp.enable('ruff')`: Ruff would run twice.
 [language-server.rass-python]
 command = "rass"
 args = ["--log-level", "warn", "python"]
+environment = { RASS_LOG_FILE = "/tmp/rass.log" }
 config = { rass = { ruff = { settings = { lineLength = 100 } } } }
 
 [[language]]
@@ -332,7 +340,8 @@ language-servers = ["rass-python"]
 
 Helix is natively multi-server, with per-feature filters, so rass
 matters mainly for presets with logic.  rass's stderr reaches
-`helix.log` only with `hx -v`.
+`helix.log` only with `hx -v`; `environment` sends the `event` trace
+to a file instead.
 
 ## Logging
 
@@ -345,7 +354,7 @@ level letter and a time (`W[12:00:01.234] WARN: ...`).
 | `--log-file PATH` | Also append the log to PATH, at `event` or the `--log-level` if that is more verbose.  Warnings and errors are flushed at once, so a session the editor kills still leaves its last error.  Env: `RASS_LOG_FILE`; the flag wins. | off |
 | `--server-stderr log\|discard\|inherit` | The servers' stderr: logged at `info` as `[label] line`, dropped, or passed through raw to the editor. | `log` |
 | `--quiet-server` | Same as `--server-stderr=discard`. | |
-| `--max-log-length N` | Truncate each record to N bytes; `0` for no limit. | `4000` |
+| `--max-log-length N` | Truncate each record to N characters; `0` for no limit. | `4000` |
 <!-- src: rass --help; src/rassumfrassum/util.py _log, error() at LOG_WARN -->
 
 Level per editor, for everyday use:

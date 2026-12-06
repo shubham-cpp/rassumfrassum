@@ -3883,7 +3883,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** after step 1 (logging)
 **Description:** Rewrite section 9: `--log-file` / `RASS_LOG_FILE` (no `auto`), `--server-stderr=log|discard|inherit`, warn+ lines written immediately, `silent` still prints the fatal line, and the env var leaves Kate's approved command line unchanged. Update the matrix stderr column. Add `cmd_env = { RASS_LOG_FILE = … }` to the Neovim snippet and `environment` to Helix.
 **Acceptance criteria:**
-- [ ] `doc-nvim-smoke` still passes with the updated snippet. The argv lint accepts the new flags.
+- [x] `doc-nvim-smoke` still passes with the updated snippet. The argv lint accepts the new flags.
 **Verification:** `bash test/doc-snippets/run.sh`; `uv run bash test/doc-nvim-smoke/run.sh`; std checks.
 **Dependencies:** ED-6, ED-8, logging module complete.
 **Files likely touched:** `README.md`, `doc/editors.md`.
