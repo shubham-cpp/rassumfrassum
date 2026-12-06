@@ -3171,7 +3171,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §1, §3, §5, §7, §9; CONVENTIONS `run_multiplexer`, `Preset`, `LspLogic.select_targets` rows; G6
 **Description:** Apply the "Decided" items of the PR Module notes as spec text, with the exact lines quoted in the commit message. No code. In SPEC-preset-routing: §1/§3 restrict `kinds` values to labels, `none`, `all` (+ a new §9 error row `route 'code-action' kinds 'K' -> 'primary': only labels, 'none' or 'all' are allowed inside kinds`); §3 states the `codeActionKinds` overlap filter is part of the route override and applies only while a `kinds` route is active; §5 adds "a LABEL route to a server not in the server list → `EMPTY` + one debug log"; §7 says the missing-capability warning is emitted once at advertisement; §9 "Raw method unknown to LSP" row gets the namespace rule and the example `'textDocument/fooBar'`; §1 drops the `vue.routes()` example. In CONVENTIONS: `opts.routes: RouteTable` on the `run_multiplexer` row, `routes` on the `Preset` row, and the `select_targets` row notes the `kinds` overlap filter.
 **Acceptance criteria:**
-- [ ] Every PR "Decided" note has a matching spec line; no other spec text changes.
+- [x] Every PR "Decided" note has a matching spec line; no other spec text changes.
 - [ ] User sign-off recorded at checkpoint PR-A before PR-9's `kinds` code and PR-3's plumbing land on `kate-improvements`.
 **Verification:** `git diff --stat` shows only `spec/SPEC-preset-routing.md` and `spec/CONVENTIONS.md`; `bash test/doc-snippets/run.sh` if it exists; std checks (no code, so the loop is a smoke run).
 **Dependencies:** RA module complete, CI module complete (step 4 tagged `step-4-end`).

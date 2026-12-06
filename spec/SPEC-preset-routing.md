@@ -87,10 +87,9 @@ routes = {
 - **Keys:**
   - a **family** name: any `METHODS[m].family` in RA §3 (`hover`, `signature-help`, `document-highlight`, `selection-range`, `inlay-hints`, `definition`, `declaration`, `type-definition`, `implementation`, `references`, `completion`, `code-action`, `workspace-symbols`, `document-symbols`, `rename`, `format`, `format-on-type`, `semantic-tokens`, `will-save`, `code-lens`, `document-links`, `folding`, `linked-editing`, `call-hierarchy`, `type-hierarchy`, `inline-completion`). This list is derived from RA's table, not maintained here.
   - a **raw method** containing `/` that is **not** in `METHODS` (extension methods such as `tsserver/request`).
-- **Values:** a route word `primary | first | all | none`, a label, or a list of labels. For `code-action` only, also `{'to'?: VALUE, 'kinds': {KIND_PREFIX | '*': VALUE}}`.
+- **Values:** a route word `primary | first | all | none`, a label, or a list of labels. For `code-action` only, also `{'to'?: VALUE, 'kinds': {KIND_PREFIX | '*': KVALUE}}`, where `KVALUE` is restricted to a label, a list of labels, `none` or `all` (`all` = every label in launch order); `primary` and `first` are not allowed inside `kinds`, because `RouteTable.word()` returns an RA word and has no candidate list to rank.
 - The meaning of every value is RA §2. In particular a label list targets **all** named candidates in rank order (not an ordered fallback), and on a single-target family (RA §2) only the highest-ranked one.
 - **Precedence:** RA default < preset `routes` < CLI `--route`, merged per key. A CLI `code-action=X` replaces `to` and keeps the preset's `kinds`.
-- A user preset composes a bundled one explicitly: `{**vue.routes(), 'format': 'vue'}`.
 
 ### 2. Applying routes
 
@@ -104,9 +103,9 @@ Follow-ups route with their family through RA: `prepareRename` (PAIR) follows `r
 
 ### 3. Code-action kinds (A cross-spec 3)
 
-`T(kind)` = targets of the longest matching `kinds` prefix, matched on dot-separated hierarchy (LSP `CodeActionKind`); no match → `'*'`; no `'*'` → `to`; no `to` → RA's default (all candidates). Words inside `kinds` resolve with RA §2 against the code-action candidates.
+`T(kind)` = targets of the longest matching `kinds` prefix, matched on dot-separated hierarchy (LSP `CodeActionKind`); no match → `'*'`; no `'*'` → `to`; no `to` → RA's default (all candidates). Values inside `kinds` are labels, `none` or `all` only (§1); `all` is every label in launch order.
 
-- **Request side** (`word`): with `context.only` (Eglot's organize-imports sends `["source.organizeImports"]`), for each entry `o` take the union of `T(k)` over keys `k` that are a prefix of `o` or have `o` as prefix, plus `T('*')` if no key is a prefix of `o`. Keep servers whose advertised `codeActionKinds` overlap `o` hierarchically, or that advertise no kinds.
+- **Request side** (`word`): with `context.only` (Eglot's organize-imports sends `["source.organizeImports"]`), for each entry `o` take the union of `T(k)` over keys `k` that are a prefix of `o` or have `o` as prefix, plus `T('*')` if no key is a prefix of `o`. Keep servers whose advertised `codeActionKinds` overlap `o` hierarchically, or that advertise no kinds. This overlap filter is part of the route override in `select_targets` and applies only while a `kinds` route is active; without one, RA's default selection is unchanged.
 - **Response side** (`keeps(method, server, action)`, a result element): `False` when `server ∉ T(action.kind)`; kind-less actions and bare `Command`s use `T('*')`. RA calls it in `process_responses` step 2, **before wrapping and command recording** (RA §6), for single and multiple responders alike. Nothing happens in `on_server_response`.
 - **Advertisement** (`keeps_kind(server, kind)`, a bare kind string, C-17): `server ∈ T(kind)`. RA applies it to each server's `codeActionKinds` before merging them (RA §5).
 - `codeAction/resolve` stays ORIGIN.
@@ -122,7 +121,7 @@ Follow-ups route with their family through RA: `prepareRename` (PAIR) follows `r
 
 ### 5. No-target replies
 
-Not owned here. An empty target set (route `none`, a live label that is not a candidate because it lacks the capability or is filtered out for the document, a `kinds` request with no owner) replies `EMPTY[method]` (RA §4, B-M12). A LABEL route naming a **dead** server is different: `select_targets` raises `RouteTargetDead(label)` and RA's pipeline replies `-32803` `[rass] <label> exited` (RA §1, R6, C-13). For a label list this happens only when its live candidates come out empty. `primary` never yields `-32803`. There is no `-32601` route policy.
+Not owned here. An empty target set (route `none`, a live label that is not a candidate because it lacks the capability or is filtered out for the document, a `kinds` request with no owner) replies `EMPTY[method]` (RA §4, B-M12). A LABEL route to a server that is **not in the server list** (for example an optional server that failed to launch) replies `EMPTY[method]` and logs one debug line per (route, label). A LABEL route naming a **dead** server (launched, then exited) is different: `select_targets` raises `RouteTargetDead(label)` and RA's pipeline replies `-32803` `[rass] <label> exited` (RA §1, R6, C-13). For a label list this happens only when its live candidates come out empty. `primary` never yields `-32803`. There is no `-32601` route policy.
 
 ### 6. Primary-default families (A-Q6, decided)
 
@@ -130,7 +129,7 @@ Keep `primary`, advertise per pipeline. RA §2 defines `primary` as `cands[:1]`,
 
 ### 7. Labels without the static capability (B-M7)
 
-The round-1 rationale for "forced" label routes (dynamically registered formatting for ESLint and vscode-css) is deleted. With `dynamicRegistration` stripped, a label route needs the static capability like any other: a server without it is not a candidate, so the request gets `EMPTY` and the capability is not advertised. After `initialize`, rass warns once per such route. Whether vscode-eslint then answers formatting at all is Open Question 1.
+The round-1 rationale for "forced" label routes (dynamically registered formatting for ESLint and vscode-css) is deleted. With `dynamicRegistration` stripped, a label route needs the static capability like any other: a server without it is not a candidate, so the request gets `EMPTY` and the capability is not advertised. rass warns once per such route at advertisement (the `initialize` step that calls `select_targets(…, params=None)`), not from `LspLogic.ready()`. Whether vscode-eslint then answers formatting at all is Open Question 1.
 
 ### 8. CLI
 
@@ -150,10 +149,11 @@ At startup, after routes are loaded and before servers launch (except the last r
 | Unknown label inside a list | warning, skipped | supports conditional presets (`vue.py:258,261`) |
 | Every label in a list unknown, or the list empty | error | `route 'hover': no known server in [a, b]` |
 | `kinds` on another family, empty kind key, unknown long-form key, value not str/list/dict | error | `'kinds' is only valid for code-action` |
+| `primary` or `first` inside `kinds` | error | `route 'code-action' kinds 'K' -> 'primary': only labels, 'none' or 'all' are allowed inside kinds` |
 | `routes` not a dict / `routes()` not returning one | error | `preset kate-python: routes must be a dict` |
 | `--route` without `=` or with an empty side | error | `--route expects FAMILY=TARGET` |
-| Raw method unknown to LSP | warning | `route key 'foo/bar' is not a known method; routing it anyway` |
-| Label route to a server without the static capability | warning once, after initialize | §7 |
+| Raw method unknown to LSP: a key in a standard LSP namespace (`textDocument/`, `workspace/`, `window/`, `callHierarchy/`, `typeHierarchy/`, `notebookDocument/`, `$/`) that is not in `METHODS`; other namespaces (`tsserver/request`) route silently; a key with no `/` is the unknown-family error | warning | `route key 'textDocument/fooBar' is not a known method; routing it anyway` |
+| Label route to a server without the static capability | warning once, at advertisement | §7 |
 
 ## Acceptance examples (user presets, spec only)
 
