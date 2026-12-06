@@ -214,6 +214,11 @@ async def server_writer(proc: InferiorProcess) -> None:
     """Write PROC's queue to its stdin, one message at a time.  Ends at
     the close marker or at the first closed-pipe error."""
     stdin = proc.stdin
+    # Python < 3.12 logs "Future exception was never retrieved" when a
+    # broken stdin's close waiter is never awaited; retrieve it here.
+    waiter = getattr(getattr(stdin, '_protocol', None), '_stdin_closed', None)
+    if isinstance(waiter, asyncio.Future):
+        waiter.add_done_callback(lambda f: f.cancelled() or f.exception())
     try:
         while (data := await proc.outq.get()) is not None:
             try:
