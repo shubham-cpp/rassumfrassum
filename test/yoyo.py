@@ -140,6 +140,8 @@ if __name__ == "__main__":
     src_dir = repo_root / "src"
 
     env = os.environ.copy()
+    # As test/env.sh: no developer's global rass.toml (SPEC-global-config §1)
+    env['RASS_CONFIG'] = ''
     if 'PYTHONPATH' in env:
         env['PYTHONPATH'] = f"{src_dir}{os.pathsep}{env['PYTHONPATH']}"
     else:
