@@ -960,7 +960,7 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
 - **Testing:** `log-file`, `log-file-durable` and `log-file-signal-flush` run rass through `test/driver.py` (G10), with rass's stderr in a file.
 **Acceptance criteria:**
 - [x] The commit touches only `spec/`.
-- [ ] USER GATE (sign-off at the checkpoint after LG-3; LG-4, LG-7 and LG-8 wait for it): each item accepted or rejected.
+- [x] USER GATE (sign-off at the checkpoint after LG-3; LG-4, LG-7 and LG-8 wait for it): each item accepted or rejected. — signed off by the user 2026-12-06.
 **Verification:** `git show --stat HEAD`.
 **Dependencies:** SS end checkpoint (promoted).
 **Files likely touched:** `spec/SPEC-logging.md`.
@@ -1036,7 +1036,7 @@ The `sys.path.insert` hack stays (no V1 owner). Apply only after the user approv
 ### Checkpoint: after LG-0 to LG-3 (logging first checkpoint)
 - [x] Suite green. Raw lint and types clean, including `logsetup.py`.
 - [x] `fatal-line`, `log-file`, `log-file-durable` and `log-file-signal-flush` are green on Linux. Spot-check on macOS if available.
-- [ ] USER GATE (sign-off; blocks LG-4, LG-7, LG-8): the LG-0 amendments.
+- [x] USER GATE (sign-off; blocks LG-4, LG-7, LG-8): the LG-0 amendments. — signed off by the user 2026-12-06.
 
 ## Task LG-4: `srvstderr.StderrRing` + `drain_stderr` (`readuntil`, over-long lines survive)
 **Spec:** SPEC-logging §4 (drain with `readuntil` and `LimitOverrunError.consumed`; C-7), §5 (`StderrRing`); Success Criteria 6 and 8; Behaviour changes (a) 8.
@@ -1335,7 +1335,7 @@ Conventions for every new scenario in this part (from `tasks/reviews/resolutions
 ### Checkpoint: after CP-4 (A: dispatcher + queues)
 - [x] `test/run-all.sh` green, also with `BATCH_SIZE=4 TIMEOUT_SCALE=2`; ruff and basedpyright report zero (G1).
 - [x] `hung-server-does-not-block`, `hung-server-fatal`, `pipelined-hover-didchange` (5 runs × 20 iterations), `cancel-ordered` green.
-- [ ] CP-0's spec amendments signed off (G6). CP-6 and CP-8 do not start before this. Open (needs your sign-off); CP-6/CP-8 proceed under the amended spec on your "continue till complete" instruction (2026-12-05).
+- [x] CP-0's spec amendments signed off (G6). CP-6 and CP-8 do not start before this. Open (needs your sign-off); CP-6/CP-8 proceed under the amended spec on your "continue till complete" instruction (2026-12-05). — signed off by the user 2026-12-06.
 - [ ] USER GATE (work may continue): from the main tree's editable install, open a Python project in Kate on the `rass python` preset and hover while typing for a minute. Report any hover that never arrives or arrives for stale text. Open (needs you in Kate).
 
 ## Task CP-5a: Per-request state at dispatch (`outstanding` = targets)
@@ -2332,7 +2332,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 - (e) RA §6.1: the [emacs] tag covers only the single-responder pass-through; materialisation with several responders or without client `itemDefaults` support is untagged (SC 14).
 **Acceptance criteria:**
 - [x] Each change (a)–(e) is in `spec/` with an "amended" note and date; `git diff spec/` shows nothing else.
-- [ ] The user signs off at checkpoint RA-A (USER GATE). Code that depends on (a)–(c) or (e) (RA-13, RA-15, RA-21, RA-28a, RA-28b) waits for it. RA-2's `Server.dead` default is internal and reversible, so it may land before.
+- [x] The user signs off at checkpoint RA-A (USER GATE). Code that depends on (a)–(c) or (e) (RA-13, RA-15, RA-21, RA-28a, RA-28b) waits for it. RA-2's `Server.dead` default is internal and reversible, so it may land before. — signed off by the user 2026-12-06.
 **Verification:** `git diff --stat spec/`; full scenario loop not affected; manual: none.
 **Dependencies:** none in this module (earlier modules done).
 **Files likely touched:** `spec/SPEC-response-aggregation.md`, `spec/CONVENTIONS.md`.
@@ -2408,7 +2408,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 - [x] `test/run-all.sh` green; ruff + basedpyright report zero findings.
 - [x] Every request goes through the pipeline; routing visibly unchanged apart from `EMPTY` replies.
 - [x] Review `merge-unit` coverage before the capability work starts.
-- [ ] USER GATE (blocking for RA-13, RA-15, RA-21, RA-28a, RA-28b): the user reads `git diff <RA-0 commit>^ <RA-0 commit> -- spec/` and signs off amendments (a)–(e). Other RA tasks may continue meanwhile.
+- [x] USER GATE (blocking for RA-13, RA-15, RA-21, RA-28a, RA-28b): the user reads `git diff <RA-0 commit>^ <RA-0 commit> -- spec/` and signs off amendments (a)–(e). Other RA tasks may continue meanwhile. — signed off by the user 2026-12-06.
 
 ## Task RA-7: Capability-merge rules (pure)
 **Spec:** RA §5 rules table and principles (+ C-17, 07 P4)
@@ -2768,7 +2768,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 - (d) `drop-tardy-response` timings: `--initialize-timeout-ms $(scaled_ms 500)` and s2 `--initialize-delay $(scaled_ms 2000)` replace 2500/3000 ms, which are less than 3× apart (G8). The asserted outcome (S2 row) is unchanged.
 **Acceptance criteria:**
 - [x] Changes (a)–(d) are in `spec/` with an "amended" note and date; `git diff spec/` shows nothing else.
-- [ ] The user signs off at checkpoint CI-A (USER GATE). CI-6 and CI-21 wait for it. CI-3's `crash-notify` asserts texts already in §5, so it does not wait.
+- [x] The user signs off at checkpoint CI-A (USER GATE). CI-6 and CI-21 wait for it. CI-3's `crash-notify` asserts texts already in §5, so it does not wait. — signed off by the user 2026-12-06.
 **Verification:** `git diff --stat spec/`; manual: none.
 **Dependencies:** step-3 promote gate (or the user's waiver)
 **Started 2026-12-05 under the user's instruction to continue through all remaining tasks**, taken as the waiver; RA-13/15/16/18/21/28a/28b/30–32 stay open behind their sign-offs.
@@ -2814,7 +2814,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 
 ### Checkpoint CI-A (after CI-3)
 - [x] `test/run-all.sh` green; ruff + basedpyright report zero findings; no "Task exception was never retrieved" in `server-crash`/`crash-*` logs.
-- [ ] USER GATE (blocking for CI-6 and CI-21): the user reads the CI-0 diff and signs off (a)–(d), in particular the narrowed `hung-server-fatal` row (b).
+- [x] USER GATE (blocking for CI-6 and CI-21): the user reads the CI-0 diff and signs off (a)–(d), in particular the narrowed `hung-server-fatal` row (b). — signed off by the user 2026-12-06.
 - [ ] USER GATE (non-blocking): Kate with `kate-python` on the `kate-impl` build: `pkill -9 -f 'ruff server'` → pyrefly hover keeps working, one warning shown.
 
 ## Task CI-4: Process-exit watcher and EOF grace
@@ -3613,7 +3613,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Description:** Apply the "Decided" items of the TP Module notes as spec text, with the exact lines quoted in the commit message. No code. CONVENTIONS: `Preset.path` and `ServerSpec.origin` are `field(compare=False)`. SPEC-toml-presets: `--logic-class` overrides a TOML `logic_class` (U12); owner errors are re-raised once with the `FILE: routes.<key>: ` / `FILE: servers[i].<key>: ` prefix.
 **Acceptance criteria:**
 - [x] Every TP "Decided" note has a matching spec line; no other spec text changes.
-- [ ] User sign-off recorded at checkpoint TP-A. (Pending: amendments committed, awaiting the user.)
+- [x] User sign-off recorded at checkpoint TP-A. (Pending: amendments committed, awaiting the user.) — signed off by the user 2026-12-06.
 **Verification:** `git diff --stat` shows only `spec/SPEC-toml-presets.md` and `spec/CONVENTIONS.md`; std checks (smoke).
 **Dependencies:** server-spec module complete.
 **Files likely touched:** `spec/SPEC-toml-presets.md`, `spec/CONVENTIONS.md`.
@@ -3673,7 +3673,7 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Scope:** M
 
 ### Checkpoint TP-A (after TP-5)
-- [ ] **USER GATE (blocking for TP-6):** sign-off on the TP-0 spec amendments. TP-7/TP-8 may continue while pending.
+- [x] **USER GATE (blocking for TP-6):** sign-off on the TP-0 spec amendments. TP-7/TP-8 may continue while pending. — signed off by the user 2026-12-06.
 - [x] `test/run-all.sh` green on the default interpreter, and in the 3.10 lane (G11: `uv venv --python 3.10 /tmp/rass-py310 && PYTHON=/tmp/rass-py310/bin/python test/run-all.sh`), where TOML scenarios exit 77 except `toml-py310`. (After TP-2: 150 passed on 3.15; 147 passed on 3.10, where the TOML scenarios exit 77 and `toml-py310` runs its CLI part.)
 - [x] `python-preset`, `vue` and `tslint` pass unedited. (`vue` passes; `python-preset` and `tslint` exit 77 here because their real servers are not on PATH. None of the three is edited.)
 
@@ -3749,7 +3749,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Description:** Add `preset=user` as an optional snippet-marker attribute to the Code Style marker grammar (D4's argv lint already names it). It tells the argv lint that the snippet's preset argument is a user preset, not a bundled one. No code. No other ED amendment is needed: SC 13 already says the missing-flag report "prints".
 **Acceptance criteria:**
 - [x] The marker grammar lists `preset=user` with one sentence of meaning; no other spec text changes.
-- [ ] User sign-off recorded at checkpoint ED-A (before ED-2 lands on `kate-improvements`).
+- [x] User sign-off recorded at checkpoint ED-A (before ED-2 lands on `kate-improvements`). — signed off by the user 2026-12-06.
 **Verification:** `git diff --stat` shows only `spec/SPEC-editor-docs.md`.
 **Dependencies:** UF-0.
 **Files likely touched:** `spec/SPEC-editor-docs.md`.
@@ -3851,7 +3851,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Scope:** S
 
 ### Checkpoint ED-A (S0 docs complete: after ED-7)
-- [ ] **USER GATE (blocking for promoting ED-2 onward):** sign-off on the ED-0 amendment.
+- [x] **USER GATE (blocking for promoting ED-2 onward):** sign-off on the ED-0 amendment. — signed off by the user 2026-12-06.
 - [x] `doc-snippets` and `doc-nvim-smoke` pass and are part of `test/run-all.sh`. (2026-12-06: `uv run test/run-all.sh` runs both, 159 passed; plain `run-all` skips doc-nvim-smoke because ty is only in the venv.)
 - [ ] **USER GATE (non-blocking):** lspprobe with each Kate snippet's argv on python, TS and vue fixtures (the user's real servers): initialize OK, diagnostics from every child, hover non-empty. Record the result in the checkpoint notes. Work may continue while pending.
 - [ ] SC 1, SC 8, SC 11 and SC 14 hold. D2 items not yet tickable are listed with their owning ED task.
