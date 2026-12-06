@@ -3963,7 +3963,7 @@ Earliest ship point per task: **S0** = as soon as its dependencies (UF-1 and ear
 **Ships:** after step 6 (toml-presets; TP-END)
 **Description:** Section 13: the TOML schema table (citing owners), the `kate-python.toml`-style example with bundled names and no Mason path, discovery (`NAME.toml`, the `.toml`+`.py` ambiguity error, `./x.toml` path form vs `NAME.py`), `~`/`${env:NAME}` expansion only, `--logic-class` precedence, and the Python ≥3.11 requirement. Point the desktop-PATH fix at `[env] PATH.prepend`.
 **Acceptance criteria:**
-- [ ] The `lang=toml` blocks parse on 3.11+, and the parse is skipped and reported on 3.10.
+- [x] The `lang=toml` blocks parse on 3.11+, and the parse is skipped and reported on 3.10.
 **Verification:** `bash test/doc-snippets/run.sh`; std checks.
 **Dependencies:** ED-16, TP-END (TP-6, TP-7, TP-8).
 **Files likely touched:** `README.md`, `doc/editors.md`.

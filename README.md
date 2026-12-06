@@ -195,6 +195,9 @@ A preset can also say which server answers which request, with a
 `routes` dict, or `--route FAMILY=TARGET` on the command line: see
 [Routes](doc/editors.md#routes).
 
+A preset that is only data can also be a `NAME.toml` file in the same
+directories: see [TOML presets](doc/editors.md#toml-presets).
+
 ### Configuring individual servers
 
 The `initializationOptions` field of the LSP `initialize` request can

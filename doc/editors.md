@@ -165,7 +165,9 @@ rass check --client kate --env-from-systemd python /path/to/project/a.py
 `rass check` runs the preset the way Kate would, with that
 environment, and says which server failed and why.  To fix it, add the
 directories to `~/.config/environment.d/*.conf` (then log in again),
-prepend them in the preset, or start Kate from a shell.
+prepend them in the preset (`[env] PATH.prepend` in a
+[TOML preset](#toml-presets), `path_prepend` in a `.py` one), or start
+Kate from a shell.
 
 ### Ruff quick fixes
 
@@ -723,6 +725,82 @@ unused-import = "ignore"
 <!-- src: spec/SPEC-doc-filters.md §7 (research 04 §2.4) -->
 
 ## TOML presets
+
+A preset that only lists servers, `PATH` entries, routes and filters
+can be a TOML file instead of Python.  `NAME.toml` sits in the same
+directories as `NAME.py` (see the
+[README](../README.md#user-presets)) and holds the same data as the
+Python form:
+
+<!-- snippet: toml-preset lang=toml tested=untested -->
+```toml
+# ~/.config/rassumfrassum/kate-python.toml
+version = 1
+
+[env]
+PATH.prepend = ["~/.local/bin"]
+
+[[servers]]
+name = "ty"
+cmd = ["ty", "server"]
+languages = ["python"]
+
+[[servers]]
+name = "ruff"
+cmd = ["ruff", "server"]
+languages = ["python"]
+diagnostics.ignore = [{ code = "F401", severity = ["hint"] }]
+
+[routes]
+format = "ruff"
+hover = "primary"
+
+[routes.code-action]
+kinds = { "source.organizeImports" = "ruff", "source.fixAll" = "ruff" }
+```
+<!-- src: spec/SPEC-toml-presets.md §1, §7; src/rassumfrassum/tomlpreset.py TOP_KEYS, SERVER_KEYS, load_toml_preset; test/toml-equivalence -->
+
+| Key | Python form | Checked by |
+|---|---|---|
+| `version` | (none; must be `1`) | TOML loader |
+| `[[servers]]` with `name`, `cmd`, `env`, `cwd`, `optional` | `servers()` dict entries ([README](../README.md#user-presets)) | server-spec |
+| `[env] PATH.prepend` | `path_prepend` | server-spec |
+| `logic_class` | `logic_class()`, as a dotted name such as `"rassumfrassum.presets.tslint.TypeScriptLogic"` | server-spec |
+| `[routes]`, `[routes.code-action]` | `routes` ([Routes](#routes)) | preset-routing |
+| `servers[].languages`, `.documents`, `.exclude`, `.diagnostics.ignore` | same keys ([Per-document servers](#per-document-servers)) | doc-filters |
+| `[language_aliases]` | `language_aliases` | doc-filters |
+
+Every server needs a table with `cmd`; there is no plain-list entry
+and no `command` alias.  TOML has no null, so `env` can set variables
+but not remove one.  `logic_class` must be importable from rass's own
+environment, so a class you wrote yourself stays in a `.py` preset.
+`--logic-class` on the command line still wins over it.  Any other
+key, at any depth, is an error that names the key path and suggests
+the closest key, such as `servers[1].comand: unknown key (did you
+mean 'cmd'?)`.  Only syntax errors carry a line and column.
+<!-- src: spec/SPEC-toml-presets.md §1, §5; src/rassumfrassum/tomlpreset.py unknown_key, _check_server, _syntax_error; main.py (--logic-class precedence) -->
+
+**Expansion.**  In `cmd` items, `cwd`, `env` values and
+`PATH.prepend` items only, a leading `~` (the whole string, or before
+a `/`) is your home directory, and `${env:NAME}` is the variable
+`NAME`, an error if it is unset.  Nothing else is expanded: no other
+`${...}` form, no `~` inside `--flag=~/x`, nothing in routes or
+filters.
+<!-- src: spec/SPEC-toml-presets.md §3; src/rassumfrassum/tomlpreset.py _expand, _expand_all -->
+
+**Finding the file.**  `rass NAME` and `rass check NAME` look in each
+config directory in turn for `NAME.toml` and `NAME.py`; the first
+directory with either wins, and a user file beats a bundled preset of
+the same name.  Both in the same directory is an error:
+`ambiguous preset 'NAME': both .toml and .py in DIR; trash one`.  A
+name ending in `.toml` or `.py`, or containing a `/`, is a file path,
+such as `rass ./x.toml`.
+<!-- src: spec/SPEC-toml-presets.md §4; src/rassumfrassum/preset.py looks_like_path, _find_preset; test/toml-discovery -->
+
+TOML presets need Python 3.11 or later (for `tomllib`).  On 3.10,
+rass stops with `FILE: TOML presets need Python >= 3.11 (running
+3.10.N); use a .py preset`, and `.py` presets work as before.
+<!-- src: spec/SPEC-toml-presets.md §6; src/rassumfrassum/tomlpreset.py _parse; test/toml-py310 -->
 
 ## Troubleshooting
 
