@@ -1,6 +1,6 @@
 """Pure asserts over routing.py (SPEC-preset-routing §1, §9, R13)."""
 
-from rassumfrassum.routing import KindsRoute, parse_routes
+from rassumfrassum.routing import KindsRoute, parse_routes, validate_routes
 from rassumfrassum.serverspec import SpecError
 from rassumfrassum.strategy import METHODS
 
@@ -119,5 +119,83 @@ assert parse_routes({'hover': ('s1',)}, source=SRC) == {'hover': ('s1',)}
 fails(['format'], 'preset kate-python: routes must be a dict')
 fails({3: 's1'}, 'route keys must be')
 
+
+# --- PR-2: labels, intercepts, single families -----------------------------
+
+LABELS = ['pyrefly', 'ruff']
+
+
+def check(raw, labels=LABELS, intercepts=frozenset(), cls='LspLogic'):
+    """(parsed, warnings) for RAW against LABELS and INTERCEPTS."""
+    parsed = parse_routes(raw, source=SRC)
+    warns = validate_routes(
+        parsed, labels, intercepts, cls_name=cls, source=SRC
+    )
+    return parsed, warns
+
+
+def bad(raw, *parts, **kw):
+    try:
+        check(raw, **kw)
+    except SpecError as e:
+        for p in parts:
+            assert p in str(e), (p, str(e))
+        return str(e)
+    raise AssertionError(f'no SpecError for {raw!r}')
+
+
+# Clean presets: no warnings
+assert check({'format': 'ruff', 'rename': 'pyrefly'})[1] == []
+assert (
+    check({'hover': 'all', 'format': 'primary', 'inlay-hints': 'none'})[1] == []
+)
+
+# Unknown single label
+bad(
+    {'format': 'rufff'},
+    "route 'format' -> 'rufff': no such server; servers: pyrefly, ruff",
+)
+# Unknown label inside a list: warned, skipped, the rest kept
+parsed, warns = check({'hover': ['vue', 'ruff', 'pyrefly']})
+assert parsed['hover'] == ('ruff', 'pyrefly'), parsed
+assert len(warns) == 1 and "route 'hover'" in warns[0] and "'vue'" in warns[0]
+# All unknown, or empty
+bad({'hover': ['a', 'b']}, "route 'hover': no known server in [a, b]")
+bad({'hover': []}, "route 'hover': no known server in []")
+# Labels inside kinds and 'to' are checked the same way
+bad(
+    {'code-action': {'kinds': {'source.fixAll': 'eslint'}}},
+    "route 'code-action' kinds 'source.fixAll' -> 'eslint': no such server",
+)
+bad({'code-action': {'to': 'x', 'kinds': {}}}, "'x': no such server")
+parsed, warns = check(
+    {'code-action': {'kinds': {'source': ['x', 'ruff'], '*': 'all'}}}
+)
+assert parsed['code-action'].kinds == {'source': ('ruff',), '*': 'all'}
+assert len(warns) == 1
+
+# Intercepted family
+bad(
+    {'hover': 's1'},
+    "'hover' is handled by Vue3Logic (intercepts); remove the route",
+    labels=['s1'],
+    intercepts=frozenset({'hover', 'signature-help'}),
+    cls='Vue3Logic',
+)
+assert check({'format': 's1'}, ['s1'], frozenset({'hover'}))[1] == []
+
+# 'all' on a single-target family
+for fam in ('format', 'rename', 'semantic-tokens', 'call-hierarchy'):
+    bad({fam: 'all'}, f"'{fam}' cannot fan out; choose one server")
+assert check({'references': 'all'})[1] == []
+# A list on a single family is allowed (the highest-ranked one answers)
+assert check({'format': ['ruff', 'pyrefly']})[1] == []
+
+# Raw methods: other namespaces silent, standard LSP ones warn
+assert check({'tsserver/request': 'ruff'})[1] == []
+assert check({'foo/bar': 'ruff'})[1] == []
+for m in ('textDocument/fooBar', 'workspace/x', '$/custom', 'window/y'):
+    w = check({m: 'ruff'})[1]
+    assert w == [f"route key '{m}' is not a known method; routing it anyway"]
 
 print('routing-helpers: ok')

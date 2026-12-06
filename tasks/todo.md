@@ -3193,8 +3193,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §4, §8 (labels), §9 (rows: intercepted family, `all` on a single-target family, unknown single label, unknown label in a list, all-unknown or empty list, raw method unknown to LSP as amended in PR-0); R10
 **Description:** Add `validate_routes(parsed, labels, intercepts) -> list[str]`, which returns warnings and raises `SpecError` on errors. `labels` is every label in the preset, including `optional` servers. Unknown single label → `route 'format' -> 'rufff': no such server; servers: …`. Unknown labels inside a list → warning, label skipped. Every label unknown, or the list empty → error. A key naming a family in `intercepts` → `'hover' is handled by <Class> (intercepts); remove the route`. `all` on `MethodSpec.single` → `'format' cannot fan out; choose one server`. Raw-method warning: PR-0's namespace rule. Extend `routing_helpers.py` first.
 **Acceptance criteria:**
-- [ ] One assert per row above, including that the warning case returns the skipped label and keeps the rest of the list.
-- [ ] `tsserver/request` and `foo/bar` validate with no warning, and `textDocument/fooBar` warns.
+- [x] One assert per row above, including that the warning case returns the skipped label and keeps the rest of the list.
+- [x] `tsserver/request` and `foo/bar` validate with no warning, and `textDocument/fooBar` warns.
 **Verification:** `bash test/routing-helpers/run.sh`; std checks.
 **Dependencies:** PR-1.
 **Files likely touched:** `src/rassumfrassum/routing.py`, `test/routing-helpers/routing_helpers.py`.

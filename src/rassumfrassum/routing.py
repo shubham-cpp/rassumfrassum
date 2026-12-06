@@ -129,3 +129,90 @@ def parse_routes(raw: Any, *, source: str) -> dict[str, Value | KindsRoute]:
         else:
             out[key] = _plain(f'route {key!r}', value, source)
     return out
+
+
+# Standard LSP namespaces: a key in one that RA does not know is
+# probably a typo, so it warns; other namespaces are extensions (§9)
+LSP_NAMESPACES = (
+    'textDocument/',
+    'workspace/',
+    'window/',
+    'callHierarchy/',
+    'typeHierarchy/',
+    'notebookDocument/',
+    '$/',
+)
+
+SINGLE: frozenset[str] = frozenset(
+    s.family for s in METHODS.values() if s.family is not None and s.single
+)
+
+
+def _labels_ok(
+    where: str, value: Value, labels: list[str], warns: list[str], source: str
+) -> Value:
+    """VALUE with unknown labels of a list dropped (warned); an unknown
+    single label or a list with none left is an error."""
+    if isinstance(value, str):
+        if value not in WORDS and value not in labels:
+            raise SpecError(
+                f'{source}: {where} -> {value!r}: no such server; '
+                f'servers: {", ".join(labels)}'
+            )
+        return value
+    known = tuple(v for v in value if v in labels)
+    if not known:
+        raise SpecError(
+            f'{source}: {where}: no known server in [{", ".join(value)}]'
+        )
+    warns.extend(
+        f'{where}: no server {v!r}; skipped' for v in value if v not in labels
+    )
+    return known
+
+
+def validate_routes(
+    parsed: dict[str, Value | KindsRoute],
+    labels: list[str],
+    intercepts: frozenset[str],
+    *,
+    cls_name: str = 'the logic class',
+    source: str = 'routes',
+) -> list[str]:
+    """Check PARSED against the preset's LABELS (every server,
+    optional ones included) and the final logic class's INTERCEPTS.
+
+    Return the warnings; raise SpecError on errors.  Unknown labels
+    inside lists are dropped from PARSED in place."""
+    warns: list[str] = []
+    for key, value in parsed.items():
+        where = f'route {key!r}'
+        if key in intercepts:
+            raise SpecError(
+                f'{source}: {key!r} is handled by {cls_name} (intercepts); '
+                'remove the route'
+            )
+        if key in SINGLE and value == 'all':
+            raise SpecError(
+                f'{source}: {key!r} cannot fan out; choose one server'
+            )
+        # parse_routes already rejected raw keys that are in METHODS
+        if key.startswith(LSP_NAMESPACES):
+            warns.append(
+                f'route key {key!r} is not a known method; routing it anyway'
+            )
+        if isinstance(value, KindsRoute):
+            parsed[key] = KindsRoute(
+                to=None
+                if value.to is None
+                else _labels_ok(f'{where} to', value.to, labels, warns, source),
+                kinds={
+                    k: _labels_ok(
+                        f'{where} kinds {k!r}', v, labels, warns, source
+                    )
+                    for k, v in value.kinds.items()
+                },
+            )
+        else:
+            parsed[key] = _labels_ok(where, value, labels, warns, source)
+    return warns
