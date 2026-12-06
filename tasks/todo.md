@@ -3254,8 +3254,8 @@ Line references are `kate-improvements` @ e503f74; earlier modules will have mov
 **Spec:** SPEC-preset-routing.md §8, §9 (`--route` row); SC 9
 **Description:** Add a pure `parse_cli_routes(list[str]) -> dict` (split on the first `=`; comma-separated labels become a list; missing `=` or an empty side → `--route expects FAMILY=TARGET`), with asserts in `routing_helpers.py` first. Add repeatable `--route` to `main.py`. Then scenario `route-cli`: `rass --route format=python#1 -- "$PYTHON" s1.py -- "$PYTHON" s2.py` → formatting reaches the second server only (server-spec CLI labels `python`/`python#1`, G4). Add one `route-validation` row: `rass --route format` exits 2.
 **Acceptance criteria:**
-- [ ] `routing_helpers.py` covers split-on-first-`=`, comma lists and both error forms.
-- [ ] `route-cli` passes. `rass --help` lists `--route`. The `route-validation` CLI row exits 2.
+- [x] `routing_helpers.py` covers split-on-first-`=`, comma lists and both error forms.
+- [x] `route-cli` passes. `rass --help` lists `--route`. The `route-validation` CLI row exits 2.
 **Verification:** `bash test/route-cli/run.sh`; `bash test/routing-helpers/run.sh`; `bash test/route-validation/run.sh`; std checks.
 **Dependencies:** PR-3, PR-4.
 **Files likely touched:** `src/rassumfrassum/routing.py`, `src/rassumfrassum/main.py`, `test/route-cli/*`, `test/route-validation/run.sh`, `test/routing-helpers/routing_helpers.py`.

@@ -23,4 +23,11 @@ for c in $("$PYTHON" -c 'from cases import WARNINGS; print(*WARNINGS)'); do
         echo "$c: stderr lacks: $want"; cat "$ROUTE_DIR/$c.err"; exit 1; }
     [ -e "$ROUTE_DIR/$c.pid" ] || { echo "$c: no server launched"; exit 1; }
 done
+# --route without '=' (SPEC-preset-routing §9 CLI row)
+rc=0
+rass --route format -- "$PYTHON" ../route-named-format/server.py --name s1 \
+    --pid-file "$ROUTE_DIR/cli.pid" </dev/null 2>"$ROUTE_DIR/cli.err" || rc=$?
+[ "$rc" = 2 ] || { echo "--route format: rc $rc, want 2"; exit 1; }
+grep -qF -- '--route expects FAMILY=TARGET' "$ROUTE_DIR/cli.err"
+[ ! -e "$ROUTE_DIR/cli.pid" ] || { echo "--route format: a server launched"; exit 1; }
 echo "route-validation: ok"

@@ -3,6 +3,7 @@
 from rassumfrassum.routing import (
     KindsRoute,
     RouteTable,
+    parse_cli_routes,
     parse_routes,
     validate_routes,
 )
@@ -291,5 +292,25 @@ assert rt.missing_caps([Srv('primary'), Srv('s3')]) == [
 # A label whose server is not running is PR-13's debug line, not this
 rt = RouteTable(parse_routes({'format': 's9'}, source=SRC), ['s9'])
 assert rt.missing_caps(srvs) == []
+
+
+# --- PR-7: --route FAMILY=TARGET ------------------------------------------
+
+assert parse_cli_routes([]) == {}
+assert parse_cli_routes(['format=ruff', 'hover=pyrefly,ruff']) == {
+    'format': 'ruff',
+    'hover': ['pyrefly', 'ruff'],
+}
+# Split on the first '='; the last flag for a key wins
+assert parse_cli_routes(['tsserver/request=a=b']) == {'tsserver/request': 'a=b'}
+assert parse_cli_routes(['format=a', 'format=b']) == {'format': 'b'}
+assert parse_cli_routes(['format=python#1']) == {'format': 'python#1'}
+for bad_flag in ('format', '=ruff', 'format=', '='):
+    try:
+        parse_cli_routes([bad_flag])
+    except SpecError as e:
+        assert str(e) == f'--route {bad_flag}: --route expects FAMILY=TARGET', e
+    else:
+        raise AssertionError(bad_flag)
 
 print('routing-helpers: ok')

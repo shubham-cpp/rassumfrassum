@@ -162,6 +162,16 @@ def build_parser() -> argparse.ArgumentParser:
         help='Stream diagnostics as they arrive (default: disabled).',
     )
     parser.add_argument(
+        '--route',
+        action='append',
+        default=[],
+        metavar='FAMILY=TARGET',
+        help='Route a feature family (format, rename, hover, ...) or an '
+        'extension method to TARGET: a server label, comma-separated '
+        'labels, or primary, first, all, none.  Repeatable; wins over '
+        "the preset's routes.",
+    )
+    parser.add_argument(
         '--logic-class',
         type=str,
         default=None,
@@ -280,6 +290,7 @@ def main(argv=None) -> None:
         # After the logic class is final, before any launch (§9)
         opts.routes, warns = build_routes(
             preset_routes,
+            opts.route,
             source=routes_source,
             labels=[s.label for s in specs],
             logic_class=logic_class,
@@ -288,7 +299,7 @@ def main(argv=None) -> None:
         fatal(f"config error: {e}")
         sys.exit(2)
     for w in warns:
-        warn(f"{routes_source}: {w}")
+        warn(w)
 
     # The only place that prints the fatal line or picks the exit code
     try:

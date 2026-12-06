@@ -317,15 +317,38 @@ class RouteTable:
         return True
 
 
+def parse_cli_routes(flags: list[str]) -> dict[str, str | list[str]]:
+    """`--route FAMILY=TARGET` FLAGS as a raw routes dict (§8): split on
+    the first `=`, comma-separated labels make a list, the last flag
+    for a key wins."""
+    out: dict[str, str | list[str]] = {}
+    for flag in flags:
+        key, eq, target = flag.partition('=')
+        if not (key and eq and target):
+            raise SpecError(f'--route {flag}: --route expects FAMILY=TARGET')
+        out[key] = target.split(',') if ',' in target else target
+    return out
+
+
 def build_routes(
-    raw: Any, *, source: str, labels: list[str], logic_class: type
+    raw: Any,
+    cli: list[str] | None = None,
+    *,
+    source: str,
+    labels: list[str],
+    logic_class: type,
 ) -> tuple[Routes, list[str]]:
-    """The route table for RAW (None = no routes) and its warnings.
-    LABELS are every server label in launch order; LOGIC_CLASS is the
-    final one (after --logic-class), whose `intercepts` are checked."""
-    if raw is None:
+    """The route table for the preset's RAW routes (None = none) and
+    the CLI flags (`--route`), and its warnings.  LABELS are every
+    server label in launch order; LOGIC_CLASS is the final one (after
+    --logic-class), whose `intercepts` are checked.  Warnings carry
+    the source prefix."""
+    if raw is None and not cli:
         return NO_ROUTES, []
-    parsed = parse_routes(raw, source=source)
+    parsed = {} if raw is None else parse_routes(raw, source=source)
+    if cli:
+        parsed.update(parse_routes(parse_cli_routes(cli), source='--route'))
+        source = f'{source} + --route' if raw is not None else '--route'
     warns = validate_routes(
         parsed,
         labels,
@@ -333,4 +356,6 @@ def build_routes(
         cls_name=logic_class.__name__,
         source=source,
     )
-    return RouteTable.from_preset(parsed, labels), warns
+    return RouteTable.from_preset(parsed, labels), [
+        f'{source}: {w}' for w in warns
+    ]
