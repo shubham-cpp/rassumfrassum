@@ -361,7 +361,7 @@ got = logic.process_responses(
 assert got == (['r', 'y', None], False), got
 
 # locations / references (RA-18): (uri, range) dedup, Location[]
-# unless the client takes links and every element is one
+# unless the client takes links ([emacs] up-conversion, RA-30)
 DEF, REF = 'textDocument/definition', 'textDocument/references'
 RG = {'start': {'line': 1, 'character': 0}, 'end': {'line': 1, 'character': 3}}
 WIDE = {
@@ -385,7 +385,9 @@ assert MERGES['references'] is loc
 assert loc([It([KA]), It(LB, s2)], dctx) == [LA, LB]
 assert loc([It([LA]), It([KA], s2)], dctx) == [LA]
 assert loc([It([KA, 'junk', {'uri': 1}]), It([KB], s2)], lctx) == [KA, KB]
-assert loc([It([KA]), It([LB], s2)], lctx) == [LA, LB]  # mixed: Location[]
+LKB = {'targetUri': 'file:///b', 'targetRange': RG, 'targetSelectionRange': RG}
+assert loc([It([KA]), It([LB], s2)], lctx) == [KA, LKB]  # [emacs] up-converted
+assert NORMALISERS["locations"](LB, lctx) == [LKB]
 assert loc([It([KA]), It([KB], s2)], rctx) == [LA, LB]  # references: always
 assert loc([It(None), It(['junk'], s2)], dctx) is None
 junk = [

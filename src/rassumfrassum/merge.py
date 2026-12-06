@@ -117,6 +117,17 @@ def _as_location(x: dict) -> dict:
     return {'uri': x['targetUri'], 'range': rng}
 
 
+def _as_link(x: dict) -> dict:
+    """X (a Location or a LocationLink) as a LocationLink ([emacs])."""
+    if _is_link(x):
+        return x
+    return {
+        'targetUri': x['uri'],
+        'targetRange': x['range'],
+        'targetSelectionRange': x['range'],
+    }
+
+
 def _location_key(x: dict) -> str:
     loc = _as_location(x)
     return _canon([loc['uri'], loc['range']])
@@ -131,20 +142,21 @@ def link_support(ctx: MergeCtx) -> bool:
 
 def normalise_locations(payload: Any, ctx: MergeCtx) -> Any:
     """A definition-like or references payload as a list of Location
-    or LocationLink, garbage elements dropped; Location[] unless the
-    client declared linkSupport (SPEC-RA §6 step 3)."""
+    or LocationLink, garbage elements dropped: LocationLink[] if the
+    client declared linkSupport ([emacs] up-conversion), else
+    Location[] (SPEC-RA §6 step 3)."""
     if payload is None:
         return None
     xs = payload if isinstance(payload, list) else [payload]
     xs = [x for x in xs if _is_location(x) or _is_link(x)]
     if ctx.spec.merge == 'references' or not link_support(ctx):
         return [_as_location(x) for x in xs]
-    return xs
+    return [_as_link(x) for x in xs]
 
 
 def merge_locations(items: Sequence[Item], ctx: MergeCtx) -> Any:
-    """Concatenated by rank, deduped on (uri, range).  Links stay links
-    only if the client takes them and every element is one."""
+    """Concatenated by rank, deduped on (uri, range), each in the
+    shape normalise_locations gives it."""
     out: list = []
     seen: set[str] = set()
     for it in items:
@@ -152,8 +164,6 @@ def merge_locations(items: Sequence[Item], ctx: MergeCtx) -> Any:
             if (k := _location_key(x)) not in seen:
                 seen.add(k)
                 out.append(x)
-    if not all(_is_link(x) for x in out):
-        out = [_as_location(x) for x in out]
     return out or _empty(ctx)
 
 

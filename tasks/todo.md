@@ -2709,7 +2709,7 @@ Assumed done before RA-0: every step 0–2 module (upstream-fixes incl. harness 
 **Spec:** RA §3 definition-likes row (linkSupport) (+ Behaviour change 7)
 **Description:** When the client declares `<m>.linkSupport`, convert `Location` results to `LocationLink`.
 **Acceptance criteria:**
-- [ ] `location-shape` gains the `linkSupport` case on single and fan-out paths.
+- [x] `location-shape` gains the `linkSupport` case on single and fan-out paths.
 **Verification:** `bash test/location-shape/run.sh`; `bash test/definition-aggregation/run.sh`; full scenario loop; `uv run ruff check src test && uv run ruff format --check src test`; `uv run basedpyright src`; manual: none.
 **Dependencies:** RA-18
 **Files likely touched:** `src/rassumfrassum/merge.py`, `test/location-shape/client.py`.

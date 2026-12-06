@@ -11,4 +11,10 @@ PATHS=fanout "$PYTHON" ../yoyo.py ./client.py --rass-- \
     -- "$PYTHON" ./server.py --name s2
 PATHS=single "$PYTHON" ../yoyo.py ./client.py --rass-- \
     -- "$PYTHON" ./server.py --name s1
+# [emacs] A client with definition.linkSupport gets links
+LINKS=1 PATHS=fanout "$PYTHON" ../yoyo.py ./client.py --rass-- \
+    -- "$PYTHON" ./server.py --name s1 \
+    -- "$PYTHON" ./server.py --name s2
+LINKS=1 PATHS=single "$PYTHON" ../yoyo.py ./client.py --rass-- \
+    -- "$PYTHON" ./server.py --name s1
 echo "location-shape: ok"

@@ -50,8 +50,9 @@ async def main():
         f"Expected 3 definitions (from s2, s3 and s4/s5), got {len(definitions)}: {definitions}"
     )
 
-    # Mixed Location/LocationLink answers come back as Location[]
-    uris = [d.get('targetUri', d.get('uri')) for d in definitions]
+    # The client takes links: every answer comes back as one
+    assert all('targetUri' in d for d in definitions), definitions
+    uris = [d['targetUri'] for d in definitions]
     assert 'file:///s2.py' in uris, (
         f"Expected definition from s2, got uris: {uris}"
     )
