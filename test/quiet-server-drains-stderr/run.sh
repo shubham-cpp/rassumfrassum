@@ -1,11 +1,11 @@
 #!/bin/bash
 set -e
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
+. ../env.sh
 
 err=$(mktemp)
-"${PYTHON:-python}" ../yoyo.py ./client.py --rass-- --quiet-server \
-    -- "${PYTHON:-python}" ./server.py 2>"$err" || {
+"$PYTHON" ../yoyo.py ./client.py --rass-- --quiet-server \
+    -- "$PYTHON" ./server.py 2>"$err" || {
     cat "$err" >&2
     exit 1
 }

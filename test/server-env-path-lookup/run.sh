@@ -1,12 +1,9 @@
 #!/bin/bash
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2
-    exit 77
-fi
+skip_on_windows
 if command -v fake-ls >/dev/null; then
     echo "FAIL: fake-ls must not be on the test's own PATH"
     exit 1

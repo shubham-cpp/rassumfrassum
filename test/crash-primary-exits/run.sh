@@ -6,10 +6,7 @@ cd "$(dirname "$0")"
 . ../env.sh
 dir=$(mk_tmp)
 
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2
-    exit 77
-fi
+skip_on_windows
 
 # Run 2: a leftover child holds s1's stdout; the exit watcher sees it
 S1_ARGS="--crash-on textDocument/hover --hold-stdout" \

@@ -8,9 +8,7 @@
 cd "$(dirname "$0")"
 . ../env.sh
 here=$PWD
-for tool in nvim ty ruff; do
-    command -v $tool >/dev/null || { echo "SKIP: no $tool on PATH"; exit 77; }
-done
+need nvim ty ruff
 "$PYTHON" -c 'import rassumfrassum' 2>/dev/null ||
     { echo "SKIP: $PYTHON cannot import rassumfrassum"; exit 77; }
 

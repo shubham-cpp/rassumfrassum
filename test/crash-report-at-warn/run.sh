@@ -2,14 +2,11 @@
 # A server death at --log-level warn shows an E line with the label,
 # exit code, uptime and stderr tail, then one fatal line (SPEC-logging §5).
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 
 # Same limitation as server-crash
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2
-    exit 77
-fi
+skip_on_windows
 
 TMP=$(mk_tmp)
 fail() { echo "FAIL: $*"; cat "$TMP/err"; exit 1; }

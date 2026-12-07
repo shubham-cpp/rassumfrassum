@@ -1,9 +1,9 @@
 #!/bin/bash
 # Errors reach stderr at --log-level warn
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
+. ../env.sh
 export PYTHONPATH="../../src${PYTHONPATH:+:$PYTHONPATH}"
-PY="${PYTHON:-python}"
+PY="$PYTHON"
 
 # (a) A server binary that does not exist
 err=$("$PY" -m rassumfrassum --log-level warn -- does-not-exist-lsp </dev/null 2>&1 >/dev/null)
@@ -13,7 +13,7 @@ grep -q does-not-exist-lsp <<<"$err" ||
     { echo "FAIL (a): stderr does not name the binary: '$err'"; exit 1; }
 
 # (b) needs the ./s1 shell wrapper
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
+if on_windows; then
     echo "Windows, skipping (b)" >&2
     exit 77
 fi

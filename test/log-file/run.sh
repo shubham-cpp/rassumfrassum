@@ -3,8 +3,8 @@
 # event trace is appended to the file, mode 0600, whatever the stderr
 # level; the CLI flag wins over the environment.
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 
 TMP=$(mk_tmp)
 
@@ -22,7 +22,7 @@ check_file() {
     [ -f "$2" ] || fail "($1) no log file $2"
     grep -q '^e\[[0-9-]* [0-9:.]*\] .*initialize' "$2" ||
         fail "($1) no dated e[ initialize line in $2: $(head -5 "$2")"
-    if [[ "$OSTYPE" != "msys" && "$OSTYPE" != "cygwin" && -z "$WINDIR" ]]; then
+    if ! on_windows; then
         mode=$("$PY" -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$2")
         [ "$mode" = 0o600 ] || fail "($1) mode $mode, want 0o600"
     fi

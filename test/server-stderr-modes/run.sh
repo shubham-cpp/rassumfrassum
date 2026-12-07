@@ -3,8 +3,8 @@
 # 'log' forwards it as '[label] line' and survives an over-long line;
 # 'discard' shows nothing; 'inherit' leaves it to the editor (raw).
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 
 TMP=$(mk_tmp)
 

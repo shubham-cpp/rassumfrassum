@@ -1,7 +1,7 @@
 #!/bin/bash
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 fail=0
 
 # Choice order: --logic-class, then the preset's class, then LspLogic

@@ -3,9 +3,7 @@
 # (SPEC-global-config §1, §3; SC 1-3)
 cd "$(dirname "$0")"
 . ../env.sh
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2; exit 77
-fi
+skip_on_windows
 tmp=$(mk_tmp)
 mkdir -p "$tmp/A" "$tmp/B" "$tmp/C"
 # The toy server records its PATH and exits; only $tmp/A has it

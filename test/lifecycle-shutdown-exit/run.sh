@@ -3,10 +3,7 @@
 cd "$(dirname "$0")"
 . ../env.sh
 
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2
-    exit 77
-fi
+skip_on_windows
 
 run_mode() {
     local mode=$1 want_rc=$2 dir err extra

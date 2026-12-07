@@ -1,7 +1,7 @@
 #!/bin/bash
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 
 RASS_TEST_TMP=$(mk_tmp)
 export RASS_TEST_TMP RASS_TEST_CWD=$PWD RASS_UNSET=present

@@ -3,10 +3,7 @@
 cd "$(dirname "$0")"
 . ../env.sh
 
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2
-    exit 77
-fi
+skip_on_windows
 
 dir=$(mk_tmp)
 chmod 755 bin/env-path-ls

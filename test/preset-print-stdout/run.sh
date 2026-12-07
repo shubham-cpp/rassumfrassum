@@ -2,8 +2,8 @@
 # stdout protection (SPEC-logging §6): a preset's print() and its
 # subprocesses' stdout go to rass's stderr, never into the protocol.
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 
 TMP=$(mk_tmp)
 
@@ -17,7 +17,7 @@ rass --help 2>/dev/null | grep -q '^usage: rass' || fail "--help not on stdout"
 rass --version 2>/dev/null | grep -q '^rass ' || fail "--version not on stdout"
 
 # fd 1 closed: one fatal line, rc 1
-if [[ "$OSTYPE" != "msys" && "$OSTYPE" != "cygwin" && -z "$WINDIR" ]]; then
+if ! on_windows; then
     # The real interpreter: a shim (mise) may put /dev/null on a closed fd 1
     real=$("$PY" -c 'import sys; print(sys.executable)')
     err=$("$real" -m rassumfrassum --log-level silent -- "$PY" ./server.py 2>&1 >&- </dev/null)

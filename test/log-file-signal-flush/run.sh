@@ -2,13 +2,10 @@
 # SIGTERM (SPEC-logging §2): rass exits 143 through normal interpreter
 # exit, so buffered log-file records are flushed, and no fatal line.
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2
-    exit 77
-fi
+skip_on_windows
 
 TMP=$(mk_tmp)
 

@@ -2,8 +2,8 @@
 # fatal() (SPEC-logging §2): every rass-decided failure exit prints one
 # 'rass: fatal:' line, at every log level including silent.
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 
 # run_rass ARGS...: rass's stderr in $err, exit code in $rc
 run_rass() {

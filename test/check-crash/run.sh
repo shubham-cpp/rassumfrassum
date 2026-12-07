@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
+. ../env.sh
 
 dir=$(mk_tmp)
 rc=0

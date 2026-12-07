@@ -1,7 +1,7 @@
 #!/bin/bash
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 
 # The preset's logic class is used even though it has no dotted name
 "$PY" ../yoyo.py ./client.py dyn --rass-- ./dyn_preset.py ||

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
+. ../env.sh
 
 err=$(mktemp)
 timeout "$(scaled_ms 20000 | awk '{print $1/1000}')" \

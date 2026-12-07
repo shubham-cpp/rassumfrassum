@@ -3,14 +3,11 @@
 # other: one fatal line naming it, not a stuck reader.  Reuses
 # server-crash's client and server.
 cd "$(dirname "$0")/../server-crash"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 
 # Same limitation as server-crash
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2
-    exit 77
-fi
+skip_on_windows
 
 err=$(mktemp)
 rc=0

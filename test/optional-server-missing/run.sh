@@ -2,8 +2,8 @@
 # Optional servers that cannot start are dropped with one WARN each;
 # the session runs on the others, whose labels do not change.
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
+PY="$PYTHON"
 
 err=$(mktemp)
 "$PY" ../yoyo.py ./client.py --rass-- --log-level info ./preset.py 2>"$err" ||

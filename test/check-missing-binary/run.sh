@@ -2,7 +2,7 @@
 # Servers that cannot launch are reported without being started
 set -e
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
+. ../env.sh
 
 dir=$(mk_tmp)
 # git may not keep the mode: make sure it is not executable
