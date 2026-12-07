@@ -31,7 +31,7 @@ async def create_stdin_reader() -> asyncio.StreamReader:
     /dev/null): blocking reads in run_in_executor.  Otherwise a direct
     connection to sys.stdin.
     """
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     reader = asyncio.StreamReader()
 
     if platform.system() == 'Windows' or not _is_pollable(sys.stdin):
@@ -115,7 +115,7 @@ async def create_stdout_writer(
     On Windows, or when it is not a pipe, socket or terminal: blocking
     writes in run_in_executor.  Otherwise a direct pipe connection.
     """
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     out = proto if proto is not None else sys.stdout.buffer
 
     if platform.system() == 'Windows' or not _is_pollable(out):
