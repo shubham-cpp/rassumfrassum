@@ -18,7 +18,9 @@ run_mode() {
         if [ "$s" = s2 ]; then
             case $mode in
                 stubborn) extra=(--ignore-exit) ;;
-                slow-reply) extra=(--shutdown-delay-ms "$(scaled_ms 1000)") ;;
+                # Not scaled: rass's 2 s shutdown limit is fixed, so a scaled
+                # delay reaches it at TIMEOUT_SCALE=2
+                slow-reply) extra=(--shutdown-delay-ms 1000) ;;
                 never-replies | eof-while-held)
                     extra=(--never-answer-shutdown) ;;
                 dies-on-shutdown) extra=(--crash-on shutdown) ;;
