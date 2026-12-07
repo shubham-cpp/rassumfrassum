@@ -27,6 +27,7 @@ from .merge import (
     MERGES,
     NORMALISERS,
     MergeCtx,
+    add_source_attribution,
     is_empty,
     merge_first,
     merge_generic,
@@ -1146,7 +1147,7 @@ class LspLogic:
             if version is not None and version != state.docver:
                 return
             self._wrap_diagnostics(diagnostics, source, uri)
-            _add_source_attribution(diagnostics, source)
+            add_source_attribution(diagnostics, source)
 
             # In streaming mode, send diagnostics immediately without aggregation
             if self.opts.stream_diagnostics:
@@ -1875,7 +1876,7 @@ class LspLogic:
                     )
                     diagnostics = pull_response.get('items', [])
                     self._wrap_diagnostics(diagnostics, server, uri)
-                _add_source_attribution(diagnostics, server)
+                add_source_attribution(diagnostics, server)
                 # Send as streamDiagnostics notification
                 params = {
                     'uri': uri,
@@ -2004,12 +2005,6 @@ def _apply_content_changes(text: str, changes: JSON) -> str:
         end = _lsp_position(text, r['end'])
         text = text[:start] + new + text[end:]
     return text
-
-
-def _add_source_attribution(diags, server):
-    for d in diags:
-        if 'source' not in d:
-            d['source'] = server.name
 
 
 # Notification features rass forwards or filters itself, so servers
