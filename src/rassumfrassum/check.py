@@ -554,19 +554,6 @@ def main(argv: list[str]) -> int:
     return report.code()
 
 
-def _interpreter_of(script: str) -> str | None:
-    """The #! interpreter of SCRIPT, or None."""
-    try:
-        with open(script, 'rb') as f:
-            head = f.read(256)
-    except OSError:
-        return None
-    if not head.startswith(b'#!'):
-        return None
-    line = head[2:].split(b'\n', 1)[0].strip().decode('utf-8', 'replace')
-    return line.split()[0] if line else None
-
-
 def same_install(rass_path: str, executable: str) -> bool:
     """Does the rass script at RASS_PATH run in EXECUTABLE's env?  The
     script's #! interpreter, or the script itself, sits in the same bin
@@ -574,8 +561,8 @@ def same_install(rass_path: str, executable: str) -> bool:
     venv's python is a symlink to the base one)."""
     want = os.path.realpath(os.path.dirname(executable))
     candidates = [os.path.dirname(os.path.realpath(rass_path))]
-    if interp := _interpreter_of(rass_path):
-        candidates.append(os.path.dirname(interp))
+    if words := _shebang_words(_shebang_head(rass_path)):
+        candidates.append(os.path.dirname(words[0]))
     return any(os.path.realpath(c) == want for c in candidates)
 
 
@@ -867,8 +854,19 @@ def _hover_chars(payload: Any) -> int:
     return total
 
 
-def _path_dirs() -> list[str]:
-    return [d for d in os.environ.get('PATH', '').split(os.pathsep) if d]
+def _path_dirs(path: str | None = None) -> list[str]:
+    """The non-empty dirs of PATH (default: $PATH).  Could move to util."""
+    if path is None:
+        path = os.environ.get('PATH', '')
+    return [d for d in path.split(os.pathsep) if d]
+
+
+def _show_path(path: str) -> str:
+    return path.replace(os.pathsep, ', ')
+
+
+def _is_executable(path: str) -> bool:
+    return os.path.isfile(path) and os.access(path, os.X_OK)
 
 
 # Lines of a preset's traceback in its PRESET_IMPORT_ERROR (§2)
@@ -918,19 +916,16 @@ def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
         rec['status'] = status
         message, hint = e.reason_text, None
         if e.reason == 'not-found':
-            dirs = (e.path or '').split(os.pathsep)
-            message = f"'{e.cmd[0]}' not found on PATH: {', '.join(dirs)}"
-            hint = _off_path_hint(e.cmd[0], dirs)
+            where = _show_path(e.path or '')
+            message = f"'{e.cmd[0]}' not found on PATH: {where}"
+            hint = _off_path_hint(e.cmd[0], _path_dirs(e.path or ''))
         level = 'warn' if spec.optional else 'error'
         report.add(level, code, spec.label, message, hint)
         return False
     if sys.platform == 'win32':
         return True  # no shebangs (§3)
-    try:
-        with open(rec['resolved'], 'rb') as f:
-            shebang = parse_shebang(f.read(SHEBANG_BYTES))
-    except OSError:
-        return True  # the launch reports it
+    # An unreadable file has no shebang here: the launch reports it
+    shebang = parse_shebang(_shebang_head(rec['resolved']))
     if shebang is None:
         return True
     name, via_env = shebang
@@ -938,11 +933,9 @@ def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
         env = effective_env(spec)
         search = (os.environ if env is None else env).get('PATH', os.defpath)
         found = shutil.which(name, path=search)
-        where = f'on PATH: {search.replace(os.pathsep, ", ")}'
+        where = f'on PATH: {_show_path(search)}'
     else:
-        found = (
-            name if os.path.isfile(name) and os.access(name, os.X_OK) else None
-        )
+        found = name if _is_executable(name) else None
         where = 'or is not executable'
     rec['interpreter'] = {'name': name, 'resolved': found}
     if found is not None:
@@ -1109,17 +1102,29 @@ def hover_position(text: str) -> tuple[int, int] | None:
     return None
 
 
+def _shebang_head(path: str) -> bytes:
+    """The bytes a shebang is read from; b'' if PATH cannot be read."""
+    try:
+        return _read_head(path, SHEBANG_BYTES)
+    except OSError:
+        return b''
+
+
+def _shebang_words(head: bytes) -> list[str]:
+    """The words of the #! line HEAD starts with, or []."""
+    if not head.startswith(b'#!'):
+        return []
+    line = head[2:SHEBANG_BYTES].split(b'\n', 1)[0]
+    # split() also drops a CRLF file's trailing CR
+    return line.decode('utf-8', errors='replace').split()
+
+
 def parse_shebang(head: bytes) -> tuple[str, bool] | None:
     """The interpreter of a file starting with HEAD: (NAME, True) for
     '#!/usr/bin/env [-S] [VAR=val ...] NAME [args]', where NAME is
     searched on PATH, (PATH, False) for an absolute interpreter.  None
     if there is no shebang (ELF and Mach-O binaries have none)."""
-    head = head[:SHEBANG_BYTES]
-    if not head.startswith(b'#!'):
-        return None
-    line = head[2:].split(b'\n', 1)[0]
-    # split() also drops a CRLF file's trailing CR
-    words = line.decode('utf-8', errors='replace').split()
+    words = _shebang_words(head)
     if not words:
         return None
     if os.path.basename(words[0]) != 'env':
@@ -1135,14 +1140,14 @@ def parse_shebang(head: bytes) -> tuple[str, bool] | None:
     return None
 
 
-def _off_path_hint(name: str, path_dirs: list[str]) -> str | None:
-    on_path = {os.path.realpath(d) for d in path_dirs if d}
+def _off_path_hint(name: str, dirs: list[str]) -> str | None:
+    on_path = {os.path.realpath(d) for d in dirs}
     for d in WELL_KNOWN_DIRS:
         full = os.path.expanduser(d)
         if os.path.realpath(full) in on_path:
             continue
         exe = os.path.join(full, name)
-        if os.path.isfile(exe) and os.access(exe, os.X_OK):
+        if _is_executable(exe):
             return f'{exe} exists, but {d} is not on PATH'
     return None
 
