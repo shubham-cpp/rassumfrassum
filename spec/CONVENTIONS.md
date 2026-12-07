@@ -26,6 +26,7 @@ rass <preset> --log-level debug           # manual run (editable install → ~/.
 ```
 src/rassumfrassum/
   main.py        CLI parsing, preset loading, startup
+  cli.py         what main and check share: the `--` split, common options, ServerSetup
   rassum.py      process supervision, JSON-RPC IO loop, request-id bookkeeping
   frassum.py     LspLogic: routing, document state, merging, diagnostics
   preset.py      preset discovery and loading

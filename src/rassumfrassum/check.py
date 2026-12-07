@@ -27,6 +27,7 @@ from typing import Any, BinaryIO, cast
 
 from . import __version__
 from .checkschema import FINDING_CODES, SCHEMA
+from .cli import ServerSetup, add_option, parse_server_commands
 from .frassum import LspLogic, RouteTargetDead
 from .globalconfig import (
     GlobalConfig,
@@ -37,8 +38,7 @@ from .globalconfig import (
 from .json import encode_message, read_message
 from .logsetup import protect_stdout
 from .main import build_parser as main_parser
-from .main import parse_server_commands, resolve_logic_class
-from .preset import _find_preset, _get_config_dirs, load_preset, server_origins
+from .preset import _find_preset, _get_config_dirs, load_preset
 from .rassum import (
     DEATH_GRACE_S,
     EXIT_GRACE_S,
@@ -49,7 +49,6 @@ from .rassum import (
     kill_groups,
     run_multiplexer,
 )
-from .routing import build_routes
 from .serverspec import (
     LaunchFailed,
     ServerCrashed,
@@ -58,7 +57,6 @@ from .serverspec import (
     SpecError,
     check_launchable,
     effective_env,
-    normalize_servers,
     supported,
 )
 from .strategy import CAP_METHODS, NO_ROUTES, Routes
@@ -191,11 +189,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         '--path', metavar='PATHSTR', help='replace PATH before preset import'
     )
-    p.add_argument(
-        '--no-config',
-        action='store_true',
-        help='as for rass: read no global rass.toml',
-    )
+    add_option(p, '--no-config', 'as for rass: read no global rass.toml')
     p.add_argument(
         '--env-from-systemd',
         action='store_true',
@@ -233,21 +227,9 @@ def build_parser() -> argparse.ArgumentParser:
         metavar='FILE',
         help='files to open, in the -- form',
     )
-    p.add_argument('--logic-class', metavar='CLASS', help='as for rass')
-    p.add_argument(
-        '--stream-diagnostics',
-        action=argparse.BooleanOptionalAction,
-        default=False,
-        help='as for rass',
-    )
-    p.add_argument('--drop-tardy', action='store_true', help='as for rass')
-    p.add_argument(
-        '--route',
-        action='append',
-        default=[],
-        metavar='FAMILY=TARGET',
-        help='as for rass',
-    )
+    for flag in ('--logic-class', '--stream-diagnostics', '--drop-tardy'):
+        add_option(p, flag, 'as for rass')
+    add_option(p, '--route', 'as for rass')
     return p
 
 
@@ -669,8 +651,7 @@ async def run(report: Report, commands: list[list[str]]) -> int:
     report.env['path_added_by_config'] = apply_global_config(config)
     path_before = _path_dirs()
     report.env['path_before_preset'] = path_before
-    entries: list = []
-    origins: list[str] = []
+    preset = None
     if opts.preset is not None:
         try:
             path = _find_preset(opts.preset)
@@ -698,51 +679,34 @@ async def run(report: Report, commands: list[list[str]]) -> int:
         report.env['path_removed_by_preset'] = [
             d for d in path_before if d not in path_after
         ]
-        base = preset.logic_class or LspLogic
         report.preset = {
             'name': opts.preset,
             'path': preset.path,
-            'logic_class': base.__name__,
+            'logic_class': (preset.logic_class or LspLogic).__name__,
         }
-        entries = list(preset.servers)
-        preset_routes = getattr(preset, 'routes', None)
-        routes_source = preset.routes_source
-        origins = server_origins(preset)
-    else:
-        base = LspLogic
-        preset_routes = None
-        routes_source = ''
-    if routes_section_wanted(preset_routes, getattr(opts, 'route', None)):
+    setup = ServerSetup.of(preset, commands)
+    if routes_section_wanted(setup.routes, opts.route):
         report.routes = []  # filled once initialize has answered
-    if opts.logic_class is not None:
-        try:
-            base = resolve_logic_class(opts.logic_class)
-        except SpecError as e:
-            print(f'rass check: error: {e}', file=sys.stderr)
-            report.exit_code = 2
-            return 0
-        report.preset['logic_class'] = base.__name__
-    entries += commands
-    origins += [f'CLI server {i}' for i in range(len(commands))]
-    if not entries:
+    try:
+        base = setup.choose_logic_class(opts.logic_class)
+    except SpecError as e:
+        print(f'rass check: error: {e}', file=sys.stderr)
+        report.exit_code = 2
+        return 0
+    report.preset['logic_class'] = base.__name__
+    if not setup.entries:
         print('rass check: error: no servers', file=sys.stderr)
         report.exit_code = 2
         return 0
     try:
-        specs = normalize_servers(entries, origins=origins)
+        specs = setup.specs()
     except SpecError as e:
         report.add('error', 'PRESET_IMPORT_ERROR', None, str(e))
         return 0
     try:
-        routes, warns = build_routes(
-            preset_routes,
-            opts.route,
-            source=routes_source,
-            labels=[s.label for s in specs],
-            logic_class=base,
-        )
+        routes, warns = setup.build_routes(specs, opts.route, base)
     except SpecError as e:
-        if not preset_routes and opts.route:  # only --route is wrong
+        if not setup.routes and opts.route:  # only --route is wrong
             print(f'rass check: error: {e}', file=sys.stderr)
             report.exit_code = 2
             return 0
