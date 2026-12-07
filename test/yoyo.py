@@ -58,41 +58,31 @@ async def relay_stream(reader, writer, name):
             pass
 
 
-async def run_relay(client_args, rass_args, env, expect_rass_rc=None):
-    """Run the relay with proper cleanup."""
-    # Start client
+async def run_relay(script, client_args, rass_args, env, expect_rass_rc=None):
+    """Run SCRIPT as the client, wired to rass; return the exit status."""
+    pipes = {
+        'stdin': asyncio.subprocess.PIPE,
+        'stdout': asyncio.subprocess.PIPE,
+        'stderr': None,  # passes through
+        'env': env,
+    }
     client = await asyncio.create_subprocess_exec(
-        sys.executable,
-        str(script),
-        *client_args,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=None,  # Let client stderr pass through
-        env=env,
+        sys.executable, str(script), *client_args, **pipes
     )
-
-    # Start rassumfrassum with provided arguments
     rass = await asyncio.create_subprocess_exec(
         os.environ.get("PYTHON", sys.executable),
         "-m",
         "rassumfrassum",
         *rass_args,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=None,  # Let rassumfrassum stderr pass through
-        env=env,
+        **pipes,
     )
 
-    # Create relay tasks for bidirectional communication
     await asyncio.gather(
         relay_stream(client.stdout, rass.stdin, "client→rass"),
         relay_stream(rass.stdout, client.stdin, "rass→client"),
     )
-    await client.wait()
-    await rass.wait()
-
-    crc = client.returncode
-    rrc = rass.returncode
+    crc = await client.wait()
+    rrc = await rass.wait()
 
     print(f"[yoyo.py] client rc={crc} rass rc={rrc}", file=sys.stderr)
     if expect_rass_rc is not None:
@@ -107,33 +97,21 @@ async def run_relay(client_args, rass_args, env, expect_rass_rc=None):
     return rrc or crc
 
 
-if __name__ == "__main__":
+def main(argv):
     expect_rass_rc = None
-    if len(sys.argv) > 2 and sys.argv[1] == '--expect-rass-rc':
-        expect_rass_rc = int(sys.argv[2])
-        del sys.argv[1:3]
+    if len(argv) > 1 and argv[0] == '--expect-rass-rc':
+        expect_rass_rc = int(argv[1])
+        argv = argv[2:]
 
-    if len(sys.argv) < 4:
+    if len(argv) < 2 or '--rass--' not in argv:
         print(
             "Usage: yoyo.py [--expect-rass-rc N] <client_script> [client_args...]"
             " --rass-- [rass_args...]",
             file=sys.stderr,
         )
-        sys.exit(1)
-
-    script = Path(sys.argv[1]).resolve()
-
-    # Find --rass-- separator
-    try:
-        rass_idx = sys.argv.index('--rass--')
-    except ValueError:
-        print("Error: Missing --rass-- separator", file=sys.stderr)
-        sys.exit(1)
-
-    client_args = sys.argv[
-        2:rass_idx
-    ]  # Args between client_script and --rass--
-    rass_args = sys.argv[rass_idx + 1 :]  # Args after --rass--
+        return 1
+    rass_idx = argv.index('--rass--')
+    script = Path(argv[0]).resolve()
 
     # As test/env.sh: PYTHONPATH has src (this tree's rassumfrassum) and
     # test (the test2 harness module)
@@ -148,7 +126,12 @@ if __name__ == "__main__":
         + ([env['PYTHONPATH']] if env.get('PYTHONPATH') else [])
     )
 
-    exit_code = asyncio.run(
-        run_relay(client_args, rass_args, env, expect_rass_rc)
+    return asyncio.run(
+        run_relay(
+            script, argv[1:rass_idx], argv[rass_idx + 1 :], env, expect_rass_rc
+        )
     )
-    sys.exit(exit_code)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
