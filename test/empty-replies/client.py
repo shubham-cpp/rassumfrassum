@@ -8,7 +8,7 @@ where the method has a non-null EMPTY.
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/a.py'
 DOC = {'textDocument': {'uri': URI}}

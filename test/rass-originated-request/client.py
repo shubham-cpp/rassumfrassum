@@ -7,7 +7,7 @@ Tests that LspLogic can use request_server to make independent requests to serve
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def main():

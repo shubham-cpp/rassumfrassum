@@ -7,7 +7,7 @@ asyncio reader buffer hold, so it blocks unless rass reads stderr.
 
 import sys
 
-from rassumfrassum.test2 import run_toy_server
+from test2 import run_toy_server
 
 line = 'QUIETMARK ' + 'x' * 89 + '\n'
 for _ in range(3000):

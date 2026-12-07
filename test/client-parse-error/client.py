@@ -6,7 +6,7 @@ nothing.  Each is followed by a hover that succeeds
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 HOVER = {
     'textDocument': {'uri': 'file:///tmp/rass-parse/a.py'},

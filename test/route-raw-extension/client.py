@@ -9,8 +9,7 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), '..', 'route-named-format')
 )
 from routekit import URI, ask, methods
-
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 METHOD = os.environ['RAW_METHOD']
 

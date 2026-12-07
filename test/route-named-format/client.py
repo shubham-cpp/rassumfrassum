@@ -4,7 +4,7 @@ documentFormattingProvider is s3's object."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 URI = 'file:///tmp/route-named-format.py'
 R0 = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 1}}

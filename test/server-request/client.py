@@ -5,7 +5,7 @@ Test client that handles server requests.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def main():

@@ -11,7 +11,7 @@ keeps serving.
 import asyncio
 import json
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 def frame(obj) -> bytes:

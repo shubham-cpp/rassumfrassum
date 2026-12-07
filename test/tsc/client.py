@@ -4,7 +4,7 @@
 import asyncio
 from pathlib import Path
 
-from rassumfrassum.test2 import LspTestEndpoint, scaled_timeout
+from test2 import LspTestEndpoint, scaled_timeout
 
 
 async def read_report(client, uri):

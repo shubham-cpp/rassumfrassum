@@ -6,7 +6,7 @@ requests are served."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 POS = {
     'textDocument': {'uri': 'file:///tmp/rass-deadline/a.py'},

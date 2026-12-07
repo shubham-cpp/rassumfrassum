@@ -20,7 +20,7 @@ grep -q "preset bad_preset.py servers()\[0\]: argv must be a list, got 'ruff ser
     { echo "bad preset: origin or reason missing" >&2; fail=1; }
 grep -q 'Launching' "$err" && { echo "bad preset: something was launched" >&2; fail=1; }
 if [ $fail = 0 ]; then
-    command -v gio >/dev/null && gio trash "$err" 2>/dev/null || true
+    cleanup "$err"
 else
     cat "$err" >&2
 fi

@@ -55,5 +55,5 @@ run "$tmp/preset.py" -- gc-toy
 [ "$(cat "$GC_OUT")" = "$want" ] || fail "preset + --: PATH=$(cat "$GC_OUT")"
 echo "ok preset order"
 
-command -v gio >/dev/null && gio trash "$tmp" 2>/dev/null
+cleanup "$tmp"
 exit 0

@@ -5,7 +5,7 @@ then check hover is still answered."""
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/rass-retrigger/a.py'
 

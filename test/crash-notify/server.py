@@ -7,7 +7,7 @@ import argparse
 import os
 import sys
 
-from rassumfrassum import test2
+import test2
 
 # The toy logs to stderr; this server writes only STDERR_LINE there
 test2.log = lambda *_args: None

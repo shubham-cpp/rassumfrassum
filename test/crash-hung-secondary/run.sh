@@ -4,7 +4,6 @@
 cd "$(dirname "$0")"
 . ../env.sh
 dir=$(mk_tmp)
-fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; }
 
 RASS_TEST_DIR=$dir timeout "$(scaled_ms 120000 | awk '{print $1/1000}')" \
     "$PYTHON" ../yoyo.py ./client.py --rass-- \

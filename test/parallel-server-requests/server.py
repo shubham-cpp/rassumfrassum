@@ -3,7 +3,7 @@
 
 import asyncio
 
-from rassumfrassum.test2 import log, run_toy_server
+from test2 import log, run_toy_server
 
 
 async def handle_slow_request(msg_id, params):

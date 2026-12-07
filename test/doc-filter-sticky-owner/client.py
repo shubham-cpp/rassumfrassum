@@ -21,8 +21,7 @@ from dfkit import (
     shutdown,
     uri,
 )
-
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 A, B = uri('a.py'), uri('b.ts')
 FULL = 'textDocument/semanticTokens/full'

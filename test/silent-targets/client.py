@@ -7,7 +7,7 @@ import asyncio
 import sys
 import time
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 BOUND_S = int(sys.argv[1]) / 1000
 

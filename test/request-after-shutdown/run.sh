@@ -3,7 +3,6 @@
 cd "$(dirname "$0")"
 . ../env.sh
 dir=$(mk_tmp)
-fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; }
 
 "$PYTHON" ../yoyo.py --expect-rass-rc 0 ./client.py --rass-- \
     -- "$PYTHON" ../pipelined-hover-didchange/server.py --name s1 \
@@ -12,7 +11,7 @@ fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; 
 
 "$PYTHON" - "$dir/s1.rec" <<'PY' || fail "s1's record"
 import sys
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 rec = [r for r in read_record(sys.argv[1]) if r.get('dir') == 'in']
 methods = [r.get('method') for r in rec]
 assert 'textDocument/hover' not in methods, methods

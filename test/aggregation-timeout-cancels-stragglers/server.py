@@ -5,7 +5,7 @@ answers one location, or never with --never-answer."""
 import argparse
 import asyncio
 
-from rassumfrassum.test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_options
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', default='s1')

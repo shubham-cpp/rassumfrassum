@@ -32,5 +32,5 @@ check fail bin-fail 2
 
 rc=0
 "$PYTHON" assert.py "$dir" || rc=1
-[ $rc = 0 ] && { command -v gio >/dev/null && gio trash "$dir" 2>/dev/null; }
+[ $rc = 0 ] && cleanup "$dir"
 exit $rc

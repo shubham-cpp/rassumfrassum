@@ -8,7 +8,7 @@ argv[1] is the directory holding the servers' --record files."""
 import asyncio
 import sys
 
-from rassumfrassum.test2 import LspTestEndpoint, log, read_record
+from test2 import LspTestEndpoint, log, read_record
 
 CREATED, CHANGED, DELETED = 1, 2, 3
 

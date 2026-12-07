@@ -6,7 +6,7 @@ when it echoes the diagnostic; rass restores it by fingerprint.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 ROOT = '/tmp/rass-ruff-kate'
 URI = f'file://{ROOT}/hello.py'

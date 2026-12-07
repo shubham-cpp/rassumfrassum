@@ -7,7 +7,7 @@ import asyncio
 import os
 from pathlib import Path
 
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 PROJECT = Path(os.environ['PROJECT'])
 TEXT = 'import sys\nimport os\n\n\ndef greet(  name ):\n    return os.sep+name+sys.platform\n\n\ngreet("x")\n'

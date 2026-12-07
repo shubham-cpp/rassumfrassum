@@ -27,7 +27,7 @@ pids=$(cat "$TMP/s1.pid" "$TMP/s2.pid")
 if [[ "$OSTYPE" == linux* ]]; then
     sleep "$(awk -v s="$TIMEOUT_SCALE" 'BEGIN { print 1 * s }')"
     alive=$("$PY" -c 'import sys
-from rassumfrassum.test2 import pid_alive
+from test2 import pid_alive
 print(" ".join(p for p in sys.argv[1:] if pid_alive(int(p))))' $pids)
     if [ -n "$alive" ]; then
         kill $alive 2>/dev/null

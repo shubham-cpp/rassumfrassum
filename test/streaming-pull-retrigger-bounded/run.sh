@@ -13,9 +13,9 @@ for want in nodata:4 null:4 false:1 rf-true:1 sentinel:3; do
         ./client.py --rass-- --stream-diagnostics \
         -- "$PYTHON" ./server.py --name s1 --mode "$mode" \
         --record "$dir/$mode.rec" 2>"$dir/$mode.stderr" || fail "$mode" session
-    got=$("$PYTHON" -c 'import sys; from rassumfrassum.test2 import read_record; print(sum(1 for r in read_record(sys.argv[1]) if r.get("dir") == "in" and r.get("method") == "textDocument/diagnostic"))' "$dir/$mode.rec")
+    got=$("$PYTHON" -c 'import sys; from test2 import read_record; print(sum(1 for r in read_record(sys.argv[1]) if r.get("dir") == "in" and r.get("method") == "textDocument/diagnostic"))' "$dir/$mode.rec")
     [ "$got" = "$n" ] || fail "$mode" "$got pulls, wanted $n"
-    "$PYTHON" -c 'import sys; from rassumfrassum.test2 import read_record; bad = [r["params"] for r in read_record(sys.argv[1]) if r.get("method") == "textDocument/diagnostic" and "previousResultId" in r.get("params", {}) and not isinstance(r["params"]["previousResultId"], str)]; assert not bad, bad' "$dir/$mode.rec" || fail "$mode" "a non-str previousResultId"
+    "$PYTHON" -c 'import sys; from test2 import read_record; bad = [r["params"] for r in read_record(sys.argv[1]) if r.get("method") == "textDocument/diagnostic" and "previousResultId" in r.get("params", {}) and not isinstance(r["params"]["previousResultId"], str)]; assert not bad, bad' "$dir/$mode.rec" || fail "$mode" "a non-str previousResultId"
     echo "$mode: $got pulls"
 done
 echo "streaming-pull-retrigger-bounded: ok"

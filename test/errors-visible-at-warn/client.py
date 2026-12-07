@@ -3,8 +3,9 @@
 
 import asyncio
 
+from test2 import LspTestEndpoint, log
+
 from rassumfrassum.json import read_message
-from rassumfrassum.test2 import LspTestEndpoint, log
 
 
 async def until_eof(client: LspTestEndpoint) -> None:

@@ -5,8 +5,6 @@ cd "$(dirname "$0")"
 [ -f ../env.sh ] && . ../env.sh
 PY="${PYTHON:-python}"
 
-fail() { echo "FAIL: $*"; exit 1; }
-
 # run_rass ARGS...: rass's stderr in $err, exit code in $rc
 run_rass() {
     err=$(rass "$@" </dev/null 2>&1 >/dev/null)

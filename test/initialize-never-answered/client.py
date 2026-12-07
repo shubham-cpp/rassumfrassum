@@ -6,7 +6,7 @@ closes its end."""
 import asyncio
 import sys
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 BOUND_S = int(sys.argv[1]) / 1000
 

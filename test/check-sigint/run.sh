@@ -38,18 +38,9 @@ run_sig() {
         cat "$dir/out" >&2
         return 1
     fi
-    "$PYTHON" - "$dir/pids" "$(scaled_ms 5000)" <<'PY' || return 1
-import sys, time
-from rassumfrassum.test2 import pid_alive
-pids = [int(x) for x in open(sys.argv[1]).read().split()]
-deadline = time.monotonic() + int(sys.argv[2]) / 1000
-while any(pid_alive(p) for p in pids):
-    if time.monotonic() > deadline:
-        sys.exit(f'FAIL: still alive: {[p for p in pids if pid_alive(p)]}')
-    time.sleep(0.05)
-PY
+    wait_dead 5000 $(cat "$dir/pids") || return 1
     echo "$sig: ok"
-    command -v gio >/dev/null && gio trash "$dir" 2>/dev/null
+    cleanup "$dir"
     return 0
 }
 

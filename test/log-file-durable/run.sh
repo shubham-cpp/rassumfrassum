@@ -11,7 +11,6 @@ if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
 fi
 
 TMP=$(mk_tmp)
-fail() { echo "FAIL: $*"; exit 1; }
 
 out=$("$PY" ../driver.py --after-init kill --stderr "$TMP/err" -- \
     ./preset.py --log-file "$TMP/x.log") || fail "driver: $out"

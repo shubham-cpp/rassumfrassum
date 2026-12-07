@@ -7,7 +7,7 @@ stripped, and a matching server gets its overlay merged in.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def main():

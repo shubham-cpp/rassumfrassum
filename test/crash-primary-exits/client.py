@@ -4,7 +4,7 @@ it, then EOF (SPEC-crash-isolation §4, §5)."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/primary.py'
 WANT = (

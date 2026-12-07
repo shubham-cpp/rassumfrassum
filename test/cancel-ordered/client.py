@@ -4,7 +4,7 @@ to back.  Exactly one reply: -32800."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def main():

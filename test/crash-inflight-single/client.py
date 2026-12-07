@@ -5,7 +5,7 @@ s2, the only definition server, crashes on definition.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/crash.py'
 

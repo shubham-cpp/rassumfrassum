@@ -7,7 +7,6 @@ cd "$(dirname "$0")"
 PY="${PYTHON:-python}"
 
 TMP=$(mk_tmp)
-fail() { echo "FAIL: $*"; exit 1; }
 
 # session NAME SERVER-ARGS RASS-ARGS...: rass's stderr in $TMP/err-NAME
 session() {

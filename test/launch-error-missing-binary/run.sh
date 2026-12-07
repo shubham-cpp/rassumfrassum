@@ -11,7 +11,6 @@ if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
 fi
 
 TMP=$(mk_tmp)
-fail() { echo "FAIL: $*"; exit 1; }
 
 # run_rass ARGS...: rass's stderr in $err, exit code in $rc
 run_rass() {

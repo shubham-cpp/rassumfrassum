@@ -14,8 +14,7 @@ sys.path.insert(
     ),
 )
 from dfkit import ask, change, finish, open_doc, shutdown, uri
-
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 A, U = uri('a.py'), uri('u.py')
 MODE = os.environ['DIAG_MODE']

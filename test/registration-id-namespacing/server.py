@@ -9,8 +9,9 @@ Each acts only on the entry for this server's --name, if any."""
 import argparse
 import itertools
 
+from test2 import run_toy_server, toy_options
+
 from rassumfrassum.json import write_message_sync
-from rassumfrassum.test2 import run_toy_server, toy_options
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', default='s1')

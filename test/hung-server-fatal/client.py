@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/rass-hung/a.py'
 CHUNK = 'x' * (64 * 1024)

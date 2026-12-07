@@ -16,5 +16,5 @@ if [ -s "$dir/out" ]; then
     head -c 300 "$dir/out" >&2
     rc=1
 fi
-command -v gio >/dev/null && gio trash "$dir" 2>/dev/null || true
+cleanup "$dir"
 exit $rc

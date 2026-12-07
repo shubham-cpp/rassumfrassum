@@ -8,8 +8,9 @@ client blocked on a full pipe.
 import asyncio
 import sys
 
+from test2 import LspTestEndpoint, log, scaled_timeout
+
 from rassumfrassum.json import read_message
-from rassumfrassum.test2 import LspTestEndpoint, log, scaled_timeout
 
 
 async def until_eof(client: LspTestEndpoint) -> None:

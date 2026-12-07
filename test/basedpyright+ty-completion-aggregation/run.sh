@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
-cd $(dirname "$0")
+cd "$(dirname "$0")"
+. ../env.sh
 
 # Check if required LSP servers are available
 if ! command -v basedpyright-langserver >/dev/null 2>&1 || \
@@ -9,6 +10,6 @@ if ! command -v basedpyright-langserver >/dev/null 2>&1 || \
     exit 77
 fi
 
-python ../yoyo.py ./client.py --rass-- \
+"$PYTHON" ../yoyo.py ./client.py --rass-- \
     -- basedpyright-langserver --stdio \
     -- ty server

@@ -10,7 +10,7 @@ The servers report their mirrors and objections on didSave.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/test.md'
 OPEN = 'line0\nline1\nline2\n'

@@ -5,7 +5,7 @@ the client's hover.contentFormat."""
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 MD = os.environ['FORMAT'] == 'markdown'
 RULE = '\n\n---\n\n'

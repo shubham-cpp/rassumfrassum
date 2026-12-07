@@ -7,7 +7,7 @@ previous resultId.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, log, scaled_timeout
 
 URI = 'file:///tmp/stream.py'
 

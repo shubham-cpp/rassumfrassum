@@ -5,50 +5,19 @@ import asyncio
 import os
 import sys
 
+from test2 import in_process_client, pid_alive
+
 from rassumfrassum.frassum import LspLogic
 from rassumfrassum.main import build_parser
 from rassumfrassum.rassum import run_multiplexer
 from rassumfrassum.serverspec import ServerSpec
-from rassumfrassum.test2 import LspTestEndpoint, pid_alive
 
 here = os.path.dirname(os.path.abspath(__file__))
 server = os.path.join(here, '..', 'multiplexer-in-process', 'server.py')
 
 
-class PipeWriter:
-    """A StreamWriter look-alike that feeds a StreamReader."""
-
-    def __init__(self, sink: asyncio.StreamReader):
-        self.sink = sink
-        self.closed = False
-
-    def write(self, data: bytes) -> None:
-        if not self.closed:
-            self.sink.feed_data(data)
-
-    async def drain(self) -> None:
-        await asyncio.sleep(0)
-
-    def close(self) -> None:
-        if not self.closed:
-            self.closed = True
-            self.sink.feed_eof()
-
-    def is_closing(self) -> bool:
-        return self.closed
-
-    async def wait_closed(self) -> None:
-        return None
-
-
 async def session() -> list[str]:
-    to_rass = asyncio.StreamReader()
-    from_rass = asyncio.StreamReader()
-    client = LspTestEndpoint(
-        reader=from_rass,
-        writer=PipeWriter(to_rass),  # pyright: ignore[reportArgumentType]
-        name='client',
-    )
+    client, client_reader, client_writer = in_process_client()
     rec = []
     specs = [
         ServerSpec(label=label, cmd=(sys.executable, server))
@@ -59,8 +28,8 @@ async def session() -> list[str]:
             specs,
             LspLogic,
             opts=build_parser().parse_args([]),
-            client_reader=to_rass,
-            client_writer=PipeWriter(from_rass),
+            client_reader=client_reader,
+            client_writer=client_writer,
             on_launch=rec.append,
         )
     )

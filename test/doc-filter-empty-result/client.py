@@ -23,8 +23,7 @@ from dfkit import (
     shutdown,
     uri,
 )
-
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 
 async def main():

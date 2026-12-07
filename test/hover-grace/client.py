@@ -5,7 +5,7 @@ import asyncio
 import os
 import time
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 BOUND = int(os.environ['BOUND_MS']) / 1000
 RULE = '\n\n---\n\n'

@@ -60,5 +60,5 @@ RASS_CONFIG="$tmp/nope.toml" run "$PYTHON" -m rassumfrassum
 [ $rc = 2 ] || fail "missing RASS_CONFIG: exit $rc, want 2"
 grep -qF "rass: fatal: config error: RASS_CONFIG=$tmp/nope.toml: no such file" "$tmp/err" || fail "missing RASS_CONFIG message"
 echo "ok 3.10 warning, missing RASS_CONFIG"
-command -v gio >/dev/null && gio trash "$tmp" 2>/dev/null
+cleanup "$tmp"
 exit 0

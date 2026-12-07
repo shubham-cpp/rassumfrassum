@@ -5,8 +5,9 @@ logMessages.  --diags: on didOpen, publish the same two diagnostics twice."""
 
 import argparse
 
+from test2 import run_toy_server, toy_options
+
 from rassumfrassum.json import write_message_sync
-from rassumfrassum.test2 import run_toy_server, toy_options
 
 parser = argparse.ArgumentParser()
 toy_options(parser)

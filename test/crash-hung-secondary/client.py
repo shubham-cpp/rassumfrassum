@@ -8,7 +8,7 @@ import contextlib
 import os
 import pathlib
 
-from rassumfrassum.test2 import LspTestEndpoint, log, pid_alive
+from test2 import LspTestEndpoint, log, pid_alive
 
 URI = 'file:///tmp/rass-hung/a.py'
 CHUNK = 'x' * (64 * 1024)

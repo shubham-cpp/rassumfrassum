@@ -7,49 +7,18 @@ import asyncio
 import os
 import sys
 
+from test2 import in_process_client
+
 from rassumfrassum.frassum import LspLogic
 from rassumfrassum.main import build_parser
 from rassumfrassum.rassum import death_of, run_multiplexer
 from rassumfrassum.serverspec import ServerCrashed, ServerSpec
-from rassumfrassum.test2 import LspTestEndpoint
 
 here = os.path.dirname(os.path.abspath(__file__))
 
 
-class PipeWriter:
-    """A StreamWriter look-alike that feeds a StreamReader."""
-
-    def __init__(self, sink: asyncio.StreamReader):
-        self.sink = sink
-        self.closed = False
-
-    def write(self, data: bytes) -> None:
-        if not self.closed:
-            self.sink.feed_data(data)
-
-    async def drain(self) -> None:
-        await asyncio.sleep(0)
-
-    def close(self) -> None:
-        if not self.closed:
-            self.closed = True
-            self.sink.feed_eof()
-
-    def is_closing(self) -> bool:
-        return self.closed
-
-    async def wait_closed(self) -> None:
-        return None
-
-
 async def session(server_args: list[str]) -> tuple[int, dict, list]:
-    to_rass = asyncio.StreamReader()  # rass's client_reader
-    from_rass = asyncio.StreamReader()  # what rass writes to its client
-    client = LspTestEndpoint(
-        reader=from_rass,
-        writer=PipeWriter(to_rass),  # pyright: ignore[reportArgumentType]
-        name='client',
-    )
+    client, client_reader, client_writer = in_process_client()
     opts = build_parser().parse_args([])
     launched = []
     spec = ServerSpec(
@@ -61,8 +30,8 @@ async def session(server_args: list[str]) -> tuple[int, dict, list]:
             [spec],
             LspLogic,
             opts=opts,
-            client_reader=to_rass,
-            client_writer=PipeWriter(from_rass),
+            client_reader=client_reader,
+            client_writer=client_writer,
             on_launch=launched.append,
         )
     )

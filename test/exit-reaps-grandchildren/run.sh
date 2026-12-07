@@ -11,7 +11,6 @@ if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
 fi
 
 dir=$(mk_tmp)
-fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; }
 
 timeout "$(scaled_ms 30000 | awk '{print $1/1000}')" \
     "$PYTHON" ../yoyo.py --expect-rass-rc 0 ./client.py --rass-- \
@@ -22,14 +21,5 @@ timeout "$(scaled_ms 30000 | awk '{print $1/1000}')" \
 [ "$(wc -l <"$dir/s1.pid")" -ge 2 ] || fail "no grandchild pid recorded"
 grandchild=$(sed -n 2p "$dir/s1.pid")
 # EXIT_GRACE_S + TERM_GRACE_S, with room
-"$PYTHON" - "$grandchild" "$(scaled_ms 3000)" <<'PY' || fail "grandchild (pid $grandchild) still alive"
-import sys, time
-from rassumfrassum.test2 import pid_alive
-pid, bound = int(sys.argv[1]), int(sys.argv[2]) / 1000
-end = time.monotonic() + bound
-while pid_alive(pid):
-    if time.monotonic() > end:
-        sys.exit(1)
-    time.sleep(0.05)
-PY
+wait_dead 3000 "$grandchild" || fail "grandchild (pid $grandchild) still alive"
 echo "exit-reaps-grandchildren: ok"

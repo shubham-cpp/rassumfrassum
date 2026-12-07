@@ -13,4 +13,4 @@ if grep -q QUIETMARK "$err"; then
     echo "server stderr leaked through --quiet-server" >&2
     exit 1
 fi
-command -v gio >/dev/null && gio trash "$err" 2>/dev/null || true
+cleanup "$err"

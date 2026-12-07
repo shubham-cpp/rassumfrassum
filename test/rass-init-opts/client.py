@@ -9,7 +9,7 @@ matching the executable name) are merged in for matching servers only.
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def main():

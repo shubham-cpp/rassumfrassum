@@ -8,5 +8,5 @@ if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
 fi
 tmp=$(mk_tmp)
 "$PYTHON" check.py "$tmp" || exit 1
-command -v gio >/dev/null && gio trash "$tmp" 2>/dev/null
+cleanup "$tmp"
 exit 0

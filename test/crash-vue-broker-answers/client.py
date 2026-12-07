@@ -6,7 +6,7 @@ within $WITHIN_MS, $ROUNDS times (SPEC-crash-isolation §2 #4)."""
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def main():

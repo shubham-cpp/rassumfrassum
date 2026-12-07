@@ -6,8 +6,9 @@ import json
 import os
 import sys
 
+from test2 import read_record
+
 from rassumfrassum.checkschema import validate_report
-from rassumfrassum.test2 import read_record
 
 with open(sys.argv[1], encoding='utf-8') as f:
     text = f.read()

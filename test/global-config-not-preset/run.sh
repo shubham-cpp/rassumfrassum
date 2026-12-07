@@ -21,5 +21,5 @@ rc=0
 rass check "$XDG_CONFIG_HOME/rassumfrassum/rass.toml" > "$tmp/out" 2> "$tmp/err" || rc=$?
 grep -q "PRESET_NOT_FOUND" "$tmp/out" && fail "path form: not found"
 echo "ok rass.toml is not a preset"
-command -v gio >/dev/null && gio trash "$tmp" 2>/dev/null
+cleanup "$tmp"
 exit 0

@@ -4,7 +4,7 @@ naming s2 (SPEC-crash-isolation §2 #7)."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/cmd.py'
 

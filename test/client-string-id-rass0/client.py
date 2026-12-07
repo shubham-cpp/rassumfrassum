@@ -5,7 +5,7 @@ answered, even while rass's own pulls are in flight to the same server
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/rass-id/a.py'
 

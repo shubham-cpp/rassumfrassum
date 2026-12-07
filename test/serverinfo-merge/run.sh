@@ -1,8 +1,9 @@
 #!/bin/bash
 set -e
 set -o pipefail
-cd $(dirname "$0")
+cd "$(dirname "$0")"
+. ../env.sh
 
-python ../yoyo.py ./client.py --rass-- \
-    -- python ./server.py --name s1 --version 1.0.0 \
-    -- python ./server.py --name s2 --version 2.0.0
+"$PYTHON" ../yoyo.py ./client.py --rass-- \
+    -- "$PYTHON" ./server.py --name s1 --version 1.0.0 \
+    -- "$PYTHON" ./server.py --name s2 --version 2.0.0

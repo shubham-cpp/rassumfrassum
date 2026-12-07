@@ -7,7 +7,7 @@ the keys it got in `seen`.  --own adds an item with its own data."""
 import argparse
 import json
 
-from rassumfrassum.test2 import run_toy_server
+from test2 import run_toy_server
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', required=True)

@@ -9,7 +9,7 @@ Location[]."""
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 SEL = {'start': {'line': 3, 'character': 4}, 'end': {'line': 3, 'character': 7}}
 A = {'uri': 'file:///a.py', 'range': SEL}

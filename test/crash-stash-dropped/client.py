@@ -4,7 +4,7 @@ once, by the miss rule (SPEC-crash-isolation §2 #6, SPEC-RA §7)."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/stash.py'
 

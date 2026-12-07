@@ -18,4 +18,4 @@ S2_ARGS="--silent" WITHIN_MS=$(scaled_ms 5000) \
     --request-timeout-ms "$(scaled_ms 1000)" >"$dir/out2" 2>&1 ||
     { cat "$dir/out2"; exit 1; }
 if grep -n "Traceback\|never retrieved" "$dir"/out*; then exit 1; fi
-gio trash "$dir" 2>/dev/null || true
+cleanup "$dir"

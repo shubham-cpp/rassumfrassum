@@ -24,8 +24,7 @@ from dfkit import (
     shutdown,
     uri,
 )
-
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 A = uri("a.py")
 

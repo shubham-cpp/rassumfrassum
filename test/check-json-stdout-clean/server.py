@@ -3,7 +3,7 @@
 
 import sys
 
-from rassumfrassum.test2 import run_toy_server
+from test2 import run_toy_server
 
 print('CHATTER: server starting', file=sys.stderr, flush=True)
 run_toy_server(name='chatty', capabilities={'hoverProvider': True})

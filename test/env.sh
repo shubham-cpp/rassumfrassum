@@ -9,7 +9,8 @@
 #     PYTHON=/tmp/rass-py310/bin/python test/run-all.sh
 
 _rass_repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-export PYTHONPATH="$_rass_repo/src${PYTHONPATH:+:$PYTHONPATH}"
+# src: this tree's rassumfrassum; test: the test2 harness module
+export PYTHONPATH="$_rass_repo/src:$_rass_repo/test${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHON="${PYTHON:-python3}"
 export TIMEOUT_SCALE="${TIMEOUT_SCALE:-1}"
 # No global rass.toml: a developer's own file must not change outcomes
@@ -24,3 +25,41 @@ scaled_ms() {
 }
 
 mk_tmp() { mktemp -d; }
+
+# fail MSG...: report a failed check and exit 1.  With $dir set (the
+# scenario's mk_tmp dir), first shows the tail of $dir/stderr and says
+# where the outputs are.  A scenario that wants more defines its own.
+fail() {
+    if [ -n "${dir:-}" ]; then
+        tail -c 3000 "$dir/stderr" 2>/dev/null
+        echo "FAIL: $* (outputs in $dir)"
+    else
+        echo "FAIL: $*"
+    fi
+    exit 1
+}
+
+# wait_dead MS PID...: succeed once every PID is gone (test2.pid_alive);
+# fail, printing the live ones, if any is still alive after MS
+# milliseconds times TIMEOUT_SCALE.  No PID at all fails too.
+wait_dead() {
+    "$PYTHON" - "$(scaled_ms "$1")" "${@:2}" <<'PY'
+import sys, time
+from test2 import pid_alive
+end = time.monotonic() + int(sys.argv[1]) / 1000
+pids = [int(p) for p in sys.argv[2:]]
+if not pids:
+    sys.exit('wait_dead: no pids')
+while any(pid_alive(p) for p in pids):
+    if time.monotonic() > end:
+        print('alive:', [p for p in pids if pid_alive(p)])
+        sys.exit(1)
+    time.sleep(0.05)
+PY
+}
+
+# cleanup PATH...: move PATHs to the trash where 'gio' exists (best
+# effort: none on macOS or Windows).  Always succeeds.
+cleanup() {
+    if command -v gio >/dev/null; then gio trash "$@" 2>/dev/null || true; fi
+}

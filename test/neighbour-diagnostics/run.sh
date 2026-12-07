@@ -1,7 +1,10 @@
 #!/bin/bash
 set -e
-cd $(dirname "$0")
+cd "$(dirname "$0")"
+. ../env.sh
 
-python ../yoyo.py ./client.py --rass-- --stream-diagnostics \
+# The servers run as plain 'python': client.py expects the labels rass
+# derives from argv[0]'s basename ('python', 'python#1')
+"$PYTHON" ../yoyo.py ./client.py --rass-- --stream-diagnostics \
     -- python ./server.py --name s1 --inter-file \
     -- python ./server.py --name s2

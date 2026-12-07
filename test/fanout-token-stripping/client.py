@@ -5,7 +5,7 @@ server got."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 TOKENS = {'partialResultToken': 'p', 'workDoneToken': 'w'}
 POS = {

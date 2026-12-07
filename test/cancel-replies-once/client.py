@@ -19,7 +19,7 @@ DIR holds the servers' --record files.
 import asyncio
 import sys
 
-from rassumfrassum.test2 import (
+from test2 import (
     LspTestEndpoint,
     log,
     read_record,

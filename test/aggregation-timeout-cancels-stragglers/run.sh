@@ -4,7 +4,6 @@
 cd "$(dirname "$0")"
 . ../env.sh
 dir=$(mk_tmp)
-fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; }
 
 "$PYTHON" ../yoyo.py ./client.py --rass-- \
     -- "$PYTHON" ./server.py --name s1 --record "$dir/s1.rec" \
@@ -13,7 +12,7 @@ fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; 
 
 "$PYTHON" - "$dir" <<'PY' || fail "records"
 import sys
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 
 def methods(s):
     return [

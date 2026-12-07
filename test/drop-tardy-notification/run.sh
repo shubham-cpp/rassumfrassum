@@ -1,10 +1,11 @@
 #!/bin/bash
 set -e
-cd $(dirname "$0")
+cd "$(dirname "$0")"
+. ../env.sh
 
 # s1: 1500ms delay (exceeds 1000ms timeout, diagnostics discarded)
 # s2: immediate diagnostics
 
-python ../yoyo.py ./client.py --rass-- --drop-tardy \
-    -- python ./server.py --name s1 --delay-diagnostics 1500 \
-    -- python ./server.py --name s2
+"$PYTHON" ../yoyo.py ./client.py --rass-- --drop-tardy \
+    -- "$PYTHON" ./server.py --name s1 --delay-diagnostics 1500 \
+    -- "$PYTHON" ./server.py --name s2

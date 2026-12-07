@@ -3,7 +3,6 @@
 # or more servers are running (counted after optional servers drop).
 cd "$(dirname "$0")"
 . ../env.sh
-fail() { echo "FAIL: $*"; exit 1; }
 
 RASS_TEST_ATTR=two "$PYTHON" ../yoyo.py ./client.py s1,s2 prefixed --rass-- ./toys.py ||
     fail "two servers: want '[s1] hello' and '[s2] hello'"

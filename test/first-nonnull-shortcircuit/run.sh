@@ -7,7 +7,6 @@
 cd "$(dirname "$0")"
 . ../env.sh
 dir=$(mk_tmp)
-fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; }
 
 SLOW_MS=$(scaled_ms 500) BOUND_MS=$(scaled_ms 1000) \
     "$PYTHON" ../yoyo.py ./client.py --rass-- \
@@ -17,10 +16,9 @@ SLOW_MS=$(scaled_ms 500) BOUND_MS=$(scaled_ms 1000) \
 
 "$PYTHON" - "$dir" <<'PY' || fail "records"
 import sys
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 
 METHODS = ('textDocument/signatureHelp', 'textDocument/documentHighlight')
-
 
 def seen(s):
     """(method, line) of each request S got, and the ids cancelled."""
@@ -35,7 +33,6 @@ def seen(s):
         elif r.get('method') == '$/cancelRequest':
             cancels.add(ids.get(r['params']['id']))
     return reqs, cancels
-
 
 (r1, c1), (r2, c2) = seen('s1'), seen('s2')
 for m in METHODS:

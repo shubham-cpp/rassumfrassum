@@ -14,4 +14,4 @@ if grep -q 'Traceback\|TypeError\|exception was never retrieved' "$err"; then
     echo "rass raised while handling the cancelled DirectResponse" >&2
     exit 1
 fi
-command -v gio >/dev/null && gio trash "$err" 2>/dev/null || true
+cleanup "$err"

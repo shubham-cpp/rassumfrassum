@@ -6,7 +6,7 @@ still handled, with exactly one reply."""
 import asyncio
 import sys
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/rass-after-shutdown/a.py'
 POS = {'textDocument': {'uri': URI}, 'position': {'line': 0, 'character': 0}}

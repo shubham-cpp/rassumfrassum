@@ -12,7 +12,7 @@ import json
 import os
 import pathlib
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 def walk(x):

@@ -30,21 +30,13 @@ while not os.path.exists(sys.argv[1]):
         sys.exit(1)
     time.sleep(0.02)
 PY
-    rass_pid=$("$PYTHON" -c 'import sys; from rassumfrassum.test2 import read_record; print(next(r["params"]["processId"] for r in read_record(sys.argv[1]) if r.get("method") == "initialize" and r.get("dir") == "in"))' "$dir/s1.rec")
+    rass_pid=$("$PYTHON" -c 'import sys; from test2 import read_record; print(next(r["params"]["processId"] for r in read_record(sys.argv[1]) if r.get("method") == "initialize" and r.get("dir") == "in"))' "$dir/s1.rec")
     kill -"$sig" "$rass_pid"
     wait "$pid" || fail "session (want rc $want)"
     # Collapsed graces: 2 x SIGNAL_GRACE_S, with plenty of room
-    "$PYTHON" - "$(scaled_ms 3000)" $(cat "$dir/s1.pid" "$dir/s2.pid") <<'PY' || fail "a server or grandchild is still alive"
-import sys, time
-from rassumfrassum.test2 import pid_alive
-end = time.monotonic() + int(sys.argv[1]) / 1000
-pids = [int(p) for p in sys.argv[2:]]
-assert len(pids) == 3, pids
-while any(pid_alive(p) for p in pids):
-    if time.monotonic() > end:
-        sys.exit(1)
-    time.sleep(0.05)
-PY
+    pids=$(cat "$dir/s1.pid" "$dir/s2.pid")
+    [ $(($(echo $pids | wc -w))) = 3 ] || fail "want 3 pids, got: $pids"
+    wait_dead 3000 $pids || fail "a server or grandchild is still alive"
     if grep -q '^rass: fatal:' "$dir/stderr"; then fail "a fatal line"; fi
 }
 

@@ -4,7 +4,7 @@ definition, written back to back, 20 times in one session."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 N = 20
 

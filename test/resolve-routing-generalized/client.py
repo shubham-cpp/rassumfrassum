@@ -9,7 +9,7 @@ gets exactly one reply (SPEC-RA §7).
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 MODE = os.environ['MODE']
 URI = 'file:///tmp/a.py'

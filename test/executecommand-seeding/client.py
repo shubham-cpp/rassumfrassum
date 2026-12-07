@@ -7,7 +7,7 @@ item carries shared.cmd it reaches s2; an unknown command is null.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/a.py'
 

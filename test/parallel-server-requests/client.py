@@ -8,7 +8,7 @@ vs sequentially (would take ~15 seconds).
 import asyncio
 import time
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def main():

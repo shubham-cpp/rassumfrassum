@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
-cd $(dirname "$0")
+cd "$(dirname "$0")"
+. ../env.sh
 
 # rass spawns the servers directly (no shell), which can't run the
 # .cmd shims npm creates on Windows
@@ -25,5 +26,5 @@ fi
 # Use the fixture-pinned servers regardless of what's in PATH
 export PATH="$PWD/fixture/node_modules/.bin:$PATH"
 
-python ../yoyo.py ./client.py --rass-- vue
-python ../yoyo.py ./client.py --rass-- vuetail
+"$PYTHON" ../yoyo.py ./client.py --rass-- vue
+"$PYTHON" ../yoyo.py ./client.py --rass-- vuetail

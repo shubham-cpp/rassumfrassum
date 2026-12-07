@@ -5,7 +5,7 @@ s2 closes its stdin on didSave; writes to it fail from then on.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/crash.py'
 

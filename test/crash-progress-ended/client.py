@@ -5,7 +5,7 @@ token it saw in s2's begin (SPEC-crash-isolation §2 #9)."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/progress.py'
 
