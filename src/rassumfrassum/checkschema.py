@@ -16,7 +16,6 @@ FINDING_CODES = frozenset(
         'CONFIG_ANSWERED_NULL',
         'FILE_SKIPPED',
         'GLOBAL_CONFIG_ERROR',
-        'GLOBAL_CONFIG_IGNORED',
         'INIT_ERROR',
         'INIT_TIMEOUT',
         'INTERPRETER_MISSING',

@@ -47,7 +47,7 @@ bash test/check-ok/run.sh
 
 ```
 src/rassumfrassum/check.py   main(argv) -> int: args, env, pre-flight, live session, report, cleanup
-src/rassumfrassum/main.py    argv[0] == "check" → sys.exit(check.main(argv[1:])), before parse_server_commands (main.py:67)
+src/rassumfrassum/main.py    argv[0] == "check" → sys.exit(check.main(argv[1:])), before parse_server_commands (cli.py)
 src/rassumfrassum/rassum.py  R3: on_launch hook
 test/check-*/                scenarios (Testing Strategy)
 ```
