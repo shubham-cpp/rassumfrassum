@@ -17,7 +17,7 @@ for c in $("$PYTHON" -c 'from cases import CASES; print(*CASES)'); do
 done
 for c in $("$PYTHON" -c 'from cases import WARNINGS; print(*WARNINGS)'); do
     want=$("$PYTHON" -c "from cases import WARNINGS; print(WARNINGS['$c'][1])")
-    ROUTE_CASE=$c "$PYTHON" ../yoyo.py ./client.py --rass-- ./bad.py \
+    ROUTE_CASE=$c "$PYTHON" ../yoyo.py ../session.py --rass-- ./bad.py \
         2>"$ROUTE_DIR/$c.err" || { echo "$c: session failed"; cat "$ROUTE_DIR/$c.err"; exit 1; }
     grep -qF -- "$want" "$ROUTE_DIR/$c.err" || {
         echo "$c: stderr lacks: $want"; cat "$ROUTE_DIR/$c.err"; exit 1; }

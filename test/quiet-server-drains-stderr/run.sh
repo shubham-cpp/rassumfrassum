@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 . ../env.sh
 
 err=$(mktemp)
-"$PYTHON" ../yoyo.py ./client.py --rass-- --quiet-server \
+"$PYTHON" ../yoyo.py ../session.py --rass-- --quiet-server \
     -- "$PYTHON" ./server.py 2>"$err" || {
     cat "$err" >&2
     exit 1

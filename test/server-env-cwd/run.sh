@@ -8,7 +8,7 @@ export RASS_TEST_TMP RASS_TEST_CWD=$PWD RASS_UNSET=present
 unset RASS_T
 mkdir "$RASS_TEST_TMP/work"
 
-"$PY" ../yoyo.py ./client.py --rass-- --log-level debug ./toys.py \
+"$PY" ../yoyo.py ../session.py --rass-- --log-level debug ./toys.py \
     2>"$RASS_TEST_TMP/rass.err" ||
     { cat "$RASS_TEST_TMP/rass.err" >&2; echo "FAIL: session"; exit 1; }
 "$PY" ./check.py || { echo "FAIL: server-env-cwd"; exit 1; }

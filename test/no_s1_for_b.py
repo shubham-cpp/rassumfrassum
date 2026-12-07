@@ -1,4 +1,5 @@
-"""semantic-tokens-owner: s1 may not see b.py."""
+"""Logic class for paired-routing and semantic-tokens-owner: s1 may not
+see b.py."""
 
 from rassumfrassum.frassum import LspLogic
 

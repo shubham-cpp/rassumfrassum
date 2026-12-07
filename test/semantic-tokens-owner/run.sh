@@ -19,7 +19,7 @@ MODE=nocap "$PYTHON" ../yoyo.py ./client.py --rass-- \
 
 # admits refuses the owner for b.py: null, and s2 never asked
 MODE=admits "$PYTHON" ../yoyo.py ./client.py --rass-- \
-    --logic-class owner_logic.NoS1ForB \
+    --logic-class no_s1_for_b.NoS1ForB \
     -- "$PYTHON" ./server.py --name s1 --tokens \
     -- "$PYTHON" ./server.py --name s2 --tokens --record "$dir/s2"
 if grep -q '"method": "textDocument/semanticTokens' "$dir/s2"; then

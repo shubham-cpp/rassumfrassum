@@ -1,8 +1,6 @@
 #!/usr/bin/env python
-"""
-A stderr line longer than the asyncio reader limit does not stop rass
-forwarding (and draining) the rest of the server's stderr.
-"""
+"""A client session that only starts and ends: initialize (answered
+within 10 s), then shutdown and exit."""
 
 import asyncio
 

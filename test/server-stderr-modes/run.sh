@@ -12,7 +12,7 @@ TMP=$(mk_tmp)
 session() {
     local name=$1 sargs=$2; shift 2
     RASS_TEST_SERVER_ARGS="$sargs" timeout "$(scaled_ms 30000 | awk '{print $1/1000}')" \
-        "$PY" ../yoyo.py ./client.py --rass-- ./toys.py "$@" 2>"$TMP/err-$name" ||
+        "$PY" ../yoyo.py ../session.py --rass-- ./toys.py "$@" 2>"$TMP/err-$name" ||
         fail "($name) session failed: $(tail -c 2000 "$TMP/err-$name")"
 }
 

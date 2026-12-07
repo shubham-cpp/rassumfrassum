@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 err=$(mktemp)
 timeout "$(scaled_ms 20000 | awk '{print $1/1000}')" \
-    "$PYTHON" ../yoyo.py ./client.py --rass-- --max-log-length 0 \
+    "$PYTHON" ../yoyo.py ../session.py --rass-- --max-log-length 0 \
     -- "$PYTHON" ./server.py 2>"$err" || {
     tail -c 2000 "$err" >&2
     exit 1
