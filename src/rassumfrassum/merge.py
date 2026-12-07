@@ -63,6 +63,16 @@ def is_empty(payload: Any) -> bool:
     return False
 
 
+def dig(obj: Any, *path: str, default: Any = None) -> Any:
+    """OBJ[path[0]][path[1]]..., or DEFAULT where a step is missing or
+    not a dict."""
+    for k in path:
+        if not isinstance(obj, dict) or k not in obj:
+            return default
+        obj = obj[k]
+    return obj
+
+
 def _canon(x: Any) -> str:
     try:
         return json.dumps(x, sort_keys=True, separators=(',', ':'))
@@ -165,9 +175,8 @@ def _location_key(x: dict) -> str:
 
 def link_support(ctx: MergeCtx) -> bool:
     """Whether the client declared <method>.linkSupport."""
-    td = ctx.client_caps.get('textDocument')
-    m = td.get(ctx.method.rsplit('/', 1)[-1]) if isinstance(td, dict) else None
-    return isinstance(m, dict) and m.get('linkSupport') is True
+    name = ctx.method.rsplit('/', 1)[-1]
+    return dig(ctx.client_caps, 'textDocument', name, 'linkSupport') is True
 
 
 def normalise_locations(payload: Any, ctx: MergeCtx) -> Any:
@@ -184,20 +193,17 @@ def normalise_locations(payload: Any, ctx: MergeCtx) -> Any:
     return [_as_link(x) for x in xs]
 
 
-def _client_completion(ctx: MergeCtx) -> dict:
-    td = ctx.client_caps.get('textDocument')
-    c = td.get('completion') if isinstance(td, dict) else None
-    return c if isinstance(c, dict) else {}
+def _client_completion(ctx: MergeCtx, *path: str) -> Any:
+    return dig(ctx.client_caps, 'textDocument', 'completion', *path)
 
 
 def _takes_item_defaults(ctx: MergeCtx) -> bool:
-    cl = _client_completion(ctx).get('completionList')
-    return isinstance(cl, dict) and bool(cl.get('itemDefaults'))
+    return bool(_client_completion(ctx, 'completionList', 'itemDefaults'))
 
 
 def _takes_commit_chars(ctx: MergeCtx) -> bool:
-    ci = _client_completion(ctx).get('completionItem')
-    return isinstance(ci, dict) and ci.get('commitCharactersSupport') is True
+    supported = ('completionItem', 'commitCharactersSupport')
+    return _client_completion(ctx, *supported) is True
 
 
 _MERGE = 2  # ApplyKind.Merge (LSP 3.18)
@@ -263,8 +269,7 @@ def normalise_completion(payload: Any, ctx: MergeCtx) -> Any:
 
 def _all_commit_chars(server: Any) -> Any:
     caps = getattr(server, 'caps', None)
-    cp = caps.get('completionProvider') if isinstance(caps, dict) else None
-    return cp.get('allCommitCharacters') if isinstance(cp, dict) else None
+    return dig(caps, 'completionProvider', 'allCommitCharacters')
 
 
 def merge_completion(items: Sequence[Item], ctx: MergeCtx) -> Any:
@@ -321,16 +326,12 @@ def merge_generic(items: Sequence[Item], ctx: MergeCtx) -> Any:
 def _symbol_key(sym: Any) -> str:
     """(name, kind, containerName, uri, range): SymbolInformation and
     WorkspaceSymbol may mix."""
-    loc = sym.get('location') if isinstance(sym, dict) else None
     return _canon(
         [
             sym.get(k) if isinstance(sym, dict) else sym
             for k in ('name', 'kind', 'containerName')
         ]
-        + [
-            loc.get(k) if isinstance(loc, dict) else None
-            for k in ('uri', 'range')
-        ]
+        + [dig(sym, 'location', k) for k in ('uri', 'range')]
     )
 
 
@@ -345,7 +346,7 @@ def _label_text(label: Any) -> Any:
 
 
 def _position_key(hint: Any) -> tuple:
-    pos = hint.get('position') if isinstance(hint, dict) else None
+    pos = dig(hint, 'position')
     if not isinstance(pos, dict):
         return (float('inf'), float('inf'))
     line, char = pos.get('line'), pos.get('character')
@@ -417,8 +418,7 @@ def merge_pull_diagnostics(items: Sequence[Item], ctx: MergeCtx) -> Any:
     'resultId' is elided."""
     out: list = []
     for it in items:
-        p = it.payload
-        diags = p.get('items') if isinstance(p, dict) else None
+        diags = dig(it.payload, 'items')
         if isinstance(diags, list):
             add_source_attribution(diags, it.server)
             out.extend(diags)
@@ -457,8 +457,7 @@ def merge_hover(items: Sequence[Item], ctx: MergeCtx) -> Any:
     """Non-empty hovers by rank as one MarkupContent, blocks deduped
     and joined by a rule; a single block left is its first
     contributor's payload unchanged (SPEC-RA §3)."""
-    fmt = (ctx.client_caps.get('textDocument') or {}).get('hover') or {}
-    fmt = fmt.get('contentFormat') if isinstance(fmt, dict) else None
+    fmt = dig(ctx.client_caps, 'textDocument', 'hover', 'contentFormat')
     markdown = not isinstance(fmt, list) or 'markdown' in fmt
     blocks: list[str] = []
     first: Any = None
@@ -627,7 +626,7 @@ def _same(opts: Opts, k: str, routes: Routes) -> Any:
 
 
 def _label_details(opts: Opts, k: str, routes: Routes) -> Any:
-    if any((o.get(k) or {}).get('labelDetailsSupport') for _, o in opts):
+    if any(dig(o, k, 'labelDetailsSupport') for _, o in opts):
         return {'labelDetailsSupport': True}
     return None
 

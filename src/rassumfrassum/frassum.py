@@ -28,6 +28,7 @@ from .merge import (
     NORMALISERS,
     MergeCtx,
     add_source_attribution,
+    dig,
     is_empty,
     merge_first,
     merge_generic,
@@ -123,8 +124,7 @@ class Server:
     @property
     def display_name(self) -> str:
         """serverInfo.name if the server sent one, else the label."""
-        info = self.server_info
-        name = info.get('name') if isinstance(info, dict) else None
+        name = dig(self.server_info, 'name')
         return name if isinstance(name, str) and name else self.label
 
     @property
@@ -260,20 +260,18 @@ class RouteTargetDead(Exception):
 def _completion_trigger(targets: list[Server], params: JSON) -> list[Server]:
     """Fan-out completion: the servers whose triggerCharacters hold
     the request's triggerCharacter, if it has one."""
-    ctx = params.get('context') if isinstance(params, dict) else None
-    k = ctx.get('triggerCharacter') if isinstance(ctx, dict) else None
+    k = dig(params, 'context', 'triggerCharacter')
     if not k:
         return targets
     return [
         s
         for s in targets
-        if isinstance(cp := s.caps.get('completionProvider'), dict)
-        and k in (cp.get('triggerCharacters') or [])
+        if k in (dig(s.caps, 'completionProvider', 'triggerCharacters') or [])
     ]
 
 
 def _chars(opts: Any, key: str) -> list:
-    v = opts.get(key) if isinstance(opts, dict) else None
+    v = dig(opts, key)
     return v if isinstance(v, list) else []
 
 
@@ -281,8 +279,7 @@ def _signature_trigger(targets: list[Server], params: JSON) -> list[Server]:
     """Fan-out signatureHelp: the servers whose trigger or retrigger
     characters hold the request's triggerCharacter; all of them if
     none does (SPEC-RA §3)."""
-    ctx = params.get('context') if isinstance(params, dict) else None
-    k = ctx.get('triggerCharacter') if isinstance(ctx, dict) else None
+    k = dig(params, 'context', 'triggerCharacter')
     if not k:
         return targets
     picked = [
@@ -439,11 +436,7 @@ class LspLogic:
         area, _, name = method.partition('/')
         if area == 'textDocument' and name in _SYNC_METHODS:
             name = 'synchronization'
-        node = (self.client_caps or {}).get(area)
-        node = node.get(name) if isinstance(node, dict) else None
-        return (
-            isinstance(node, dict) and node.get('dynamicRegistration') is True
-        )
+        return dig(self.client_caps, area, name, 'dynamicRegistration') is True
 
     def registrations_of(self, server: Server) -> list[str]:
         """SERVER's live registration ids, namespaced (CONVENTIONS)."""
@@ -728,8 +721,7 @@ class LspLogic:
 
     def _pull_state(self, params: JSON) -> LspDocument | None:
         """The open document a pull-diagnostics PARAMS is about."""
-        doc = params.get('textDocument')
-        uri = doc.get('uri') if isinstance(doc, dict) else None
+        uri = dig(params, 'textDocument', 'uri')
         return self.documents.get(uri) if isinstance(uri, str) else None
 
     def candidates(
@@ -1224,8 +1216,7 @@ class LspLogic:
             and (token := ns(self.index[id(source)], tok)) in self.progress
         ):
             params['token'] = token
-            value = params.get('value')
-            kind = value.get('kind') if isinstance(value, dict) else None
+            kind = dig(params, 'value', 'kind')
             if kind == 'begin':
                 self.progress_begun.add(token)
             elif kind == 'end':
@@ -1302,8 +1293,7 @@ class LspLogic:
         items and its relatedDocuments' (P4, P5; SPEC-doc-filters §6)."""
         if not isinstance(report, dict):
             return
-        doc = params.get('textDocument') if isinstance(params, dict) else None
-        uri = doc.get('uri') if isinstance(doc, dict) else None
+        uri = dig(params, 'textDocument', 'uri')
         if isinstance(uri, str) and isinstance(report.get('items'), list):
             report['items'] = self._admit_diagnostics(
                 server, uri, report['items']
@@ -1521,8 +1511,7 @@ class LspLogic:
         resolved item keeps its token (SPEC-RA §7)."""
         stash = self.resolve_stash
         if wrap := self.method_spec(method).wrap:
-            text_doc = params.get('textDocument')
-            uri = text_doc.get('uri') if isinstance(text_doc, dict) else None
+            uri = dig(params, 'textDocument', 'uri')
             scope = (
                 ('doc', str(uri), method)
                 if wrap == 'doc'
@@ -1534,7 +1523,7 @@ class LspLogic:
                 elems = p.get('items') if isinstance(p, dict) else p
                 # [emacs] A passed-through itemDefaults.data is one
                 # token; items without data inherit it (SPEC-RA §6.1)
-                dflt = p.get('itemDefaults') if isinstance(p, dict) else None
+                dflt = dig(p, 'itemDefaults')
                 inherit = isinstance(dflt, dict) and 'data' in dflt
                 if inherit and isinstance(dflt, dict):
                     dflt['data'] = stash.wrap(
@@ -1582,8 +1571,7 @@ class LspLogic:
         # order the replies came in
         self.commands_map = {}
         for s in self.ordered:
-            p = s.caps.get('executeCommandProvider')
-            cmds = p.get('commands') if isinstance(p, dict) else None
+            cmds = dig(s.caps, 'executeCommandProvider', 'commands')
             for c in cmds if isinstance(cmds, list) else []:
                 if not isinstance(c, str):
                     continue
@@ -1616,8 +1604,7 @@ class LspLogic:
         rule over the servers its method would go to."""
         by_server: list[tuple[Server, JSON]] = []
         for item in items:
-            p = item.payload if isinstance(item.payload, dict) else {}
-            c = p.get('capabilities')
+            c = dig(item.payload, 'capabilities')
             by_server.append((item.server, c if isinstance(c, dict) else {}))
         servers = [s for s, _ in by_server]
         keys = list(dict.fromkeys(k for _, c in by_server for k in c))
@@ -1746,8 +1733,7 @@ class LspLogic:
         ):
             # Each target gets its own diagnostics' data back, on its
             # own copy (SPEC-RA §8)
-            doc = params.get('textDocument')
-            uri = doc.get('uri') if isinstance(doc, dict) else None
+            uri = dig(params, 'textDocument', 'uri')
             params = {
                 **params,
                 'context': {
