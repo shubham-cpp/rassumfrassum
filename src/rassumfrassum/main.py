@@ -1,7 +1,5 @@
 #!/usr/bin/env python
-"""
-rassumfrassum - A simple LSP multiplexer that forwards JSONRPC messages.
-"""
+"""rassumfrassum - A simple LSP multiplexer that forwards JSONRPC messages."""
 
 import argparse
 import asyncio

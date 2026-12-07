@@ -60,7 +60,6 @@ _OPTIONS: dict[str, dict[str, Any]] = {
 def add_option(
     parser: argparse.ArgumentParser, flag: str, help: str | None = None
 ) -> None:
-    """Add the shared option FLAG to PARSER, with HELP if given."""
     kwargs: dict[str, Any] = dict(_OPTIONS[flag])
     if help is not None:
         kwargs['help'] = help

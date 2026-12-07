@@ -274,7 +274,6 @@ def load_table(path: str, schema: Table) -> dict[str, Any]:
 
 
 def load_toml(path: str) -> dict[str, Any]:
-    """The TOML preset at PATH, checked and expanded."""
     return load_table(path, PRESET)
 
 

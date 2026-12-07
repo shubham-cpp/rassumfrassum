@@ -76,28 +76,14 @@ def resolve_logic_class(name: str, what: str = '') -> type[LspLogic]:
 
 
 def _get_config_dirs() -> list[Path]:
-    """
-    Get user config directories for rassumfrassum in XDG fallback order.
-
-    Returns list in priority order:
-    1. $XDG_CONFIG_HOME/rassumfrassum (if XDG_CONFIG_HOME is set)
-    2. ~/.config/rassumfrassum (default XDG location)
-    3. ~/.rassumfrassum (legacy/alternative location)
-    """
+    """The user config directories, first match wins:
+    $XDG_CONFIG_HOME/rassumfrassum (if set), ~/.config/rassumfrassum,
+    then the legacy ~/.rassumfrassum."""
     dirs: list[Path] = []
-
-    # XDG_CONFIG_HOME/rassumfrassum
     if xdg_config := os.environ.get('XDG_CONFIG_HOME'):
         dirs.append(Path(xdg_config) / 'rassumfrassum')
-
-    # ~/.config/rassumfrassum (default XDG)
     home = Path.home()
-    dirs.append(home / '.config' / 'rassumfrassum')
-
-    # ~/.rassumfrassum (legacy)
-    dirs.append(home / '.rassumfrassum')
-
-    return dirs
+    return [*dirs, home / '.config' / 'rassumfrassum', home / '.rassumfrassum']
 
 
 def _bundled_dir() -> str:
@@ -180,15 +166,12 @@ def _function(module: ModuleType, name: str, where: str) -> Callable | None:
 
 
 def load_preset(name_or_path: str) -> Preset:
-    """
-    Load preset by name or file path.
+    """The preset NAME_OR_PATH names.
 
     A NAME_OR_PATH that `looks_like_path` is a file.  Otherwise the name is
-    searched for in the user config directories (XDG_CONFIG_HOME, ~/.config,
-    ~/.rassumfrassum), then among the bundled presets.
+    searched for in `_get_config_dirs`, then among the bundled presets.
 
-    Raise `SpecError` for a missing preset or an invalid preset value.
-    """
+    Raise `SpecError` for a missing preset or an invalid preset value."""
     path = _find_preset(name_or_path)
     if path.endswith('.toml'):
         from .tomlpreset import load_toml_preset
