@@ -198,6 +198,11 @@ class DirectResponse:
 _RANGED_ONLY_SERVERS = frozenset({'Ruby LSP'})
 
 
+def _ranged_only(server: Server) -> bool:
+    """Whether one of SERVER's names is in _RANGED_ONLY_SERVERS."""
+    return not _RANGED_ONLY_SERVERS.isdisjoint(server.aliases())
+
+
 def _rass_overlay(obj: Any, server: Server) -> Any:
     """Strip the 'rass' key from OBJ and merge in SERVER's overlay.
 
@@ -1010,38 +1015,42 @@ class LspLogic:
         Full-sync servers get the whole text computed from our mirror;
         incremental servers get the client's changes verbatim, except
         that _RANGED_ONLY_SERVERS get a range-less change as a didClose
-        followed by a didOpen of the new text.
+        followed by a didOpen of the new text.  When none of the
+        document's servers needs the mirror, it is left stale: its
+        server set only ever shrinks.
         """
-        old_text = state.text
+        # The document's servers only, in server order (doc-filters §3)
+        servers = self.doc_servers(state)
+        # state.docver was bumped to this change's version by reset_state
+        text_doc = {'uri': state.uri, 'version': state.docver}
+        verbatim_params = {
+            'textDocument': text_doc,
+            'contentChanges': content_changes,
+        }
+        if not any(s.sync_kind == 1 or _ranged_only(s) for s in servers):
+            for server in servers:
+                await self.notify_server(
+                    server, 'textDocument/didChange', verbatim_params
+                )
+            return
         try:
-            new_text = _apply_content_changes(old_text, content_changes)
+            new_text = _apply_content_changes(state.text, content_changes)
         except (KeyError, IndexError, TypeError):
             warn(
                 f"Malformed content changes for {state.uri}; dropping didChange"
             )
             return
         state.text = new_text
-
-        # state.docver was bumped to this change's version by reset_state
-        text_doc = {'uri': state.uri, 'version': state.docver}
         full_params = {
             'textDocument': text_doc,
             'contentChanges': [{'text': new_text}],
         }
-        verbatim_params = {
-            'textDocument': text_doc,
-            'contentChanges': content_changes,
-        }
         rangeless = any('range' not in c for c in content_changes)
 
-        # The document's servers only, in server order (doc-filters §3)
-        for server in self.doc_servers(state):
+        for server in servers:
             if server.sync_kind == 1:
                 params = full_params
-            elif rangeless and any(
-                server.matches(f'^{re.escape(n)}$')
-                for n in _RANGED_ONLY_SERVERS
-            ):
+            elif rangeless and _ranged_only(server):
                 await self.notify_server(
                     server,
                     'textDocument/didClose',
