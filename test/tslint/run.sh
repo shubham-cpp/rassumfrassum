@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
-cd $(dirname "$0")
+cd "$(dirname "$0")"
+. ../env.sh
 
 # Check if required LSP servers are available
 if ! command -v eslint-language-server >/dev/null 2>&1; then
@@ -19,4 +20,4 @@ fi
     exit 77
 }
 
-python ../yoyo.py ./client.py --rass-- tslint
+"$PYTHON" ../yoyo.py ./client.py --rass-- tslint

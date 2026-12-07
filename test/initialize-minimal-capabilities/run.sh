@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
-cd $(dirname "$0")
+cd "$(dirname "$0")"
+. ../env.sh
 
-python ../yoyo.py ./client.py --rass-- \
-    -- python ./server.py --name s1
+"$PYTHON" ../yoyo.py ./client.py --rass-- \
+    -- "$PYTHON" ./server.py --name s1

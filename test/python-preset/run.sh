@@ -1,7 +1,8 @@
 #!/bin/bash
 set -e
 set -o pipefail
-cd $(dirname "$0")
+cd "$(dirname "$0")"
+. ../env.sh
 
 # Check if required LSP servers are available
 if ! command -v ty >/dev/null 2>&1 || \
@@ -14,4 +15,4 @@ fi
 tmp=$(mktemp -d)
 export XDG_CONFIG_HOME="$tmp/xdg" HOME="$tmp/home"
 
-python ../yoyo.py ./client.py --rass-- python
+"$PYTHON" ../yoyo.py ./client.py --rass-- python

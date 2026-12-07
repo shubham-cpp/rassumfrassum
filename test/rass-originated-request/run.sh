@@ -1,10 +1,11 @@
 #!/bin/bash
 set -e
-cd $(dirname "$0")
+cd "$(dirname "$0")"
+. ../env.sh
 
 # Add current test directory to PYTHONPATH
 # so rass can import the custom_logic module
 export PYTHONPATH="$(pwd):${PYTHONPATH}"
 
-python ../yoyo.py ./client.py --rass-- --logic-class custom_logic.CustomLogic \
-    -- python ./server.py
+"$PYTHON" ../yoyo.py ./client.py --rass-- --logic-class custom_logic.CustomLogic \
+    -- "$PYTHON" ./server.py

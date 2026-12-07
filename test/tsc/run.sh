@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
-cd $(dirname "$0")
+cd "$(dirname "$0")"
+. ../env.sh
 
 # rass can't directly spawn npm's .cmd shims on Windows.
 if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
@@ -21,5 +22,5 @@ case "$(tsc --version)" in
         ;;
 esac
 
-python ../yoyo.py ./client.py --rass-- --stream-diagnostics \
+"$PYTHON" ../yoyo.py ./client.py --rass-- --stream-diagnostics \
     -- tsc --lsp --stdio

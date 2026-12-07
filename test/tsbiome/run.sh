@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
-cd $(dirname "$0")
+cd "$(dirname "$0")"
+. ../env.sh
 
 # Check if required LSP servers are available
 if ! command -v biome >/dev/null 2>&1; then
@@ -13,4 +14,4 @@ if ! command -v typescript-language-server >/dev/null 2>&1; then
     exit 77
 fi
 
-python ../yoyo.py ./client.py --rass-- tsbiome
+"$PYTHON" ../yoyo.py ./client.py --rass-- tsbiome
