@@ -5,14 +5,7 @@ data is never stashed, and the drops are counted (SPEC-doc-filters §6)."""
 
 import asyncio
 import os
-import sys
 
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), '..', 'doc-filter-routing'
-    ),
-)
 from dfkit import ask, change, finish, open_doc, shutdown, uri
 from test2 import LspTestEndpoint, run_client
 

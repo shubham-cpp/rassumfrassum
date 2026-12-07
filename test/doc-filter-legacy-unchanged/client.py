@@ -2,15 +2,6 @@
 """Without selectors every server records every did* notification, as
 before doc-filters (SPEC-doc-filters US2, E-15)."""
 
-import os
-import sys
-
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), '..', 'doc-filter-routing'
-    ),
-)
 from dfkit import change, did, finish, notify_doc, open_doc, shutdown, uri
 from test2 import LspTestEndpoint, run_client
 

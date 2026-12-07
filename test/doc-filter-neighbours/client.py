@@ -4,15 +4,7 @@ document outside its set: s1 (python) never for b.ts, s2 (typescript)
 never for a.py (SPEC-doc-filters §5, SC 7)."""
 
 import asyncio
-import os
-import sys
 
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), '..', 'doc-filter-routing'
-    ),
-)
 from dfkit import change, finish, open_doc, requests, shutdown, uri
 from test2 import LspTestEndpoint, run_client
 

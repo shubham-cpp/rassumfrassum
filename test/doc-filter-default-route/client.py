@@ -3,15 +3,6 @@
 call-hierarchy follow-up is admitted by its item.uri
 (SPEC-doc-filters §4, SC 6)."""
 
-import os
-import sys
-
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), '..', 'doc-filter-routing'
-    ),
-)
 from dfkit import (
     R0,
     ask,

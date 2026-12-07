@@ -3,15 +3,6 @@
 before the aggregation timer: s2 was never given a.py (SPEC-doc-filters
 §5, SC 4)."""
 
-import os
-import sys
-
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "doc-filter-routing"
-    ),
-)
 from dfkit import (
     bound_s,
     change,

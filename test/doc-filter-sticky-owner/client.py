@@ -2,15 +2,6 @@
 """The semantic-tokens owner answers its documents; on a document it
 was not given the reply is null and nobody else is asked (R6, D-02)."""
 
-import os
-import sys
-
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "doc-filter-routing"
-    ),
-)
 from dfkit import (
     ask,
     check_invariant,

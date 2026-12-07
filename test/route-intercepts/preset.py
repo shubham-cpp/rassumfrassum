@@ -7,7 +7,6 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, '..', 'route-named-format'))
 from intercept_logic import InterceptLogic
 from routekit import toy
 

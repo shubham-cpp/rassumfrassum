@@ -2,11 +2,7 @@
 """METHOD (argv[1]) reaches s2 only, and s2 answers it."""
 
 import os
-import sys
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), '..', 'route-named-format')
-)
 from routekit import URI, ask, methods
 from test2 import LspTestEndpoint, run_client
 

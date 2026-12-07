@@ -2,15 +2,6 @@
 """prepareRename and rename go to the server given the document
 (SPEC-doc-filters §4 PAIR)."""
 
-import os
-import sys
-
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "doc-filter-routing"
-    ),
-)
 from dfkit import (
     R0,
     ask,

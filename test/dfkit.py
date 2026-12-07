@@ -1,6 +1,5 @@
 """Shared pieces for the doc-filter scenarios: toy server entries with
-selectors, recorded-message helpers and client helpers.  Import with
-`sys.path.insert(0, <test>/doc-filter-routing)`."""
+selectors, recorded-message helpers and client helpers."""
 
 import asyncio
 import json
@@ -8,7 +7,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SERVER = os.path.join(HERE, '..', 'route-named-format', 'server.py')
+SERVER = os.path.join(HERE, 'route-named-format', 'server.py')
 R0 = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 1}}
 DID = (
     'textDocument/didOpen',
@@ -84,13 +83,7 @@ def check_invariant(label, skip=()):
 
 
 async def open_doc(client, path, lang, text='x\n', version=1):
-    doc = {
-        'uri': uri(path),
-        'languageId': lang,
-        'version': version,
-        'text': text,
-    }
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(uri(path), text, lang, version)
 
 
 async def notify_doc(client, method, path, **extra):
@@ -116,16 +109,14 @@ async def change(client, path, version, text='y\n', ranged=False):
 
 async def ask(client, method, params, *, timeout=10):
     """METHOD's result; an error fails."""
-    req_id = await client.request(method, params)
-    resp = await asyncio.wait_for(client.read_response(req_id), timeout)
+    resp = await asyncio.wait_for(client.ask(method, params), timeout)
     assert 'error' not in resp, resp
     return resp['result']
 
 
 async def shutdown(client):
     """Shut rass down; every server has recorded all it got."""
-    req_id = await client.request('shutdown')
-    await client.read_response(req_id)
+    await client.ask('shutdown')
 
 
 async def finish(client):

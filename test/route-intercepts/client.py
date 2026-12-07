@@ -2,11 +2,7 @@
 """Hover reaches every server ($WANT: comma-separated labels)."""
 
 import os
-import sys
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), '..', 'route-named-format')
-)
 from routekit import POS, ask, methods, open_doc
 from test2 import LspTestEndpoint, run_client
 

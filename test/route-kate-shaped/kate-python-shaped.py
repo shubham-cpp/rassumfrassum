@@ -1,12 +1,6 @@
 """kate-python's acceptance routes over toy servers labelled pyrefly
 and ruff, with the capabilities those servers advertise."""
 
-import os
-import sys
-
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), '..', 'route-named-format')
-)
 from routekit import toy
 
 PYREFLY = {

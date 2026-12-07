@@ -1,11 +1,5 @@
 """hover: primary under a logic class with merge_hover = True."""
 
-import os
-import sys
-
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "route-named-format")
-)
 from routekit import toy
 
 from rassumfrassum.frassum import LspLogic

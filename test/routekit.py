@@ -1,6 +1,5 @@
 """Shared pieces for the preset-routing scenarios: toy server entries
-for scenario presets, and client helpers.  Import with
-`sys.path.insert(0, <test>/route-named-format)`."""
+for scenario presets, and client helpers."""
 
 import asyncio
 import json
@@ -8,7 +7,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SERVER = os.path.join(HERE, 'server.py')
+SERVER = os.path.join(HERE, 'route-named-format', 'server.py')
 URI = 'file:///tmp/route-scenario.py'
 R0 = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 1}}
 POS = {'textDocument': {'uri': URI}, 'position': R0['start']}
@@ -45,8 +44,7 @@ def methods(label):
 
 async def ask(client, method, params, *, error=False):
     """METHOD's result (or its error with ERROR)."""
-    req_id = await client.request(method, params)
-    resp = await asyncio.wait_for(client.read_response(req_id), 10)
+    resp = await asyncio.wait_for(client.ask(method, params), 10)
     if error:
         assert 'error' in resp, resp
         return resp['error']
@@ -55,5 +53,4 @@ async def ask(client, method, params, *, error=False):
 
 
 async def open_doc(client, text='x\n'):
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': text}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, text)

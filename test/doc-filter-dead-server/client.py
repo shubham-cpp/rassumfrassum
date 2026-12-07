@@ -4,15 +4,6 @@ before the timer: dead servers and s3 (typescript) are not awaited
 (SPEC-doc-filters §5, SC 4).  c.rb, handled by no server, never gets an
 empty publish."""
 
-import os
-import sys
-
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "doc-filter-routing"
-    ),
-)
 from dfkit import (
     bound_s,
     change,
