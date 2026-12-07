@@ -2,6 +2,7 @@
 
 from rassumfrassum import test2  # noqa: F401 (the scenarios' harness)
 from rassumfrassum.merge import MERGES, MergeCtx
+from rassumfrassum.routing import parse_routes, validate_routes
 from rassumfrassum.strategy import Strategy, method_spec
 
 
@@ -48,5 +49,12 @@ assert got == {
     'changeAnnotations': {'x': 1},
 }, got
 assert we([It(None), It('junk'), It({})], ctx) is None
+
+
+# A route on an LSP method without a row is not a typo: no warning
+for m in ('textDocument/moniker', 'workspace/willRenameFiles'):
+    parsed = parse_routes({m: 's1'}, source='t')
+    w = validate_routes(parsed, ['s1'], frozenset(), cls_name='L', source='t')
+    assert w == [], (m, w)
 
 print('merge-unit-more: ok')
