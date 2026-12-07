@@ -307,8 +307,9 @@ def emit_report(out: BinaryIO, report: Report) -> None:
     out.flush()
 
 
-def _server_lines(s: dict[str, Any]) -> list[str]:
-    head = f"  {s['label']}: {s['status']}"
+def _server_lines(s: dict[str, Any], paint: Callable[..., str]) -> list[str]:
+    status = paint(s['status'], 'green' if s['status'] == 'ok' else 'red')
+    head = f"  {s['label']}: {status}"
     info = s['server_info']
     if isinstance(info, dict) and info.get('name'):
         head += f" ({info['name']}"
@@ -385,12 +386,7 @@ def human_report(report: Report, colour: bool = False) -> str:
     if report.servers:
         lines.append(paint('SERVERS', 'bold'))
         for s in report.servers:
-            first, *rest = _server_lines(s)
-            label, _, tail = first.partition(': ')
-            status, sep, more = tail.partition(' ')
-            status = paint(status, 'green' if status == 'ok' else 'red')
-            lines.append(f'{label}: {status}{sep}{more}')
-            lines.extend(rest)
+            lines += _server_lines(s, paint)
     if asked := [s for s in report.servers if s['config_sections']]:
         lines.append(paint('CONFIGURATION', 'bold'))
         lines.append(f'  settings: {report.opts.settings_from or "none"}')
