@@ -22,7 +22,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, BinaryIO, cast
+from typing import Any, BinaryIO, NoReturn, cast
 
 from . import __version__
 from .checkschema import FINDING_CODES, SCHEMA
@@ -255,24 +255,20 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[list[str]]]:
     """(options, ad-hoc server commands).  Exit 2 on a usage error and 0
     for --help, both printed before stdout is protected."""
     own, commands = parse_server_commands(argv)
-    opts = build_parser().parse_args(own)
+    p = build_parser()
+    opts = p.parse_args(own)
+
+    def fail(msg: str) -> NoReturn:  # p.error without the usage line
+        p.exit(2, f'{p.prog}: error: {msg}\n')
+
     opts.files = [*opts.file, *opts.files]
     opts.root = os.path.abspath(opts.root or os.getcwd())
     if not os.path.isdir(opts.root):
-        print(
-            f'rass check: error: --root {opts.root}: not a directory',
-            file=sys.stderr,
-        )
-        sys.exit(2)
+        fail(f'--root {opts.root}: not a directory')
     if opts.position is not None:
         line, _, col = opts.position.partition(':')
         if not (line.isdigit() and col.isdigit() and int(line) and int(col)):
-            print(
-                f'rass check: error: --position {opts.position}: want L:C, '
-                '1-based',
-                file=sys.stderr,
-            )
-            sys.exit(2)
+            fail(f'--position {opts.position}: want L:C, 1-based')
         opts.position = (int(line), int(col))
     opts.settings_obj = None
     opts.settings_from = None
@@ -282,15 +278,9 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[list[str]]]:
                 opts.settings, opts.settings_key, opts.files
             )
         except UsageError as e:
-            print(f'rass check: error: --settings {e}', file=sys.stderr)
-            sys.exit(2)
+            fail(f'--settings {e}')
     if opts.preset is None and not commands:
-        print(
-            f'usage: {USAGE}\nrass check: error: no servers: give a '
-            'PRESET or -- cmd ...',
-            file=sys.stderr,
-        )
-        sys.exit(2)
+        p.error('no servers: give a PRESET or -- cmd ...')
     return opts, commands
 
 
