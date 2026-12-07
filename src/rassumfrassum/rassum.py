@@ -4,6 +4,7 @@ rassumfrassum - A simple LSP multiplexer that forwards JSONRPC messages.
 
 import argparse
 import asyncio
+import itertools
 import json
 import os
 import secrets
@@ -13,7 +14,7 @@ import sys
 import time
 import traceback
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, cast
 
 from .frassum import DirectResponse, LspLogic, PayloadItem, Server
@@ -136,37 +137,40 @@ async def death_of(
     return ServerCrashed(label, process.returncode)
 
 
+@dataclass(eq=False, repr=False)
 class InferiorProcess:
-    """A server subprocess and its associated logical server info."""
-
-    def __init__(self, process, server):
-        self.process = process
-        self.server = server
-        self.ring = StderrRing()
-        self.stderr_mode: StderrMode = 'log'
-        self.started_at = time.monotonic()
-        self.stderr_task: asyncio.Task | None = None
-        # Outbound messages, written by writer_task (SPEC-core-protocol
-        # §1.1): None asks the writer to close stdin after the rest
-        self.outq: asyncio.Queue[bytes | None] = asyncio.Queue()
-        self.queued_bytes = 0
-        self.writer_task: asyncio.Task | None = None
-        self.writer_done = False
-        # Set past HUNG_QUEUE_BYTES; nothing more is queued then
-        self.hung = False
-        self.on_hung: Callable[[InferiorProcess], None] | None = None
-        # Called when writing to the server's stdin fails
-        self.on_write_error: (
-            Callable[[InferiorProcess, OSError], None] | None
-        ) = None
-        # The server's own process group (see _own_group), or None
-        self.pgid: int | None = None
-
-    def __repr__(self):
-        return f"InferiorProcess({self.name})"
+    """A server subprocess, its logical server, and what the session
+    keeps per server."""
 
     process: asyncio.subprocess.Process
     server: Server
+    stderr_mode: StderrMode = 'log'
+    ring: StderrRing = field(default_factory=StderrRing)
+    started_at: float = field(default_factory=time.monotonic)
+    # The server's own process group (see _own_group), or None
+    pgid: int | None = None
+    stderr_task: asyncio.Task | None = None
+    # Outbound messages, written by writer_task (SPEC-core-protocol
+    # §1.1): None asks the writer to close stdin after the rest
+    outq: 'asyncio.Queue[bytes | None]' = field(default_factory=asyncio.Queue)
+    queued_bytes: int = 0
+    writer_task: asyncio.Task | None = None
+    writer_done: bool = False
+    # Set past HUNG_QUEUE_BYTES; nothing more is queued then
+    hung: bool = False
+    # Told when the server stops reading or its stdin breaks
+    session: 'Session | None' = None
+    # Its 'shutdown' reply future and when that was enqueued; its
+    # 'exit' is held until then (§2.3)
+    shutdown: 'tuple[asyncio.Future, float] | None' = None
+    exit_enqueued: bool = False
+    # Its stdout hit EOF: no reply will ever come from it
+    stdout_closed: bool = False
+    # Set when its reader reaches EOF (SPEC-crash-isolation §1)
+    eof_seen: asyncio.Event = field(default_factory=asyncio.Event)
+
+    def __repr__(self):
+        return f"InferiorProcess({self.name})"
 
     @property
     def stdin(self) -> asyncio.StreamWriter:
@@ -203,8 +207,8 @@ def enqueue(proc: InferiorProcess, message: JSON) -> bool:
     proc.outq.put_nowait(data)
     if proc.queued_bytes > HUNG_QUEUE_BYTES:
         proc.hung = True
-        if proc.on_hung:
-            proc.on_hung(proc)
+        if proc.session:
+            proc.session.on_hung(proc)
     return True
 
 
@@ -233,8 +237,8 @@ async def server_writer(proc: InferiorProcess) -> None:
     except OSError as e:
         # BrokenPipeError, ConnectionResetError, WinError 232, ...
         debug(f"[{proc.name}] stdin closed: {e!r}")
-        if proc.on_write_error:
-            proc.on_write_error(proc, e)
+        if proc.session:
+            proc.session.on_write_error(proc, e)
     except RuntimeError as e:
         debug(f"[{proc.name}] stdin closed: {e!r}")
     finally:
@@ -251,24 +255,34 @@ async def server_writer(proc: InferiorProcess) -> None:
             pass
 
 
-@dataclass
-class AggregationState:
-    """Per-request state of a forwarded client request, created at
-    dispatch (SPEC-core-protocol §1.1, §3.2).  OUTSTANDING holds the
-    targets that have not answered yet."""
+@dataclass(eq=False)
+class Req:
+    """A request awaiting its reply.  Three kinds, one table each, keyed
+    by id namespace (Session): the client's, rass's own (FUTURE is set;
+    PROC is the server asked, None for the client), and a server's to
+    the client (PROC asked it as ORIG_ID)."""
 
-    outstanding: set[InferiorProcess]
     id: ReqId
     method: str
-    aggregate: dict[int, PayloadItem]
+    params: Any = None
+    # A forwarded client request (SPEC-core-protocol §1.1, §3.2): the
+    # TARGETS still able to answer, the OUTSTANDING ones that have not,
+    # and the replies so far by id(proc)
+    targets: set = field(default_factory=set)
+    outstanding: set = field(default_factory=set)
+    aggregate: dict[int, PayloadItem] = field(default_factory=dict)
+    # From dispatch until it is answered (or about to be)
+    aggregating: bool = False
+    # True while the request is still being written to its targets:
+    # replies are recorded, completion waits (SPEC-core-protocol §1.1)
+    dispatching: bool = False
     dispatched: bool | str = False
     timer: asyncio.TimerHandle | None = None  # the aggregation timer
     deadline: asyncio.TimerHandle | None = None  # §1.7
     fallback: asyncio.TimerHandle | None = None  # cancelled, D6
-    params: Any = None  # the client's params, for process_responses
-    # True while the request is still being written to its targets:
-    # replies are recorded, completion waits (SPEC-core-protocol §1.1)
-    dispatching: bool = False
+    future: asyncio.Future | None = None
+    proc: 'InferiorProcess | None' = None
+    orig_id: ReqId | None = None
 
     def stop_timers(self) -> None:
         for t in (self.timer, self.deadline, self.fallback):
@@ -276,24 +290,28 @@ class AggregationState:
                 t.cancel()
 
 
-def open_request(
-    req_id: ReqId, method: str, targets: Iterable[Any]
-) -> AggregationState:
+def open_request(req_id: ReqId, method: str, targets: Iterable[Any]) -> Req:
     """The state of REQ_ID, just forwarded to TARGETS."""
-    return AggregationState(
-        outstanding=set(targets), id=req_id, method=method, aggregate={}
-    )
+    targets = set(targets)
+    return Req(req_id, method, targets=targets, outstanding=set(targets))
 
 
-def record_reply(ag: AggregationState, proc: Any, item: PayloadItem) -> None:
+def record_reply(ag: Req, proc: Any, item: PayloadItem) -> None:
     """PROC answered AG's request with ITEM."""
     ag.aggregate[id(proc)] = item
     ag.outstanding.discard(proc)
 
 
-def outstanding_text(ag: AggregationState) -> str:
+def outstanding_text(ag: Req) -> str:
     labels = sorted(getattr(p, 'name', str(p)) for p in ag.outstanding)
     return f"inflight id={ag.id} outstanding=[{', '.join(labels)}]"
+
+
+def exited_error(proc: InferiorProcess) -> JSON:
+    return {
+        "code": REQUEST_FAILED,
+        "message": f"[rass] {proc.server.label} exited",
+    }
 
 
 def log_message(direction: str, message: JSON, method: str) -> None:
@@ -322,10 +340,9 @@ async def launch_server(
         debug(f"[{spec.label}] env keys: {', '.join(sorted(spec.env))}")
     process = await launch(spec, capture_stderr=stderr_mode != 'inherit')
     server = Server(spec=spec)
-    proc = InferiorProcess(process=process, server=server)
-    proc.stderr_mode = stderr_mode
-    proc.pgid = _own_group(process.pid)
-    server.cookie = proc
+    server.cookie = proc = InferiorProcess(
+        process, server, stderr_mode, pgid=_own_group(process.pid)
+    )
     return proc
 
 
@@ -408,11 +425,6 @@ async def kill_groups(procs: list[InferiorProcess]) -> None:
         await _wait_exits(live, TERM_GRACE_S)
 
 
-async def abort_started(procs: list[InferiorProcess]) -> None:
-    """Kill PROCS' groups after a failed launch."""
-    await kill_groups(procs)
-
-
 async def launch_servers(
     specs: list[ServerSpec],
     on_launch: 'Callable[[InferiorProcess], None] | None' = None,
@@ -449,7 +461,7 @@ async def launch_servers(
             if spec.optional:
                 _drop_optional(e, skipped)
                 continue
-            await abort_started(procs)
+            await kill_groups(procs)
             raise LaunchFailed([e]) from e
         procs.append(p)
         if on_launch is not None:
@@ -482,278 +494,231 @@ async def run_multiplexer(
     signal handlers) is set, run the collapsed signal schedule (§2.5)
     and return; the caller picks the exit code then.
     """
-    stderr_mode = stderr_mode_of(opts)
     skipped: list[ServerLaunchError] = []
-    procs = await launch_servers(specs, on_launch, stderr_mode, skipped)
-
+    procs = await launch_servers(
+        specs, on_launch, stderr_mode_of(opts), skipped
+    )
     log(f"Logic class: {logic_class}")
-
-    # Track ongoing aggregations: key -> AggregationState
-    response_aggregations: dict[ReqId, AggregationState] = {}
-
-    # Track which request IDs need aggregation: id -> (method, params, responders)
-    inflight_requests: dict[ReqId, tuple[str, JSON, set[InferiorProcess]]] = {}
-
-    # Track server requests to remap IDs
-    # remapped_id -> (original_server_id, server, method, params)
-    server_request_mapping: dict[
-        ReqId, tuple[ReqId, InferiorProcess, str, JSON]
-    ] = {}
-    # (server, original_server_id) -> remapped_id, for a server's
-    # $/cancelRequest (SPEC-core-protocol §4.3)
-    server_request_remapped: dict[tuple[Server, ReqId], ReqId] = {}
-    next_remapped_id = 0
-
-    # Track rass-originated requests to servers
-    # rass_request_id -> (server, method, params, future)
-    rass_request_mapping: dict[
-        ReqId, tuple[InferiorProcess, str, JSON, asyncio.Future]
-    ] = {}
-    next_rass_request_id = 0
-
-    # Track rass-originated requests to client
-    # rass_request_id -> (method, params, future)
-    rass_client_request_mapping: dict[
-        ReqId, tuple[str, JSON, asyncio.Future]
-    ] = {}
-
-    # Track shutdown state
-    shutting_down = False
-    # Each server's 'shutdown' reply future and when it was enqueued;
-    # its 'exit' is held until then (§2.3)
-    shutdown_sent: dict[InferiorProcess, tuple[asyncio.Future, float]] = {}
-    # Servers whose stdout hit EOF: no reply will ever come from them
-    stdout_closed: set[InferiorProcess] = set()
-    # Set when a server's reader reaches EOF (SPEC-crash-isolation §1)
-    eof_seen: dict[InferiorProcess, asyncio.Event] = {
-        p: asyncio.Event() for p in procs
-    }
-    # Set when rass ends the session itself (a hung server): the client
-    # reader is cancelled and leaves through its normal cleanup
-    quitting = False
-    # Set by reap_servers before it cancels the leftover readers
-    reaped = False
-    # Servers whose 'exit' is enqueued
-    exit_enqueued: set[InferiorProcess] = set()
-    client_task: asyncio.Future | None = None
-    # Exit status: 1 if the client sends 'exit' without 'shutdown'
-    exit_rc = 0
-
     log(f"Primary server: {procs[0].name}")
     if len(procs) > 1:
-        secondaries = [i.name for i in procs[1:]]
-        log(f"Secondary servers: {', '.join(secondaries)}")
+        log(f"Secondary servers: {', '.join(p.name for p in procs[1:])}")
     if opts.delay_ms > 0:
         log(f"Delaying server responses by {opts.delay_ms}ms")
+    session = Session(
+        procs, logic_class, opts, client_reader, client_writer, skipped
+    )
+    return await session.run(stop)
 
-    def _write_to_client(message: JSON, method: str, direction="<--") -> bool:
+
+class Session:
+    """One client session over PROCS: the client dispatcher, a reader
+    per server, and every request awaiting a reply."""
+
+    def __init__(
+        self,
+        procs: list[InferiorProcess],
+        logic_class: type[LspLogic],
+        opts: argparse.Namespace,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        skipped: list[ServerLaunchError],
+    ):
+        self.procs = procs
+        self.opts = opts
+        self.reader = reader
+        self.writer = writer
+        self.request_timeout_s = (
+            getattr(opts, "request_timeout_ms", None)
+            or REQUEST_TIMEOUT_S * 1000
+        ) / 1000.0
+        # Requests awaiting a reply, one table per id namespace: the
+        # client's (by its ids), rass's own ("rass-NONCE-N", to a
+        # server or to the client) and the servers' to the client (by
+        # the int id the client sees)
+        self.inflight: dict[ReqId, Req] = {}
+        self.rass_reqs: dict[ReqId, Req] = {}
+        self.server_reqs: dict[ReqId, Req] = {}
+        self.rass_ids = itertools.count()
+        self.remapped_ids = itertools.count()
+        # After the client's 'shutdown' or 'exit', or once it is gone
+        self.shutting_down = False
+        # Set when rass ends the session itself (a hung server): the
+        # client reader is cancelled and leaves through its normal cleanup
+        self.quitting = False
+        # Set by reap_servers before it cancels the leftover readers
+        self.reaped = False
+        # Exit status: 1 if the client sends 'exit' without 'shutdown'
+        self.exit_rc = 0
+        self.client_task: asyncio.Future | None = None
+        self.running: list[asyncio.Future] = []
+        # Cleanup tasks of dead secondaries (SPEC-crash-isolation §2)
+        self.cleanups: set[asyncio.Task] = set()
+        # Messages produced before the client's 'initialize' is read
+        # wait here; flushed right after reading it (SPEC-CI §5)
+        self.pre_initialize: list[tuple[str, JSON]] | None = [
+            (
+                "window/showMessage",
+                {
+                    "type": 2,
+                    "message": f"[rass] {e.label} (optional) was not started: {e.brief}",
+                },
+            )
+            for e in skipped
+        ]
+        for p in procs:
+            p.session = self
+        self.logic = logic_class(
+            [p.server for p in procs],
+            self.notify_client,
+            self.request_client,
+            self.request_server,
+            self.notify_server,
+            opts,
+        )
+        self.logic.aggregation_count = lambda: sum(
+            r.aggregating for r in self.inflight.values()
+        )
+        # The validated route table (SPEC-preset-routing; main builds it)
+        self.logic.routes = getattr(opts, 'routes', NO_ROUTES)
+
+    def rass_id(self) -> str:
+        return f"rass-{RASS_ID_NONCE}-{next(self.rass_ids)}"
+
+    # --- Writing to the client -------------------------------------
+
+    def write_client(self, message: JSON, method: str, direction="<--") -> bool:
         """Write MESSAGE to the client now, or after --delay-ms in a
         task.  True if the caller should drain."""
-        if opts.delay_ms > 0:
-
-            async def delayed_send():
-                await asyncio.sleep(opts.delay_ms / 1000.0)
-                log_message(direction, message, method)
-                await write_lsp_message(client_writer, message)
-
-            asyncio.create_task(delayed_send())
+        if self.opts.delay_ms > 0:
+            asyncio.create_task(self._delayed_send(message, method, direction))
             return False
         log_message(direction, message, method)
-        client_writer.write(encode_message(message))
+        self.writer.write(encode_message(message))
         return True
 
-    async def _send_to_client(message: JSON, method: str, direction="<--"):
-        """Send a message to the client, with optional delay."""
-        if _write_to_client(message, method, direction):
-            await client_writer.drain()
+    async def _delayed_send(self, message: JSON, method: str, direction: str):
+        await asyncio.sleep(self.opts.delay_ms / 1000.0)
+        log_message(direction, message, method)
+        await write_lsp_message(self.writer, message)
 
-    request_timeout_s = (
-        getattr(opts, "request_timeout_ms", None) or REQUEST_TIMEOUT_S * 1000
-    ) / 1000.0
+    async def send_client(self, message: JSON, method: str, direction="<--"):
+        if self.write_client(message, method, direction):
+            await self.writer.drain()
 
-    def _answer(
-        id: ReqId, response: JSON, method: str, *, forwarded: bool = True
+    def answer(
+        self, id: ReqId, response: JSON, method: str, *, forwarded: bool = True
     ) -> bool:
         """The only writer of responses to the client.  A FORWARDED
         reply whose id is no longer inflight is dropped, so each
         request is answered once; rass-originated replies bypass the
         check (SPEC-core-protocol §3.4).  Synchronous, so a timer
         callback can answer; True if the caller should drain."""
-        if forwarded and id not in inflight_requests:
+        if forwarded and id not in self.inflight:
             debug(f"Not answering {method} {id} again")
             return False
-        inflight_requests.pop(id, None)
         # The request is complete: drop its state and stop its timers
-        if ag := response_aggregations.pop(id, None):
-            ag.dispatched = ag.dispatched or True
-            ag.stop_timers()
+        if (req := self.inflight.pop(id, None)) and req.aggregating:
+            req.dispatched = req.dispatched or True
+            self.forget(req)
         response["id"] = id
         response["jsonrpc"] = "2.0"
-        return _write_to_client(response, method)
+        return self.write_client(response, method)
 
-    async def _respond_to_client(
-        id: ReqId, response: JSON, method: str, *, forwarded: bool = True
+    async def respond(
+        self, id: ReqId, response: JSON, method: str, *, forwarded: bool = True
     ):
-        if _answer(id, response, method, forwarded=forwarded):
-            await client_writer.drain()
+        if self.answer(id, response, method, forwarded=forwarded):
+            await self.writer.drain()
 
-    # Messages produced before the client's 'initialize' is read wait
-    # here; flushed right after reading it (SPEC-crash-isolation §5)
-    pre_initialize: list[tuple[str, JSON]] | None = [
-        (
-            "window/showMessage",
-            {
-                "type": 2,
-                "message": f"[rass] {e.label} (optional) was not started: {e.brief}",
-            },
-        )
-        for e in skipped
-    ]
+    # --- The logic's callbacks -------------------------------------
 
-    async def notify_client(method: str, payload: JSON):
+    async def notify_client(self, method: str, payload: JSON):
         """Send a notification to the client (for use by logic layer)."""
-        if shutting_down:
+        if self.shutting_down:
             debug(f"Skipping notification to client (shutting down): {method}")
             return
-        if pre_initialize is not None:
+        if self.pre_initialize is not None:
             debug(f"Holding {method} until the client's initialize")
-            pre_initialize.append((method, payload))
+            self.pre_initialize.append((method, payload))
             return
-        await _send_to_client(notification(method, payload), method)
+        await self.send_client(notification(method, payload), method)
 
-    async def request_client(method: str, payload: JSON) -> tuple[bool, JSON]:
-        """
-        Send a request to the client and wait for response (for use by logic layer).
-
-        Returns:
-            tuple of (is_error, response_payload)
-        """
-        nonlocal next_rass_request_id
-
-        if shutting_down:
+    async def request_client(
+        self, method: str, payload: JSON
+    ) -> tuple[bool, JSON]:
+        """Send a request to the client and wait for its reply, up to
+        the request deadline: (is_error, payload)."""
+        if self.shutting_down:
             debug(f"Skipping request to client (shutting down): {method}")
             return (True, {"message": "Shutting down"})
-
-        # Allocate a unique string request ID
-        rass_req_id = f"rass-{RASS_ID_NONCE}-{next_rass_request_id}"
-        next_rass_request_id += 1
-
-        # Create a future to wait for the response
+        rid = self.rass_id()
         future: asyncio.Future[tuple[bool, JSON]] = asyncio.Future()
-
-        # Track this request
-        rass_client_request_mapping[rass_req_id] = (method, payload, future)
-
-        # Send the request to the client
-        message = request(rass_req_id, method, payload)
-        await _send_to_client(message, method)
+        self.rass_reqs[rid] = Req(rid, method, payload, future=future)
+        message = request(rid, method, payload)
+        await self.send_client(message, method)
         log_message("<-r", message, method)
-
-        # Wait for the response, up to the request deadline
         try:
-            is_error, response_payload = await asyncio.wait_for(
-                future, request_timeout_s
-            )
+            return await asyncio.wait_for(future, self.request_timeout_s)
         except asyncio.TimeoutError:
-            rass_client_request_mapping.pop(rass_req_id, None)
-            warn(f"No reply from the client to {method} {rass_req_id}")
-            await notify_client("$/cancelRequest", {"id": rass_req_id})
+            self.rass_reqs.pop(rid, None)
+            warn(f"No reply from the client to {method} {rid}")
+            await self.notify_client("$/cancelRequest", {"id": rid})
             raise
-        return (is_error, response_payload)
 
     async def request_server(
-        server: Server, method: str, payload: JSON
+        self, server: Server, method: str, payload: JSON
     ) -> tuple[bool, JSON]:
-        """
-        Send a request to a server and wait for response (for use by logic layer).
-
-        Returns:
-            tuple of (is_error, response_payload)
-        """
-        nonlocal next_rass_request_id
-
-        if shutting_down:
+        """Send a request to SERVER and wait for its reply, up to the
+        request deadline: (is_error, payload)."""
+        if self.shutting_down:
             debug(f"Skipping request to server (shutting down): {method}")
             return (True, {"message": "Shutting down"})
-
-        # Get the proc for this server
         proc = cast(InferiorProcess, server.cookie)
         if server.dead:
             # No reply would come (SPEC-crash-isolation §2 #4)
             return (True, exited_error(proc))
-
-        # Allocate a unique string request ID
-        rass_req_id = f"rass-{RASS_ID_NONCE}-{next_rass_request_id}"
-        next_rass_request_id += 1
-
-        # Create a future to wait for the response
+        rid = self.rass_id()
         future: asyncio.Future[tuple[bool, JSON]] = asyncio.Future()
-
-        # Track this request
-        rass_request_mapping[rass_req_id] = (proc, method, payload, future)
-
-        # Send the request to the server
-        message = request(rass_req_id, method, payload)
+        self.rass_reqs[rid] = Req(
+            rid, method, payload, future=future, proc=proc
+        )
+        message = request(rid, method, payload)
         if enqueue(proc, message):
             log_message(f"[{proc.name}] r->", message, method)
-
-        # Wait for the response, up to the request deadline
         try:
-            is_error, response_payload = await asyncio.wait_for(
-                future, request_timeout_s
-            )
+            return await asyncio.wait_for(future, self.request_timeout_s)
         except asyncio.TimeoutError:
-            rass_request_mapping.pop(rass_req_id, None)
-            warn(f"No reply from {proc.name} to {method} {rass_req_id}")
-            enqueue(proc, notification("$/cancelRequest", {"id": rass_req_id}))
+            self.rass_reqs.pop(rid, None)
+            warn(f"No reply from {proc.name} to {method} {rid}")
+            enqueue(proc, notification("$/cancelRequest", {"id": rid}))
             raise
-        return (is_error, response_payload)
 
-    async def notify_server(server: Server, method: str, payload: JSON) -> None:
-        """
-        Send a notification to a server (for use by logic layer).
-        """
-        if shutting_down:
+    async def notify_server(self, server: Server, method: str, payload: JSON):
+        """Send a notification to SERVER (for use by logic layer)."""
+        if self.shutting_down:
             debug(f"Skipping notification to server (shutting down): {method}")
             return
-
-        # Get the proc for this server
         proc = cast(InferiorProcess, server.cookie)
-
-        # Send the notification to the server
         message = notification(method, payload)
         if enqueue(proc, message):
             log_message(f"[{proc.name}] -->", message, method)
 
-    # Instantiate logic with callbacks
-    logic = logic_class(
-        [p.server for p in procs],
-        notify_client,
-        request_client,
-        request_server,
-        notify_server,
-        opts,
-    )
-    logic.aggregation_count = lambda: len(response_aggregations)
-    # The validated route table (SPEC-preset-routing; main builds it)
-    logic.routes = getattr(opts, 'routes', NO_ROUTES)
+    # --- Forwarded client requests ---------------------------------
 
-    def _reconstruct(ag: AggregationState) -> JSON:
-        """Reconstruct payload part of response from aggregation state."""
-
-        payload, is_error = logic.process_responses(
+    def reconstruct(self, ag: Req) -> JSON:
+        """The reply to AG from what has arrived."""
+        payload, is_error = self.logic.process_responses(
             ag.method, list(ag.aggregate.values()), ag.params
         )
         return outcome(payload, is_error)
 
-    def _forget_aggregation(ag: AggregationState) -> None:
-        """Drop AG once it is answered, so a client reusing its id
-        starts afresh.  Later replies to it are dropped as unknown."""
-        if response_aggregations.get(ag.id) is ag:
-            del response_aggregations[ag.id]
+    def forget(self, ag: Req) -> None:
+        """AG is answered: stop its timers.  Later replies to it are
+        dropped as unknown once its id leaves the inflight table."""
+        ag.aggregating = False
         ag.stop_timers()
 
-    def send_cancels(ag: AggregationState) -> None:
+    def send_cancels(self, ag: Req) -> None:
         """Cancel AG's request on the targets that have not answered."""
         for p in cancel_stragglers(ag, enqueue):
             log_message(
@@ -762,17 +727,19 @@ async def run_multiplexer(
                 "$/cancelRequest",
             )
 
-    def request_deadline(ag: AggregationState) -> None:
+    def request_deadline(self, ag: Req) -> None:
         """Answer AG's request if nothing has by the deadline (§1.7):
         what has arrived, or null; -32803 for non-idempotent methods
         and initialize.  Then cancel the targets that never answered.
         No server is declared dead."""
-        if response_aggregations.get(ag.id) is not ag or ag.dispatched:
+        if self.inflight.get(ag.id) is not ag or not ag.aggregating:
+            return
+        if ag.dispatched:
             return
         ag.dispatched = "deadline"
-        silent = [p.name for p in procs if p in ag.outstanding]
+        silent = [p.name for p in self.procs if p in ag.outstanding]
         warn(
-            f"No reply to {ag.method} {ag.id} after {request_timeout_s:g}s "
+            f"No reply to {ag.method} {ag.id} after {self.request_timeout_s:g}s "
             f"from {', '.join(silent)}"
         )
         if ag.method in _NON_IDEMPOTENT or ag.method == "initialize":
@@ -781,29 +748,30 @@ async def run_multiplexer(
                 REQUEST_FAILED, f"[rass] no reply from {label}"
             )
         elif ag.aggregate:
-            response = _reconstruct(ag)
+            response = self.reconstruct(ag)
         else:
             response = outcome(empty_for(ag.method))
-        _answer(ag.id, response, ag.method)
-        send_cancels(ag)
+        self.answer(ag.id, response, ag.method)
+        self.send_cancels(ag)
 
-    def late_initialize(ag: AggregationState) -> bool:
+    def late_initialize(self, ag: Req) -> bool:
         """The initialize timer of AG expired (SPEC-CI §1, R12): every
         outstanding secondary is dead.  A late primary is waited for,
         under the request deadline; return True while it is."""
         # Their cleanup drops them from AG (row 3)
-        for p in [p for p in procs[1:] if p in ag.outstanding]:
-            on_server_death(p, "initialize timed out")
-        if procs[0] not in ag.outstanding:
+        for p in [p for p in self.procs[1:] if p in ag.outstanding]:
+            self.on_server_death(p, "initialize timed out")
+        primary = self.procs[0]
+        if primary not in ag.outstanding:
             return False
         warn(
-            f"{procs[0].server.label} (primary) has not answered initialize "
-            f"in {logic.get_aggregation_timeout_ms('initialize')} ms; "
+            f"{primary.server.label} (primary) has not answered initialize "
+            f"in {self.logic.get_aggregation_timeout_ms('initialize')} ms; "
             "waiting for it"
         )
         return True
 
-    def _start_aggregation(ag: AggregationState, wait_s: float) -> None:
+    def start_aggregation(self, ag: Req, wait_s: float) -> None:
         """(Re)arm AG's aggregation timer to fire in WAIT_S, unless it
         already fires sooner (or has fired)."""
         loop = asyncio.get_running_loop()
@@ -812,43 +780,40 @@ async def run_multiplexer(
                 return
             ag.timer.cancel()
         debug(f"Aggregation for {ag.method} ({id(ag)}) ends in {wait_s:g}s")
-        ag.timer = loop.call_later(wait_s, send_whatever_is_there, ag)
+        ag.timer = loop.call_later(wait_s, self.send_whatever_is_there, ag)
 
-    def send_whatever_is_there(ag: AggregationState) -> None:
+    def send_whatever_is_there(self, ag: Req) -> None:
         log(f"Timeout for aggregation for {ag.method} ({id(ag)})!")
-        if ag.method == "initialize" and late_initialize(ag):
+        if ag.method == "initialize" and self.late_initialize(ag):
             return
         ag.dispatched = "timed-out"
-        send_cancels(ag)
-        _forget_aggregation(ag)
-        _answer(ag.id, _reconstruct(ag), ag.method)
+        self.send_cancels(ag)
+        self.forget(ag)
+        self.answer(ag.id, self.reconstruct(ag), ag.method)
 
-    async def _continue_aggregation(item, ag):
+    async def continue_aggregation(self, item: PayloadItem, ag: Req):
         """Add a reply to AG; answer once every target has."""
         proc = cast(InferiorProcess, item.server.cookie)
-        method = ag.method
-
         if ag.dispatched:
             debug(
-                f"Tardy response from {item.server.name} for {method} ({id(ag)})"
+                f"Tardy response from {item.server.name} for {ag.method} ({id(ag)})"
             )
             return
-
         record_reply(ag, proc, item)
         debug(outstanding_text(ag))
         if not ag.dispatching:
-            await _settle(ag)
+            await self.settle(ag)
 
-    async def _settle(ag: AggregationState) -> None:
+    async def settle(self, ag: Req) -> None:
         """AG got a reply: answer it, or (re)arm its timer."""
         method = ag.method
         if ag.outstanding:
             # The first reply starts the aggregation timer (§10)
             if ag.timer is None:
-                _start_aggregation(
-                    ag, logic.get_aggregation_timeout_ms(method) / 1000.0
+                self.start_aggregation(
+                    ag, self.logic.get_aggregation_timeout_ms(method) / 1000.0
                 )
-            verdict = logic.ready(
+            verdict = self.logic.ready(
                 method,
                 list(ag.aggregate.values()),
                 [p.server for p in ag.outstanding],
@@ -856,34 +821,33 @@ async def run_multiplexer(
             if verdict is True:
                 debug(f"Early dispatch for {method} ({id(ag)})")
                 ag.dispatched = "early"
-                send_cancels(ag)
+                self.send_cancels(ag)
             elif verdict is not False and isinstance(verdict, (int, float)):
-                _start_aggregation(ag, max(0.0, float(verdict)))
+                self.start_aggregation(ag, max(0.0, float(verdict)))
                 return
             else:
                 return
         else:
             debug(f"Completing aggregation for {method} ({id(ag)})!")
             ag.dispatched = True
-        _forget_aggregation(ag)
-        await _respond_to_client(ag.id, _reconstruct(ag), method)
+        self.forget(ag)
+        await self.respond(ag.id, self.reconstruct(ag), method)
 
-    async def handle_client_request(
-        req_id: ReqId, method: str, params: JSON | None
-    ):
+    async def handle_client_request(self, req: Req):
         """Handle a single client request, inline in the dispatcher: it
         only enqueues, so it never waits on a server."""
+        req_id, method, logic = req.id, req.method, self.logic
         # The logic sees {} for absent params; {} is forwarded as no params
-        params = params if params is not None else {}
+        params = req.params if req.params is not None else {}
         # Determine which servers to route to or get direct response
         result = await logic.on_client_request(
-            method, params, [proc.server for proc in procs]
+            method, params, [proc.server for proc in self.procs]
         )
 
         # Respond at once without forwarding?  A cancel for REQ_ID is
         # dispatched after this, so it cannot have been cancelled yet.
         if isinstance(result, DirectResponse):
-            await _respond_to_client(
+            await self.respond(
                 req_id, outcome(result.payload, result.is_error), method
             )
             return
@@ -891,64 +855,76 @@ async def run_multiplexer(
         # Otherwise, forward to selected servers.  A logic class's own
         # list passes admits() too (SPEC-RA §1, F-14)
         target_servers = [t for t in result if logic.admits(t, method, params)]
-        if target_servers:
-            # Record who must answer before the first write: a target
-            # may reply while process_request awaits for the next one
-            target_procs = {
-                cast(InferiorProcess, s.cookie) for s in target_servers
-            }
-            inflight_requests[req_id] = (method, params, target_procs)
-            ag = open_request(req_id, method, target_procs)
-            ag.params = params
-            ag.dispatching = True
-            response_aggregations[req_id] = ag
-            # Send to selected servers; process_request may return
-            # per-server params
-            logic.targets = target_servers
-            for t in target_servers:
-                server_params = await logic.process_request(method, params, t)
-                # {} is forwarded as no params
-                if server_params:
-                    msg = request(req_id, method, server_params)
-                else:
-                    msg = request(req_id, method)
-                if enqueue(cast(InferiorProcess, t.cookie), msg):
-                    log_message(f"[{t.name}] -->", msg, method)
-            ag.dispatching = False
-            ag.deadline = asyncio.get_running_loop().call_later(
-                request_timeout_s, request_deadline, ag
-            )
-            debug(outstanding_text(ag))
-            # A target that died meanwhile (refused, or dead before it
-            # answered) is handled as a death now (SPEC-CI §2 #3)
-            for p in [p for p in procs if p in ag.outstanding]:
-                if p.server.dead:
-                    await drop_dead_target(ag, p)
-            # Replies that came in meanwhile are settled now
-            if ag.aggregate and not ag.dispatched:
-                await _settle(ag)
-        else:
+        if not target_servers:
             # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
-            await _respond_to_client(req_id, outcome(empty_for(method)), method)
+            await self.respond(req_id, outcome(empty_for(method)), method)
+            return
+        # Record who must answer before the first write: a target may
+        # reply while process_request awaits for the next one
+        req.params = params
+        req.targets = {cast(InferiorProcess, s.cookie) for s in target_servers}
+        req.outstanding = set(req.targets)
+        req.dispatching = req.aggregating = True
+        self.inflight[req_id] = req
+        # Send to selected servers; process_request may return
+        # per-server params
+        logic.targets = target_servers
+        for t in target_servers:
+            server_params = await logic.process_request(method, params, t)
+            if server_params:
+                msg = request(req_id, method, server_params)
+            else:
+                msg = request(req_id, method)
+            if enqueue(cast(InferiorProcess, t.cookie), msg):
+                log_message(f"[{t.name}] -->", msg, method)
+        req.dispatching = False
+        req.deadline = asyncio.get_running_loop().call_later(
+            self.request_timeout_s, self.request_deadline, req
+        )
+        debug(outstanding_text(req))
+        # A target that died meanwhile (refused, or dead before it
+        # answered) is handled as a death now (SPEC-CI §2 #3)
+        for p in [p for p in self.procs if p in req.outstanding]:
+            if p.server.dead:
+                await self.drop_dead_target(req, p)
+        # Replies that came in meanwhile are settled now
+        if req.aggregate and not req.dispatched:
+            await self.settle(req)
 
-    def send_shutdown(proc: InferiorProcess) -> asyncio.Future:
+    def reply_cancelled(self, req_id: ReqId, method: str) -> bool:
+        """Reply -32800 to REQ_ID, instead of its aggregation timer."""
+        if (ag := self.inflight.get(req_id)) and ag.aggregating:
+            ag.dispatched = "cancelled"
+            self.forget(ag)
+        return self.answer(
+            req_id, outcome(REQUEST_CANCELLED_ERROR, True), method
+        )
+
+    def cancel_fallback(self, req_id: ReqId, method: str) -> None:
+        """Reply -32800 to the cancelled REQ_ID if no server has
+        answered it in time."""
+        if req_id in self.inflight:
+            warn(f"No reply to cancelled {method} {req_id}; replying -32800")
+            self.reply_cancelled(req_id, method)
+
+    # --- Shutdown and exit -----------------------------------------
+
+    def send_shutdown(self, proc: InferiorProcess) -> asyncio.Future:
         """Write a rass-originated 'shutdown' request to PROC without
         awaiting drain().  Returns the future of its reply."""
-        nonlocal next_rass_request_id
-        rass_req_id = f"rass-{RASS_ID_NONCE}-{next_rass_request_id}"
-        next_rass_request_id += 1
+        rid = self.rass_id()
         future: asyncio.Future[tuple[bool, JSON]] = asyncio.Future()
-        message = request(rass_req_id, "shutdown")
-        if proc in stdout_closed:
+        message = request(rid, "shutdown")
+        if proc.stdout_closed:
             future.set_result((True, _SERVER_EXITED))
             return future
         if not enqueue(proc, message):
             future.set_result((True, {"message": "stdin is closed"}))
             return future
-        rass_request_mapping[rass_req_id] = (proc, "shutdown", {}, future)
+        self.rass_reqs[rid] = Req(rid, "shutdown", {}, future=future, proc=proc)
         log_message(f"[{proc.name}] r->", message, "shutdown")
         t0 = time.monotonic()
-        shutdown_sent[proc] = (future, t0)
+        proc.shutdown = (future, t0)
 
         def note_reply(f: asyncio.Future) -> None:
             if not f.cancelled() and f.result()[1] is not _SERVER_EXITED:
@@ -957,41 +933,42 @@ async def run_multiplexer(
         future.add_done_callback(note_reply)
         return future
 
-    async def send_exit(proc: InferiorProcess) -> None:
+    async def send_exit(self, proc: InferiorProcess) -> None:
         """Enqueue 'exit' to PROC once it has answered its 'shutdown',
         or SHUTDOWN_REPLY_TIMEOUT_S after that was enqueued.  Without
         a 'shutdown', at once."""
-        if entry := shutdown_sent.get(proc):
-            future, t0 = entry
+        if proc.shutdown is not None:
+            future, t0 = proc.shutdown
             left = SHUTDOWN_REPLY_TIMEOUT_S - (time.monotonic() - t0)
             if left > 0 and not future.done():
                 await asyncio.wait([future], timeout=left)
-        enqueue_exit(proc)
+        self.enqueue_exit(proc)
 
-    def enqueue_exit(proc: InferiorProcess) -> None:
-        if proc in exit_enqueued:
+    def enqueue_exit(self, proc: InferiorProcess) -> None:
+        if proc.exit_enqueued:
             return
-        exit_enqueued.add(proc)
+        proc.exit_enqueued = True
         msg = notification("exit")
         if enqueue(proc, msg):
             log_message(f"[{proc.name}] -->", msg, "exit")
 
-    async def signal_schedule() -> None:
+    async def signal_schedule(self) -> None:
         """The collapsed schedule (§2.5): 'exit' to every server (held
         ones included), then SIGTERM and SIGKILL to the groups, each
         after SIGNAL_GRACE_S."""
-        nonlocal shutting_down
-        shutting_down = True
-        for p in procs:
-            enqueue_exit(p)
+        self.shutting_down = True
+        for p in self.procs:
+            self.enqueue_exit(p)
             close_stdin(p)
         for sig in (signal.SIGTERM, getattr(signal, 'SIGKILL', None)):
             await asyncio.sleep(SIGNAL_GRACE_S)
-            for p in procs:
+            for p in self.procs:
                 if sig is not None and _group_alive(p):
                     _signal(p, sig)
 
-    async def finish_shutdown(req_id: ReqId | None, futures: list) -> None:
+    async def finish_shutdown(
+        self, req_id: ReqId | None, futures: list
+    ) -> None:
         """Wait for the servers' 'shutdown' replies, then answer the
         client's 'shutdown' if it had an id.  Server errors and
         timeouts are only logged."""
@@ -1000,7 +977,7 @@ async def run_multiplexer(
         _, pending = await asyncio.wait(
             futures, timeout=SHUTDOWN_REPLY_TIMEOUT_S
         )
-        for proc, future in zip(procs, futures):
+        for proc, future in zip(self.procs, futures):
             if proc.server.dead:
                 continue  # no 'shutdown' for the dead (SPEC-CI §3)
             if future in pending:
@@ -1010,85 +987,58 @@ async def run_multiplexer(
             if is_error:
                 warn(f"Server {proc.name} failed 'shutdown': {payload}")
         if req_id is not None:
-            await _respond_to_client(
+            await self.respond(
                 req_id, outcome(None), "shutdown", forwarded=False
             )
 
-    async def reap_servers() -> None:
+    async def reap_servers(self, stop: asyncio.Event | None) -> None:
         """The reap clock (SPEC-core-protocol §2.4): wait EXIT_GRACE_S
         for every server to exit, then kill the groups still populated.
         Then end the leftover readers, so the session's gather returns
         even if a pipe is held open by a process outside the group."""
-        nonlocal reaped
         if stop is not None and stop.is_set():
             return  # the signal schedule reaps
-        await _wait_exits(procs, EXIT_GRACE_S)
-        await kill_groups(procs)
-        reaped = True
+        await _wait_exits(self.procs, EXIT_GRACE_S)
+        await kill_groups(self.procs)
+        self.reaped = True
         me = asyncio.current_task()
-        others = [t for t in running if t is not me and not t.done()]
+        others = [t for t in self.running if t is not me and not t.done()]
         if others:
             # Normally EOF has arrived; let them log the last lines
             _, pending = await asyncio.wait(others, timeout=TERM_GRACE_S)
             for t in pending:
                 t.cancel()
 
-    def reply_cancelled(req_id: ReqId, method: str) -> bool:
-        """Reply -32800 to REQ_ID, instead of its aggregation timer."""
-        if ag := response_aggregations.get(req_id):
-            ag.dispatched = "cancelled"
-            _forget_aggregation(ag)
-        return _answer(req_id, outcome(REQUEST_CANCELLED_ERROR, True), method)
+    # --- Server death (SPEC-crash-isolation) -----------------------
 
-    def cancel_fallback(req_id: ReqId, method: str) -> None:
-        """Reply -32800 to the cancelled REQ_ID if no server has
-        answered it in time."""
-        if req_id in inflight_requests:
-            warn(f"No reply to cancelled {method} {req_id}; replying -32800")
-            reply_cancelled(req_id, method)
-
-    def _on_hung(proc: InferiorProcess) -> None:
+    def on_hung(self, proc: InferiorProcess) -> None:
         """PROC stopped reading its input.  A secondary's death
         (SPEC-crash-isolation §1, hung row); a hung primary ends the
         session, rc 1."""
-        nonlocal shutting_down, exit_rc, quitting
-        if proc is not procs[0]:
-            on_server_death(proc, "hung: not reading its input")
+        if proc is not self.procs[0]:
+            self.on_server_death(proc, "hung: not reading its input")
             return
         fatal(
             f"server {proc.name} stopped reading its input "
             f"({proc.queued_bytes} bytes queued)"
         )
-        exit_rc = 1
-        shutting_down = True
-        if not quitting and client_task is not None:
-            quitting = True
-            client_task.cancel()
+        self.exit_rc = 1
+        self.shutting_down = True
+        if not self.quitting and self.client_task is not None:
+            self.quitting = True
+            self.client_task.cancel()
 
-    def _on_write_error(proc: InferiorProcess, e: OSError) -> None:
+    def on_write_error(self, proc: InferiorProcess, e: OSError) -> None:
         """Writing to PROC failed: a secondary's death (SPEC-CI §1).  A
         primary's death is still seen by its reader or exit watcher."""
-        if proc is not procs[0]:
-            on_server_death(proc, f"write failed: {e.strerror or e}")
+        if proc is not self.procs[0]:
+            self.on_server_death(proc, f"write failed: {e.strerror or e}")
 
-    for p in procs:
-        p.on_hung = _on_hung
-        p.on_write_error = _on_write_error
-
-    # Cleanup tasks of dead secondaries (SPEC-crash-isolation §2)
-    cleanups: set[asyncio.Task] = set()
-
-    def exited_error(proc: InferiorProcess) -> JSON:
-        return {
-            "code": -32803,
-            "message": f"[rass] {proc.server.label} exited",
-        }
-
-    def on_server_death(proc: InferiorProcess, cause: str) -> None:
+    def on_server_death(self, proc: InferiorProcess, cause: str) -> None:
         """PROC, a secondary, died of CAUSE: mark it dead before any
         await, then clean up in a tracked task (SPEC-CI Code Style)."""
         server = proc.server
-        if server.dead or shutting_down:
+        if server.dead or self.shutting_down:
             return
         server.dead, server.death = True, cause
         # Row 1: nothing more is queued; what is queued is dropped
@@ -1097,80 +1047,78 @@ async def run_multiplexer(
                 proc.queued_bytes -= len(data)
         proc.outq.put_nowait(None)
         # Row 6: its resolve tokens become misses (SPEC-RA §7)
-        logic.resolve_stash.drop_server(server)
+        self.logic.resolve_stash.drop_server(server)
         # Row 7: its commands fail, reaching nobody
-        logic.bury_commands(server)
+        self.logic.bury_commands(server)
         # Row 4: rass's own requests to it fail now, not at the timeout
-        for rid, info in list(rass_request_mapping.items()):
-            if info[0] is proc:
-                del rass_request_mapping[rid]
-                if not info[3].done():
-                    info[3].set_result((True, exited_error(proc)))
-        task = asyncio.ensure_future(cleanup_dead_server(proc))
-        cleanups.add(task)
-        task.add_done_callback(cleanups.discard)
+        for rid, req in list(self.rass_reqs.items()):
+            if req.proc is proc:
+                del self.rass_reqs[rid]
+                if req.future is not None and not req.future.done():
+                    req.future.set_result((True, exited_error(proc)))
+        task = asyncio.ensure_future(self.cleanup_dead_server(proc))
+        self.cleanups.add(task)
+        task.add_done_callback(self.cleanups.discard)
 
-    async def drop_dead_target(ag: AggregationState, proc: InferiorProcess):
+    async def drop_dead_target(self, ag: Req, proc: InferiorProcess):
         """PROC died before answering AG (SPEC-crash-isolation §2 #3):
         wait for the others; else answer with what arrived; else
         -32803."""
         if proc not in ag.outstanding or ag.dispatched or ag.dispatching:
             return  # while dispatching: handled once every target is written
         ag.outstanding.discard(proc)
-        if (info := inflight_requests.get(ag.id)) is not None:
-            info[2].discard(proc)
+        ag.targets.discard(proc)
         debug(outstanding_text(ag))
         if ag.outstanding:
             return
-        _forget_aggregation(ag)
+        self.forget(ag)
         if ag.aggregate:
             ag.dispatched = True
-            await _respond_to_client(ag.id, _reconstruct(ag), ag.method)
+            await self.respond(ag.id, self.reconstruct(ag), ag.method)
             return
         ag.dispatched = "dead"
         label = proc.server.label
         what = f"[rass] {label} exited before answering '{ag.method}'"
-        await _respond_to_client(
-            ag.id, error_reply(REQUEST_FAILED, what), ag.method
-        )
+        await self.respond(ag.id, error_reply(REQUEST_FAILED, what), ag.method)
 
-    async def cleanup_dead_server(proc: InferiorProcess) -> None:
+    async def cleanup_dead_server(self, proc: InferiorProcess) -> None:
         """The cleanup checklist of SPEC-crash-isolation §2."""
         uptime = time.monotonic() - proc.started_at
+        logic, server = self.logic, proc.server
         # Row 3: in-flight requests complete without it
-        for ag in list(response_aggregations.values()):
-            await drop_dead_target(ag, proc)
+        for ag in [r for r in self.inflight.values() if r.aggregating]:
+            await self.drop_dead_target(ag, proc)
         # Row 2: the reaper; its stderr drain ends at EOF
         await _wait_exits([proc], EXIT_GRACE_S)
         await kill_groups([proc])
         report = await exit_report(proc)
         # Row 13: signal (§5), after the drain so the tail is complete
-        await signal_death(proc, uptime)
+        await self.signal_death(proc, uptime)
         warn(report)
         # Row 9: no progress spins forever
-        for token in logic.end_progress(proc.server):
-            await notify_client(
+        for token in logic.end_progress(server):
+            await self.notify_client(
                 "$/progress",
                 {
                     "token": token,
                     "value": {
                         "kind": "end",
-                        "message": f"[rass] {proc.server.label} exited",
+                        "message": f"[rass] {server.label} exited",
                     },
                 },
             )
         # Row 10: its diagnostics leave the aggregated documents
-        await logic.drop_server_diagnostics(proc.server)
+        await logic.drop_server_diagnostics(server)
         # Row 8: only where the client registers dynamically
-        if unregs := logic.drop_registrations(proc.server):
+        if unregs := logic.drop_registrations(server):
             try:
-                await request_client(
+                await self.request_client(
                     "client/unregisterCapability", {"unregisterations": unregs}
                 )
             except asyncio.TimeoutError:
                 pass  # request_client warned
 
-    async def signal_death(proc: InferiorProcess, uptime: float) -> None:
+    async def signal_death(self, proc: InferiorProcess, uptime: float) -> None:
         """Tell the user PROC, a secondary, died (SPEC-CI §5)."""
         what = f"[rass] {proc.server.label} stopped ({proc.server.death})"
         shown = (
@@ -1188,9 +1136,9 @@ async def run_multiplexer(
             ("window/logMessage", logged),
         ):
             warn(text)
-            await notify_client(method, {"type": 2, "message": text})
+            await self.notify_client(method, {"type": 2, "message": text})
 
-    async def fatal_death(proc: InferiorProcess, cause: str) -> None:
+    async def fatal_death(self, proc: InferiorProcess, cause: str) -> None:
         """PROC, the primary, died of CAUSE: tell the user, then the
         session ends: the caller raises ServerCrashed, which stops the
         client reader (SPEC-crash-isolation §4, §5)."""
@@ -1199,119 +1147,105 @@ async def run_multiplexer(
             "rass is exiting so the editor can restart it."
         )
         try:
-            await notify_client(
+            await self.notify_client(
                 "window/showMessage", {"type": 1, "message": text}
             )
         except OSError as e:  # the client is gone too
             debug(f"Can't show the primary's death: {e}")
         error(await exit_report(proc))
 
-    async def handle_client_response(msg: JSON) -> None:
+    # --- The client side -------------------------------------------
+
+    async def handle_client_response(self, msg: JSON) -> None:
         """Route a client response to whoever asked: rass or a server."""
         id = cast(ReqId, msg.get("id"))
-        if info := rass_client_request_mapping.get(id):
-            # This is a response to a rass-originated request to client
-            req_method, req_params, future = info
-            del rass_client_request_mapping[id]
-
-            # Extract the response
-            is_error = "error" in msg
-            response_payload = (
-                msg.get("error") if is_error else msg.get("result")
-            )
-            log_message("r->", msg, req_method)
-
+        is_error = "error" in msg
+        payload = cast(
+            JSON, msg.get("error") if is_error else msg.get("result")
+        )
+        if (req := self.rass_reqs.get(id)) is not None and req.proc is None:
+            # A reply to rass's own request to the client
+            del self.rass_reqs[id]
+            log_message("r->", msg, req.method)
             # Resolve the future (unless its waiter gave up)
-            if not future.done():
-                future.set_result((is_error, cast(JSON, response_payload)))
-
-        elif info := server_request_mapping.get(id):
-            # This is a response to a server request - remap ID and route to correct server
-            original_id, target_proc, req_method, req_params = info
-            del server_request_mapping[id]
-            server_request_remapped.pop((target_proc.server, original_id), None)
-            if target_proc.server.dead:
-                # Its asker is gone (SPEC-crash-isolation §2 #5)
-                debug(
-                    f"reply to {req_method} for dead "
-                    f"{target_proc.server.label} dropped"
-                )
-                return
-
-            # Inform LspLogic
-            is_error = "error" in msg
-            response_payload = (
-                msg.get("error") if is_error else msg.get("result")
-            )
-            await logic.on_client_response(
-                req_method,
-                req_params,
-                cast(JSON, response_payload),
-                is_error,
-                target_proc.server,
-            )
-
-            # Remap ID back to original
-            msg["id"] = original_id
-            if enqueue(target_proc, msg):
-                log_message(f"[{target_proc.name}] s->", msg, req_method)
-        else:
-            # Unknown response, log error
+            if req.future is not None and not req.future.done():
+                req.future.set_result((is_error, payload))
+            return
+        if (req := self.server_reqs.pop(id, None)) is None:
             warn(f"Unknown request for response with id={id}!")
+            return
+        # A reply to a server's request: back to it, under its own id
+        proc = cast(InferiorProcess, req.proc)
+        if proc.server.dead:
+            # Its asker is gone (SPEC-crash-isolation §2 #5)
+            debug(f"reply to {req.method} for dead {proc.server.label} dropped")
+            return
+        await self.logic.on_client_response(
+            req.method, req.params, payload, is_error, proc.server
+        )
+        msg["id"] = req.orig_id
+        if enqueue(proc, msg):
+            log_message(f"[{proc.name}] s->", msg, req.method)
 
-    async def handle_client_cancel(msg: JSON) -> None:
+    async def handle_client_cancel(self, msg: JSON) -> None:
         """'$/cancelRequest' from the client; the logic never sees it."""
-        method = "$/cancelRequest"
         cancelled_id = msg.get("params", {}).get("id")
-        probe = inflight_requests.get(cancelled_id)
-        if not probe:
-            debug(f"{method} for {cancelled_id}, not inflight: ignored")
+        req = self.inflight.get(cancelled_id)
+        if not req:
+            debug(f"$/cancelRequest for {cancelled_id}, not inflight: ignored")
             return
         # Forward the cancel to the targets that have not answered
-        if ag := response_aggregations.get(cancelled_id):
-            send_cancels(ag)
-        if probe[0] in _NON_IDEMPOTENT:
+        if req.aggregating:
+            self.send_cancels(req)
+        if req.method in _NON_IDEMPOTENT:
             # The server may have done the work anyway:
             # relay its reply, whatever it is (D6)
             fallback = asyncio.get_running_loop().call_later(
-                logic.get_aggregation_timeout_ms(probe[0]) / 1000.0,
-                cancel_fallback,
+                self.logic.get_aggregation_timeout_ms(req.method) / 1000.0,
+                self.cancel_fallback,
                 cancelled_id,
-                probe[0],
+                req.method,
             )
-            if ag is not None:
-                ag.fallback = fallback
-        else:
-            # Late replies to it are dropped
-            if reply_cancelled(cancelled_id, probe[0]):
-                await client_writer.drain()
+            if req.aggregating:
+                req.fallback = fallback
+        # Late replies to it are dropped
+        elif self.reply_cancelled(cancelled_id, req.method):
+            await self.writer.drain()
 
     async def read_client_messages(
-        dispatch_q: 'asyncio.Queue[JSON | None]',
-    ) -> None:
+        self, dispatch_q: 'asyncio.Queue[JSON | None]'
+    ):
         """Read client frames.  Responses are routed here; everything
         else goes to the dispatcher, in order.  None marks the end."""
         try:
             while True:
                 try:
-                    msg = await read_lsp_message(client_reader)
+                    msg = await read_lsp_message(self.reader)
                 except ParseError as e:
-                    await answer_error(PARSE_ERROR, str(e))
+                    await self.answer_error(PARSE_ERROR, str(e))
                     continue
                 if msg is None:
                     break
                 kind = client_message_kind(msg)
                 if kind == "invalid":
-                    await answer_invalid(msg)
+                    # §8.2
+                    what = f"invalid message: {str(msg)[:200]}"
+                    await self.answer_error(INVALID_REQUEST, what)
                     continue
                 if kind == "null-response":
                     warn(f"Dropping a client response with id null: {msg}")
                     continue
                 if kind == "response":
-                    await handle_client_response(msg)
+                    await self.handle_client_response(msg)
                     continue
-                if pre_initialize is not None and msg["method"] == "initialize":
-                    await flush_pre_initialize()
+                if (
+                    self.pre_initialize is not None
+                    and msg["method"] == "initialize"
+                ):
+                    # Send what waited for the client's 'initialize'
+                    held, self.pre_initialize = self.pre_initialize, None
+                    for method, payload in held:
+                        await self.notify_client(method, payload)
                 dispatch_q.put_nowait(msg)
         except FramingError as e:
             # Can't resynchronize: end as on EOF (§8.3)
@@ -1321,23 +1255,10 @@ async def run_multiplexer(
         finally:
             dispatch_q.put_nowait(None)
 
-    async def flush_pre_initialize() -> None:
-        """The client's 'initialize' was just read: send what waited."""
-        nonlocal pre_initialize
-        held, pre_initialize = pre_initialize or [], None
-        for method, payload in held:
-            await notify_client(method, payload)
-
-    async def answer_invalid(msg: object) -> None:
-        """Answer an invalid client message -32600 (§8.2)."""
-        await answer_error(
-            INVALID_REQUEST, f"invalid message: {str(msg)[:200]}"
-        )
-
-    async def answer_error(code: int, what: str) -> None:
+    async def answer_error(self, code: int, what: str) -> None:
         """Answer a client message that has no usable id (§8.1, §8.2)."""
         warn(f"Client sent a bad message: {what}")
-        await _send_to_client(
+        await self.send_client(
             {
                 "jsonrpc": "2.0",
                 "id": None,
@@ -1346,46 +1267,32 @@ async def run_multiplexer(
             "invalid",
         )
 
-    async def until_eof(q: asyncio.Queue[JSON | None]) -> None:
-        """Drop client messages (after 'exit') until EOF."""
-        while (await q.get()) is not None:
-            pass
-
     async def dispatch_client_message(
-        msg: JSON, method: str, id: object
+        self, msg: JSON, method: str, id: object
     ) -> None:
         """Hand a client notification or request to the logic."""
+        log_message("-->", msg, method)
         if id is None:
             # Notification.  A cancel follows its request here.
-            log_message("-->", msg, method)
             if method == "$/cancelRequest":
-                await handle_client_cancel(msg)
+                await self.handle_client_cancel(msg)
             else:
-                await logic.on_client_notification(
+                await self.logic.on_client_notification(
                     method, msg.get("params", {})
                 )
             return
-        # Client request
+        # Track every request at once, so $/cancelRequest and the
+        # exactly-once check work for DirectResponse ones too
         id = cast(ReqId, id)
-        log_message("-->", msg, method)
-        params = msg.get("params")
-
-        # Track ALL requests immediately (even DirectResponse ones)
-        # This allows $/cancelRequest to work uniformly
-        inflight_requests[id] = (
-            method,
-            cast(JSON, params),
-            set(),  # Will be updated by handler if forwarded to servers
-        )
-
+        req = self.inflight[id] = Req(id, method, msg.get("params"))
         # Inline, so later messages reach every server after it
-        await handle_client_request(id, method, params)
+        await self.handle_client_request(req)
 
-    async def handle_client_messages():
+    async def handle_client_messages(self, stop: asyncio.Event | None):
         """Dispatch client messages in order, then close and reap."""
-        nonlocal shutting_down, exit_rc
+        procs = self.procs
         dispatch_q: asyncio.Queue[JSON | None] = asyncio.Queue()
-        reader = asyncio.ensure_future(read_client_messages(dispatch_q))
+        reader = asyncio.ensure_future(self.read_client_messages(dispatch_q))
         try:
             while (msg := await dispatch_q.get()) is not None:
                 # The reader queues only valid requests and notifications
@@ -1398,20 +1305,21 @@ async def run_multiplexer(
                 # 'shutdown'.
                 if method == "shutdown":
                     log_message("-->", msg, method)
-                    shutting_down = True
-                    futures = [send_shutdown(p) for p in procs]
-                    asyncio.create_task(finish_shutdown(id, futures))
+                    self.shutting_down = True
+                    futures = [self.send_shutdown(p) for p in procs]
+                    asyncio.create_task(self.finish_shutdown(id, futures))
                     continue
                 if method == "exit":
                     log_message("-->", msg, method)
-                    exit_rc = 0 if shutdown_sent else 1
-                    shutting_down = True
+                    sent = any(p.shutdown is not None for p in procs)
+                    self.exit_rc = 0 if sent else 1
+                    self.shutting_down = True
                     # Each server's 'exit' waits for its own 'shutdown'
                     # reply; then stop reading the client.  Client EOF
                     # meanwhile ends the hold: every 'exit' goes now,
                     # and the reap clock starts (§2.3)
-                    held = asyncio.gather(*(send_exit(p) for p in procs))
-                    eof = asyncio.ensure_future(until_eof(dispatch_q))
+                    held = asyncio.gather(*(self.send_exit(p) for p in procs))
+                    eof = asyncio.ensure_future(_until_eof(dispatch_q))
                     await asyncio.wait(
                         [held, eof], return_when=asyncio.FIRST_COMPLETED
                     )
@@ -1421,16 +1329,16 @@ async def run_multiplexer(
                         held.cancel()
                     await asyncio.gather(held, eof, return_exceptions=True)
                     for p in procs:
-                        enqueue_exit(p)
+                        self.enqueue_exit(p)
                     break
 
-                if shutting_down:
+                if self.shutting_down:
                     # After 'shutdown' (§2.2): requests are refused;
                     # notifications are dropped, except a cancel for a
                     # request still inflight
                     log_message("-->", msg, method)
                     if id is not None:
-                        await _respond_to_client(
+                        await self.respond(
                             cast(ReqId, id),
                             error_reply(
                                 INVALID_REQUEST, "[rass] request after shutdown"
@@ -1439,13 +1347,13 @@ async def run_multiplexer(
                             forwarded=False,
                         )
                     elif method == "$/cancelRequest":
-                        await handle_client_cancel(msg)
+                        await self.handle_client_cancel(msg)
                     else:
                         debug(f"Dropping {method}: after shutdown")
                     continue
 
                 try:
-                    await dispatch_client_message(msg, method, id)
+                    await self.dispatch_client_message(msg, method, id)
                 except Exception as e:  # noqa: BLE001 (a hook bug, §8.4)
                     error(
                         f"Error handling client {method}: {e}\n"
@@ -1453,21 +1361,21 @@ async def run_multiplexer(
                     )
                     if id is not None:
                         # Unless something already answered it
-                        await _respond_to_client(
+                        await self.respond(
                             cast(ReqId, id),
                             error_reply(INTERNAL_ERROR, f"[rass] {e}"),
                             method,
                         )
 
         except asyncio.CancelledError:
-            if not quitting:
+            if not self.quitting:
                 raise
         except Exception as e:  # noqa: BLE001 (log it, then clean up)
             error(f"Error handling client messages: {e}")
         finally:
             # The client is gone (exit, EOF or error): the servers'
             # exits from here on are expected, not crashes
-            shutting_down = True
+            self.shutting_down = True
             # No more client messages after 'exit'
             reader.cancel()
             await asyncio.gather(reader, return_exceptions=True)
@@ -1476,133 +1384,120 @@ async def run_multiplexer(
             # stopped reading would block us forever.
             for p in procs:
                 close_stdin(p)
-            await reap_servers()
+            await self.reap_servers(stop)
 
-    async def handle_server_message(proc: InferiorProcess, msg: JSON):
+    # --- The server side -------------------------------------------
+
+    async def handle_server_message(self, proc: InferiorProcess, msg: JSON):
         """Route one message from PROC to the client or the logic."""
-        nonlocal next_remapped_id
-        # Distinguish message types.  Notifications won't have
-        # id's, responses won't have method, requests will have both.
+        logic = self.logic
+        # Notifications have no id, responses no method, requests both
         req_id = msg.get("id")
         method = msg.get("method")
 
-        # Server request: has both method and id
         if method and req_id is not None:
+            # A server request
             log_message(f"[{proc.name}] <-s", msg, method)
-            # Handle server request
             params = msg.get("params", {})
-            direct_response = await logic.on_server_request(
+            direct = await logic.on_server_request(
                 method, cast(JSON, params), proc.server
             )
-
-            # Check if we should respond immediately without forwarding
-            if direct_response:
-                response_msg = {
+            if direct:
+                # Answered without the client
+                response = {
                     "jsonrpc": "2.0",
                     "id": req_id,
-                    **outcome(
-                        direct_response.payload, direct_response.is_error
-                    ),
+                    **outcome(direct.payload, direct.is_error),
                 }
-                if enqueue(proc, response_msg):
-                    log_message(f"[{proc.name}] s->", response_msg, method)
+                if enqueue(proc, response):
+                    log_message(f"[{proc.name}] s->", response, method)
                 return
-
-            # This is a request from server to client - remap ID
-            remapped_id = next_remapped_id
-            next_remapped_id += 1
-            server_request_mapping[remapped_id] = (
-                req_id,
-                proc,
-                method,
-                cast(JSON, params),
+            # To the client, under an id of rass's
+            remapped_id = next(self.remapped_ids)
+            self.server_reqs[remapped_id] = Req(
+                remapped_id, method, params, proc=proc, orig_id=req_id
             )
-            server_request_remapped[(proc.server, req_id)] = remapped_id
-
-            # Forward to client with remapped ID
             remapped_msg = msg.copy()
             remapped_msg["id"] = remapped_id
-            await _send_to_client(remapped_msg, method, "<-s")
+            await self.send_client(remapped_msg, method, "<-s")
             return
 
         if method == "$/cancelRequest" and req_id is None:
             # The server cancels its own request: use the client's id
+            # (SPEC-core-protocol §4.3)
             params = msg.get("params")
             params = params if isinstance(params, dict) else {}
             orig = params.get("id")
-            key = (proc.server, cast(ReqId, orig))
-            if (
-                isinstance(orig, (int, str))
-                and (remapped := server_request_remapped.get(key)) is not None
-            ):
+            remapped = None
+            if isinstance(orig, (int, str)):
+                remapped = next(
+                    (
+                        rid
+                        for rid, r in reversed(self.server_reqs.items())
+                        if r.proc is proc and r.orig_id == orig
+                    ),
+                    None,
+                )
+            if remapped is not None:
                 log_message(f"[{proc.name}] <--", msg, method)
-                await _send_to_client(
+                await self.send_client(
                     notification(method, {**params, "id": remapped}), method
                 )
             else:
                 debug(f"[{proc.name}] dropping $/cancelRequest for {orig!r}")
             return
 
-        if method is None:
-            req_id = cast(ReqId, req_id)
-            # Check if this is a response to a rass-originated request
-            if rass_info := rass_request_mapping.get(req_id):
-                _, rass_method, _, future = rass_info
-                del rass_request_mapping[req_id]
-
-                is_error = "error" in msg
-                payload = (
-                    msg.get("error", {}) if is_error else msg.get("result", {})
-                )
-                log_message(f"[{proc.name}] <-r", msg, rass_method)
-
-                # Resolve the future (unless its waiter gave up)
-                if not future.done():
-                    future.set_result((is_error, cast(JSON, payload)))
-                return
-
-            # Client-originated-request, do forwarding/aggregation
-            request_info = inflight_requests.get(req_id)
-            if not request_info:
-                log(f"Dropping response to unknown/cancelled {req_id}")
-                return
-            method, req_params, responders = request_info
-            is_error = "error" in msg
-            payload = (
-                msg.get("error", {}) if is_error else msg.get("result", {})
-            )
-            log_message(f"[{proc.name}] <--", msg, method)
-            await logic.on_server_response(
-                method,
-                req_params,
-                cast(JSON, payload),
-                is_error,
-                proc.server,
-            )
-            item = PayloadItem(payload, proc.server, is_error)
-
-            ag = response_aggregations.get(req_id)
-            if ag is None:
-                # No state (not expected): relay it as is
-                await _respond_to_client(req_id, msg, method)
-                return
-            # A single target's reply goes through process_responses
-            # too (SPEC-RA §6); an error stays byte-identical
-            if len(responders) == 1:
-                record_reply(ag, proc, item)
-                debug(outstanding_text(ag))
-                await _respond_to_client(req_id, _reconstruct(ag), method)
-                return
-            await _continue_aggregation(item, ag)
-        else:
-            # Server notification - let logic layer handle it
+        if method is not None:
+            # A server notification: the logic handles it
             log_message(f"[{proc.name}] <--", msg, method)
             payload = msg.get("params", {})
             await logic.on_server_notification(
                 method, cast(JSON, payload), proc.server
             )
+            return
 
-    async def handler_failed(proc: InferiorProcess, msg: JSON, e: Exception):
+        req_id = cast(ReqId, req_id)
+        is_error = "error" in msg
+        payload = cast(
+            JSON, msg.get("error", {}) if is_error else msg.get("result", {})
+        )
+        if (
+            req := self.rass_reqs.get(req_id)
+        ) is not None and req.proc is not None:
+            # A reply to rass's own request
+            del self.rass_reqs[req_id]
+            log_message(f"[{proc.name}] <-r", msg, req.method)
+            # Resolve the future (unless its waiter gave up)
+            if req.future is not None and not req.future.done():
+                req.future.set_result((is_error, payload))
+            return
+
+        # A reply to a forwarded client request
+        if (req := self.inflight.get(req_id)) is None:
+            log(f"Dropping response to unknown/cancelled {req_id}")
+            return
+        method = req.method
+        log_message(f"[{proc.name}] <--", msg, method)
+        await logic.on_server_response(
+            method, req.params, payload, is_error, proc.server
+        )
+        item = PayloadItem(payload, proc.server, is_error)
+        if not req.aggregating:
+            # No state (not expected): relay it as is
+            await self.respond(req_id, msg, method)
+            return
+        # A single target's reply goes through process_responses
+        # too (SPEC-RA §6); an error stays byte-identical
+        if len(req.targets) == 1:
+            record_reply(req, proc, item)
+            debug(outstanding_text(req))
+            await self.respond(req_id, self.reconstruct(req), method)
+            return
+        await self.continue_aggregation(item, req)
+
+    async def handler_failed(
+        self, proc: InferiorProcess, msg: JSON, e: Exception
+    ):
         """A hook raised while handling MSG from PROC: log it, drop MSG,
         and answer the client request MSG replies to (SPEC-core-protocol
         §1.6).  Never a server death."""
@@ -1613,17 +1508,28 @@ async def run_multiplexer(
         debug(traceback.format_exc())
         if method is not None or req_id is None:
             return
-        if (info := inflight_requests.get(cast(ReqId, req_id))) is None:
+        if (req := self.inflight.get(cast(ReqId, req_id))) is None:
             return
-        await _respond_to_client(
+        await self.respond(
             cast(ReqId, req_id),
             error_reply(
                 INTERNAL_ERROR, f"rass: error handling {proc.name}'s reply: {e}"
             ),
-            info[0],
+            req.method,
         )
 
-    async def handle_server_messages(proc: InferiorProcess):
+    def stdout_eof(self, proc: InferiorProcess) -> None:
+        """PROC's stdout hit EOF: no reply will come, so its 'shutdown'
+        is answered now rather than at the timeout."""
+        proc.eof_seen.set()
+        proc.stdout_closed = True
+        for rid, req in list(self.rass_reqs.items()):
+            if req.proc is proc and req.method == "shutdown":
+                del self.rass_reqs[rid]
+                if req.future is not None and not req.future.done():
+                    req.future.set_result((True, _SERVER_EXITED))
+
+    async def handle_server_messages(self, proc: InferiorProcess):
         """Read from a server and route back to client."""
         framing: str | None = None
         try:
@@ -1640,26 +1546,16 @@ async def run_multiplexer(
                     warn(f"[{proc.name}] dropping a message: {e}")
                     continue
                 if msg is None:
-                    eof_seen[proc].set()
-                    # No reply will come: don't wait out the timeout
-                    stdout_closed.add(proc)
-                    for rid, info in list(rass_request_mapping.items()):
-                        if info[0] is proc and info[1] == "shutdown":
-                            del rass_request_mapping[rid]
-                            if not info[3].done():
-                                info[3].set_result((True, _SERVER_EXITED))
+                    self.stdout_eof(proc)
                     # Server died - check if this was expected
-                    if not shutting_down:
+                    if not self.shutting_down:
                         crashed = await death_of(proc.name, proc.process)
-                        if proc is procs[0]:
-                            await fatal_death(
-                                proc, framing or death_cause(crashed.returncode)
-                            )
+                        cause = framing or death_cause(crashed.returncode)
+                        if proc is self.procs[0]:
+                            await self.fatal_death(proc, cause)
                             raise crashed
                         # A secondary: the session goes on (SPEC-CI §1)
-                        on_server_death(
-                            proc, framing or death_cause(crashed.returncode)
-                        )
+                        self.on_server_death(proc, cause)
                     break
                 if not isinstance(msg, dict):
                     warn(
@@ -1668,9 +1564,9 @@ async def run_multiplexer(
                     continue
 
                 try:
-                    await handle_server_message(proc, msg)
+                    await self.handle_server_message(proc, msg)
                 except Exception as e:  # noqa: BLE001 (a hook bug)
-                    await handler_failed(proc, msg, e)
+                    await self.handler_failed(proc, msg, e)
 
         except ServerCrashed:
             # Propagate to run_multiplexer's caller
@@ -1679,91 +1575,102 @@ async def run_multiplexer(
             error(f"Error handling messages from {proc.name}: {e}")
             print(traceback.format_exc(), file=sys.stderr)
 
-    async def watch_exit(proc: InferiorProcess) -> None:
+    async def watch_exit(self, proc: InferiorProcess) -> None:
         """The process-exit watcher (SPEC-crash-isolation §1, C-9).  The
         reader gets EOF_GRACE_S to reach EOF, so replies written before
         the exit are delivered; then the exit is the death."""
         rc = await proc.process.wait()
         try:
-            await asyncio.wait_for(eof_seen[proc].wait(), EOF_GRACE_S)
+            await asyncio.wait_for(proc.eof_seen.wait(), EOF_GRACE_S)
             return  # the reader saw EOF and handles it
         except asyncio.TimeoutError:
             pass
-        if shutting_down or proc.server.dead:
+        if self.shutting_down or proc.server.dead:
             return
         debug(f"[{proc.name}] exited, but its stdout is still open")
-        if proc is procs[0]:
-            await fatal_death(proc, death_cause(rc))
+        if proc is self.procs[0]:
+            await self.fatal_death(proc, death_cause(rc))
             raise ServerCrashed(proc.name, rc)
-        on_server_death(proc, death_cause(rc))
+        self.on_server_death(proc, death_cause(rc))
 
-    # Create all tasks
-    tasks = [handle_client_messages()]
-
-    async def until_reaped(coro) -> None:
+    async def until_reaped(self, coro) -> None:
         """Run CORO; a cancel from reap_servers ends it quietly."""
         try:
             await coro
         except asyncio.CancelledError:
-            if not reaped:
+            if not self.reaped:
                 raise
 
-    for p in procs:
-        tasks.append(until_reaped(handle_server_messages(p)))
-        tasks.append(until_reaped(watch_exit(p)))
+    # --- The session -----------------------------------------------
 
-    running = [asyncio.ensure_future(t) for t in tasks]
-    client_task = running[0]
-    writers = []
-    for p in procs:
-        p.writer_task = asyncio.ensure_future(server_writer(p))
-        writers.append(p.writer_task)
-    for p in procs:
-        if p.stderr_mode == 'inherit':
-            continue  # the editor drains it
-        # Forward stderr, or just drain it; the ring is kept either way
-        p.stderr_task = asyncio.ensure_future(
-            until_reaped(drain_stderr(p.stderr, p.name, p.stderr_mode, p.ring))
-        )
-        running.append(p.stderr_task)
-    session = asyncio.gather(*running)
-    stopped = asyncio.ensure_future(stop.wait()) if stop else None
-    try:
-        if stopped is not None:
-            await asyncio.wait(
-                [session, stopped], return_when=asyncio.FIRST_COMPLETED
+    async def run(self, stop: asyncio.Event | None) -> int:
+        """Serve the client until it leaves, or STOP is set; return the
+        exit code.  ServerCrashed from a dead primary propagates."""
+        procs = self.procs
+        tasks = [self.handle_client_messages(stop)]
+        for p in procs:
+            tasks.append(self.until_reaped(self.handle_server_messages(p)))
+            tasks.append(self.until_reaped(self.watch_exit(p)))
+        running = self.running = [asyncio.ensure_future(t) for t in tasks]
+        self.client_task = running[0]
+        writers = []
+        for p in procs:
+            p.writer_task = asyncio.ensure_future(server_writer(p))
+            writers.append(p.writer_task)
+        for p in procs:
+            if p.stderr_mode == 'inherit':
+                continue  # the editor drains it
+            # Forward stderr, or just drain it; the ring is kept either way
+            p.stderr_task = asyncio.ensure_future(
+                self.until_reaped(
+                    drain_stderr(p.stderr, p.name, p.stderr_mode, p.ring)
+                )
             )
-        if stopped is not None and stopped.done() and not session.done():
-            # A signal, even mid-reap: the collapsed schedule wins
-            log("Signal received, stopping the servers")
-            await signal_schedule()
-            reaped = True
+            running.append(p.stderr_task)
+        session = asyncio.gather(*running)
+        stopped = asyncio.ensure_future(stop.wait()) if stop else None
+        try:
+            if stopped is not None:
+                await asyncio.wait(
+                    [session, stopped], return_when=asyncio.FIRST_COMPLETED
+                )
+            if stopped is not None and stopped.done() and not session.done():
+                # A signal, even mid-reap: the collapsed schedule wins
+                log("Signal received, stopping the servers")
+                await self.signal_schedule()
+                self.reaped = True
+                for t in running:
+                    t.cancel()
+                await asyncio.gather(session, return_exceptions=True)
+            else:
+                await session
+        except ServerCrashed:
+            # Stop the rest; the client handler's cleanup closes every
+            # server's stdin and reaps them.
             for t in running:
                 t.cancel()
-            await asyncio.gather(session, return_exceptions=True)
-        else:
-            await session
-    except ServerCrashed:
-        # Stop the rest; the client handler's cleanup closes every
-        # server's stdin and reaps them.
-        for t in running:
-            t.cancel()
-        await asyncio.gather(*running, return_exceptions=True)
-        raise
-    finally:
-        if stopped is not None:
-            stopped.cancel()
-        # Dead servers' cleanups end with the session
-        await asyncio.gather(*cleanups, return_exceptions=True)
-        # A writer stuck on a server that never read is done with too
-        for t in writers:
-            t.cancel()
-        await asyncio.gather(*writers, return_exceptions=True)
+            await asyncio.gather(*running, return_exceptions=True)
+            raise
+        finally:
+            if stopped is not None:
+                stopped.cancel()
+            # Dead servers' cleanups end with the session
+            await asyncio.gather(*self.cleanups, return_exceptions=True)
+            # A writer stuck on a server that never read is done with too
+            for t in writers:
+                t.cancel()
+            await asyncio.gather(*writers, return_exceptions=True)
 
-    # Servers are reaped by now; collect their statuses.  Bounded:
-    # wait() also waits for the pipes, which a process that left the
-    # group may hold
-    await _wait_exits(procs, TERM_GRACE_S)
-    flush_logs()
+        # Servers are reaped by now; collect their statuses.  Bounded:
+        # wait() also waits for the pipes, which a process that left the
+        # group may hold
+        await _wait_exits(procs, TERM_GRACE_S)
+        flush_logs()
 
-    return exit_rc
+        return self.exit_rc
+
+
+async def _until_eof(q: 'asyncio.Queue[JSON | None]') -> None:
+    """Drop client messages (after 'exit') until EOF."""
+    while (await q.get()) is not None:
+        pass
