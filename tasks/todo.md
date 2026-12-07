@@ -4096,6 +4096,6 @@ On 3.10, a `rass.toml` that exists produces a warning and the run continues with
 ## Task GC-7 (optional, needs user approval): Migrate the user's config to `rass.toml`
 **Description:** **USER GATE.** Back up `~/.config/rassumfrassum` first. Write `rass.toml` with Mason's `bin` in `PATH.prepend`, and drop the `[env] PATH.prepend` lines from the `kate-*.toml` presets. `kate-vue.py` keeps `path_prepend`, or drops it too once the global config covers it.
 **Acceptance criteria:**
-- [ ] `rass check --client kate --env-from-systemd kate-<x>` gives the same argv and resolved executables as before, and `rass check -- pyrefly lsp` finds Mason's pyrefly.
+- [x] `rass check --client kate --env-from-systemd kate-<x>` gives the same argv and resolved executables as before, and `rass check -- pyrefly lsp` finds Mason's pyrefly. Approved and applied 2026-12-07 (backup ~/.cache/rass-work/migrate/config-backup-2026-12-07): rass.toml holds the Mason PATH.prepend; the four kate-*.toml lost their [env] block, kate-vue.py its path_prepend. All five kate presets exit 0 under --env-from-systemd with Kate settings, same servers; `rass check -- pyrefly lsp` finds Mason pyrefly 1.5.0.
 **Dependencies:** GC-END, user approval.
 **Scope:** XS
