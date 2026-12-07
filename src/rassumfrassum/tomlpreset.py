@@ -9,7 +9,8 @@ import difflib
 import os
 import re
 import tomllib
-from typing import Any, TypeVar
+from dataclasses import dataclass
+from typing import Any
 
 from .docfilter import check_aliases
 from .preset import Preset, _apply_path_prepend, resolve_logic_class
@@ -18,27 +19,60 @@ from .serverspec import SpecError, normalize_servers
 
 VERSION = 1
 
-# Top-level keys (spec SPEC-toml-presets §1).
-TOP_KEYS = (
-    'version',
-    'servers',
-    'env',
-    'logic_class',
-    'routes',
-    'language_aliases',
-)
-
-# Keys of one `[[servers]]` table, and their checkers' expected types.
-SERVER_KEYS = ('name', 'cmd', 'env', 'cwd', 'optional')
-# Owned by doc-filters; passed through to its validators.
-SERVER_OWNER_KEYS = ('languages', 'documents', 'exclude', 'diagnostics')
-
 _PLACEHOLDER = re.compile(r'\$\{([^}]*)\}')
 _ENV_REF = re.compile(r'env:([A-Za-z_][A-Za-z0-9_]*)')
 
 _POSITION = re.compile(
     r'\s*\(at (?:line (\d+), column (\d+)|end of document)\)$'
 )
+
+
+# The schema language (SPEC-toml-presets §1, SPEC-global-config §2):
+#   a type (str, bool, int, dict)  a value of that type
+#   Typed(type, what)              the same, described as WHAT in errors
+#   EXPANDED                       a string; `~` and ${env:NAME} expanded
+#   OWNER                          anything: its owner's validator checks it
+#   [shape]                        a list of SHAPE
+#   {str: shape}                   a table with any keys, values SHAPE
+#   Table(...)                     a table with only the listed keys
+#   Reject(msg)                    a key that is always an error
+EXPANDED = 'expanded string'
+OWNER = 'owner-validated'
+
+
+@dataclass(frozen=True)
+class Typed:
+    type: type
+    what: str
+
+
+@dataclass(frozen=True)
+class Reject:
+    msg: str
+
+
+@dataclass(frozen=True)
+class Table:
+    keys: dict[str, Any]
+    # (type, text): TEXT ends the error when the value is a TYPE instead
+    hint: tuple[type, str] | None = None
+    # replaces the did-you-mean message for an unknown key
+    unknown: str | None = None
+
+
+_KINDS = {
+    bool: 'a boolean',
+    int: 'an integer',
+    float: 'a float',
+    str: 'a string',
+    list: 'a list',
+    dict: 'a table',
+}
+
+
+def _kind(value: Any) -> str:
+    """VALUE's TOML type, with an article."""
+    return _KINDS.get(type(value), 'a date/time')
 
 
 def unknown_key(where: str, key: str, allowed) -> SpecError:
@@ -49,76 +83,113 @@ def unknown_key(where: str, key: str, allowed) -> SpecError:
     return SpecError(msg)
 
 
-def _kind(value: Any) -> str:
-    """VALUE's TOML type, with an article."""
-    if isinstance(value, bool):
-        return 'a boolean'
-    if isinstance(value, int):
-        return 'an integer'
-    if isinstance(value, float):
-        return 'a float'
-    if isinstance(value, str):
-        return 'a string'
-    if isinstance(value, list):
-        return 'a list'
-    if isinstance(value, dict):
-        return 'a table'
-    return 'a date/time'
-
-
-_T = TypeVar('_T')
-
-
-def _expect(
-    where: str, value: Any, want: type[_T], what: str, hint: str = ''
-) -> _T:
-    """VALUE if it is a WANT (described as WHAT), else raise at WHERE."""
+def _expect(where: str, value: Any, want: type, what: str, hint: str = ''):
     if not isinstance(value, want):
         raise SpecError(f'{where}: expected {what}, got {_kind(value)}{hint}')
     return value
 
 
-def _expect_strings(where: str, value: Any) -> None:
-    """Raise unless VALUE is a list of strings."""
-    hint = ' (use a list)' if isinstance(value, str) else ''
-    items = _expect(where, value, list, 'a list of strings', hint)
-    for i, item in enumerate(items):
-        _expect(f'{where}[{i}]', item, str, 'a string')
+def _walk(value: Any, shape: Any, at: str, expand: bool) -> Any:
+    """VALUE checked against SHAPE at key path AT; EXPANDED leaves are
+    expanded if EXPAND.  The first problem raises SpecError."""
+    if shape is OWNER:
+        return value
+    if shape is EXPANDED:
+        _expect(at, value, str, 'a string')
+        return _expand(at, value) if expand else value
+    if isinstance(shape, Typed):
+        return _expect(at, value, shape.type, shape.what)
+    if isinstance(shape, list):
+        strings = shape[0] in (str, EXPANDED)
+        what = 'a list of strings' if strings else 'a list of tables'
+        hint = ' (use a list)' if strings and isinstance(value, str) else ''
+        _expect(at, value, list, what, hint)
+        return [
+            _walk(v, shape[0], f'{at}[{i}]', expand)
+            for i, v in enumerate(value)
+        ]
+    if isinstance(shape, dict):
+        _expect(at, value, dict, 'a table')
+        return {
+            k: _walk(v, shape[str], f'{at}.{k}', expand)
+            for k, v in value.items()
+        }
+    if isinstance(shape, Table):
+        return _walk_table(value, shape, at, expand)
+    return _expect(at, value, shape, _KINDS[shape])
 
 
-def _check_server(where: str, entry: Any) -> None:
-    hint = ' (use { cmd = [...] })' if isinstance(entry, list) else ''
-    table = _expect(where, entry, dict, 'a table', hint)
-    for key, value in table.items():
-        at = f'{where}.{key}'
-        if key == 'cmd':
-            _expect_strings(at, value)
-        elif key in ('name', 'cwd'):
-            _expect(at, value, str, 'a string')
-        elif key == 'optional':
-            _expect(at, value, bool, 'a boolean')
-        elif key == 'env':
-            env = _expect(at, value, dict, 'a table')
-            for k, v in env.items():
-                _expect(f'{at}.{k}', v, str, 'a string')
-        elif key not in SERVER_OWNER_KEYS:
-            raise unknown_key(at, key, SERVER_KEYS)
-
-
-def _check_env(env: Any) -> None:
-    table = _expect('env', env, dict, 'a table')
-    for key, value in table.items():
-        if key != 'PATH':
-            raise SpecError(
-                f'env.{key}: unknown key; [env] only holds PATH '
-                "(use servers[].env for a server's environment)"
+def _walk_table(value: Any, shape: Table, at: str, expand: bool) -> Any:
+    """Unknown and rejected keys first, in file order; then the values,
+    in schema order.  The result keeps the file's key order."""
+    hint = ''
+    if shape.hint and isinstance(value, shape.hint[0]):
+        hint = shape.hint[1]
+    _expect(at, value, dict, 'a table', hint)
+    sub = {k: f'{at}.{k}' if at else k for k in value}
+    for k in value:
+        if isinstance(rule := shape.keys.get(k), Reject):
+            raise SpecError(f'{sub[k]}: {rule.msg}')
+        if k not in shape.keys:
+            if shape.unknown:
+                raise SpecError(f'{sub[k]}: {shape.unknown}')
+            # keys owned elsewhere are allowed, never suggested
+            raise unknown_key(
+                sub[k],
+                k,
+                [
+                    n
+                    for n, r in shape.keys.items()
+                    if not isinstance(r, Reject) and r is not OWNER
+                ],
             )
-        hint = ' (use PATH.prepend = [...])' if isinstance(value, str) else ''
-        path = _expect('env.PATH', value, dict, 'a table', hint)
-        for k, v in path.items():
-            if k != 'prepend':
-                raise unknown_key(f'env.PATH.{k}', k, ['prepend'])
-            _expect_strings('env.PATH.prepend', v)
+    out = {
+        k: _walk(value[k], rule, sub[k], expand)
+        for k, rule in shape.keys.items()
+        if k in value
+    }
+    return {k: out[k] for k in value}
+
+
+def env_schema(path_keys: tuple[str, ...], note: str = '') -> Table:
+    """`[env]`: only PATH, a table of lists PATH_KEYS."""
+    path = Table(
+        {k: [EXPANDED] for k in path_keys},
+        hint=(str, ' (use PATH.prepend = [...])'),
+    )
+    return Table(
+        {'PATH': path}, unknown=f'unknown key; [env] only holds PATH{note}'
+    )
+
+
+SERVER = Table(
+    {
+        'name': str,
+        'cmd': [EXPANDED],
+        'env': {str: EXPANDED},
+        'cwd': EXPANDED,
+        'optional': bool,
+        # doc-filters' keys
+        'languages': OWNER,
+        'documents': OWNER,
+        'exclude': OWNER,
+        'diagnostics': OWNER,
+    },
+    hint=(list, ' (use { cmd = [...] })'),
+)
+
+PRESET = Table(
+    {
+        'version': int,  # checked by load_table
+        'servers': [SERVER],
+        'env': env_schema(
+            ('prepend',), " (use servers[].env for a server's environment)"
+        ),
+        'routes': dict,
+        'language_aliases': dict,
+        'logic_class': Typed(str, 'a string (a dotted name)'),
+    }
+)
 
 
 def _expand(where: str, s: str) -> str:
@@ -140,29 +211,6 @@ def _expand(where: str, s: str) -> str:
     if s == '~' or s.startswith('~/'):
         return os.path.expanduser('~') + _PLACEHOLDER.sub(env, s[1:])
     return _PLACEHOLDER.sub(env, s)
-
-
-def _expand_all(data: dict[str, Any]) -> None:
-    """Expand, in place, exactly cmd[*], cwd, env values, PATH.prepend[*]."""
-    for i, server in enumerate(data.get('servers', [])):
-        at = f'servers[{i}]'
-        if 'cmd' in server:
-            server['cmd'] = [
-                _expand(f'{at}.cmd[{j}]', a)
-                for j, a in enumerate(server['cmd'])
-            ]
-        if 'cwd' in server:
-            server['cwd'] = _expand(f'{at}.cwd', server['cwd'])
-        if 'env' in server:
-            server['env'] = {
-                k: _expand(f'{at}.env.{k}', v) for k, v in server['env'].items()
-            }
-    path = data.get('env', {}).get('PATH', {})
-    if 'prepend' in path:
-        path['prepend'] = [
-            _expand(f'env.PATH.prepend[{j}]', d)
-            for j, d in enumerate(path['prepend'])
-        ]
 
 
 def _syntax_error(path: str, text: str, e: Exception) -> SpecError:
@@ -203,47 +251,31 @@ def _parse(path: str) -> dict[str, Any]:
         raise _syntax_error(path, text, e) from None
 
 
-def _check_top(data: dict[str, Any]) -> None:
-    if 'version' not in data:
-        raise SpecError(
-            f'version: required; this rass understands version {VERSION}'
-        )
-    v = data['version']
-    if type(v) is not int or v != VERSION:
-        raise SpecError(
-            f'version: unsupported value {v!r}; '
-            f'this rass understands version {VERSION}'
-        )
-    for key in data:
-        if key not in TOP_KEYS:
-            raise unknown_key(key, key, TOP_KEYS)
-    if 'servers' in data:
-        servers = data['servers']
-        _expect('servers', servers, list, 'a list of tables')
-        for i, entry in enumerate(servers):
-            _check_server(f'servers[{i}]', entry)
-    if 'env' in data:
-        _check_env(data['env'])
-    for key in ('routes', 'language_aliases'):
-        if key in data:
-            _expect(key, data[key], dict, 'a table')
-    if 'logic_class' in data:
-        _expect(
-            'logic_class', data['logic_class'], str, 'a string (a dotted name)'
-        )
-
-
-def load_toml(path: str) -> dict[str, Any]:
-    """Parse and check the TOML preset at PATH.
+def load_table(path: str, schema: Table) -> dict[str, Any]:
+    """The TOML file PATH, checked against SCHEMA and expanded.
 
     Raise `SpecError` with a `PATH: ` prefix for the first problem."""
     data = _parse(path)
     try:
-        _check_top(data)
-        _expand_all(data)
+        if 'version' not in data:
+            raise SpecError(
+                f'version: required; this rass understands version {VERSION}'
+            )
+        v = data['version']
+        if type(v) is not int or v != VERSION:
+            raise SpecError(
+                f'version: unsupported value {v!r}; '
+                f'this rass understands version {VERSION}'
+            )
+        _walk(data, schema, '', expand=False)  # every check before any $
+        return _walk(data, schema, '', expand=True)
     except SpecError as e:
         raise SpecError(f'{path}: {e}') from None
-    return data
+
+
+def load_toml(path: str) -> dict[str, Any]:
+    """The TOML preset at PATH, checked and expanded."""
+    return load_table(path, PRESET)
 
 
 def _check_routes(path: str, routes: dict[str, Any]) -> None:
