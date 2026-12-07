@@ -153,7 +153,7 @@ _ED-18 (2026-12): every item above is checked against `doc/editors.md`. Kate ite
 
 For each marked block in `README.md` and `doc/editors.md`:
 - `lang=json`: strict `json.loads`. With `kind=kate-settings`, each `servers.<lang>` has a list-of-strings `command` or a `servers` object whose children do; no `//`; no `/home/<name>` except `/home/USER`.
-- `lang=toml`: `tomllib.loads` (skip on 3.10). `lang=lua`: `luac -p`. `lang=elisp`: `emacs --batch … (check-parens)`. A missing tool skips that block and reports it.
+- `lang=toml`: `tomllib.loads`. `lang=lua`: `luac -p`. `lang=elisp`: `emacs --batch … (check-parens)`. A missing tool skips that block and reports it.
 - **argv lint:** every rass argv (Kate `command`, Eglot list, Neovim `cmd`, Helix `args`, shell lines starting `rass`) uses only flags in `rass --help` and bundled presets (or `preset=user`).
 - **Global:** no orphan markers; reference links defined and used; in-page anchors resolve; README lacks `presets.py`, `test.py`, `ts-preset`, `default: enabled`, `--print-routes`, `--no-restart`, `--log-file auto`.
 

@@ -4,9 +4,9 @@
 # an installed 'rass'.  Scenarios leave temp dirs in place or 'gio trash'
 # them.
 #
-# Python 3.10 lane:
-#   uv venv --python 3.10 /tmp/rass-py310 &&
-#     PYTHON=/tmp/rass-py310/bin/python test/run-all.sh
+# Oldest supported Python (3.11) lane:
+#   uv venv --python 3.11 /tmp/rass-py311 &&
+#     PYTHON=/tmp/rass-py311/bin/python test/run-all.sh
 
 _rass_repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # src: this tree's rassumfrassum; test: the test2 harness module

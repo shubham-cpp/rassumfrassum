@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -300,11 +301,6 @@ def check_block(
             if name != 'USER':
                 rep.fault(where, f'/home/{name}: use /home/USER')
     elif lang == 'toml':
-        try:
-            import tomllib
-        except ImportError:
-            rep.skip(where, 'TOML needs Python >= 3.11')
-            return None
         try:
             data = tomllib.loads(text)
         except tomllib.TOMLDecodeError as e:

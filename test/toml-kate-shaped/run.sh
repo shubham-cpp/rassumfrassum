@@ -2,8 +2,6 @@
 # SC 9: a Kate-shaped .toml launches the same argv and PATH head as its .py
 cd "$(dirname "$0")"
 . ../env.sh
-"$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' || {
-    echo "SKIP: TOML presets need Python >= 3.11"; exit 77; }
 tmp=$(mk_tmp)
 # The real interpreter: shims such as mise's rewrite PATH for children.
 PYTHON=$("$PYTHON" -c 'import sys; print(sys.executable)')

@@ -800,10 +800,9 @@ name ending in `.toml` or `.py`, or containing a `/`, is a file path,
 such as `rass ./x.toml`.
 <!-- src: spec/SPEC-toml-presets.md §4; src/rassumfrassum/preset.py looks_like_path, _find_preset; test/toml-discovery -->
 
-TOML presets need Python 3.11 or later (for `tomllib`).  On 3.10,
-rass stops with `FILE: TOML presets need Python >= 3.11 (running
-3.10.N); use a .py preset`, and `.py` presets work as before.
-<!-- src: spec/SPEC-toml-presets.md §6; src/rassumfrassum/tomlpreset.py _parse; test/toml-py310 -->
+TOML presets work on every Python rass supports (3.11 and later,
+which ship `tomllib`).
+<!-- src: spec/SPEC-toml-presets.md §6; pyproject.toml requires-python -->
 
 <a name=global-config></a>
 ## Global config: `rass.toml`
@@ -853,16 +852,14 @@ is `B:A:...:C`.
 
 **Errors.**  A syntax error, unknown key, wrong type or
 `version = 2` stops rass before any server starts, with one line
-naming the file and key path, as for a broken preset.  On Python 3.10,
-which has no `tomllib`, rass warns `FILE ignored: TOML needs Python
-3.11+` and runs without the file.
+naming the file and key path, as for a broken preset.
 <!-- src: spec/SPEC-global-config.md §4; src/rassumfrassum/globalconfig.py load_global_config; main.py; test/global-config-errors -->
 
 **Checking it.**  `rass check` prints `config: FILE` (or `config:
 none`, `config: disabled`) and `PATH added by config: ...` in its
 header; its JSON has `env.config`, `env.path_before_config` and
 `env.path_added_by_config`.  A bad file is a `GLOBAL_CONFIG_ERROR`
-finding, a file ignored on 3.10 a `GLOBAL_CONFIG_IGNORED` warning.
+finding.
 With `--env-from-systemd` (or `--path`), the file is still found from
 the environment you ran `rass check` in, and its entries are added to
 the systemd PATH, which is what Kate started from the desktop sees.

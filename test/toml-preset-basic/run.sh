@@ -2,8 +2,6 @@
 # A TOML preset (path form) runs a session; config errors start no child
 cd "$(dirname "$0")"
 . ../env.sh
-"$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' || {
-    echo "SKIP: TOML presets need Python >= 3.11"; exit 77; }
 tmp=$(mk_tmp)
 export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg" TOML_BASIC="$PWD"
 mkdir -p "$HOME"

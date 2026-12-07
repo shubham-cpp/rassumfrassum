@@ -123,10 +123,8 @@ inject orphan 's/^```json$/text/'
 expect 1 "orphan marker fails" orphan.md "orphan snippet marker"
 inject stale 's/Using rass/Using rass (see presets.py)/'
 expect 1 "forbidden string fails" stale.md 'presets\\.py'
-if "$PYTHON" -c 'import tomllib' 2>/dev/null; then
-    inject badtoml 's/^version = 1$/version = /'
-    expect 1 "broken TOML fails" badtoml.md "invalid TOML"
-fi
+inject badtoml 's/^version = 1$/version = /'
+expect 1 "broken TOML fails" badtoml.md "invalid TOML"
 if command -v luac >/dev/null; then
     inject badlua "s/'python' } })/'python' }/"
     expect 1 "broken Lua fails" badlua.md "invalid Lua"
@@ -147,10 +145,8 @@ inject presetlua "s/'rass', 'python'/'rass', 'ts'/"
 expect 1 "unbundled preset in Lua fails" presetlua.md "preset 'ts' is not bundled"
 inject presetjson 's/"command": \["rass", "python"\],/"command": ["rass", "ts"],/'
 expect 1 "unbundled preset in Kate JSON fails" presetjson.md "preset 'ts' is not bundled"
-if "$PYTHON" -c 'import tomllib' 2>/dev/null; then
-    inject choice 's/"--log-level", "warn", "python"\]/"--log-level", "loud", "python"]/'
-    expect 1 "bad --log-level value in Helix TOML fails" choice.md "'loud' is not one of"
-fi
+inject choice 's/"--log-level", "warn", "python"\]/"--log-level", "loud", "python"]/'
+expect 1 "bad --log-level value in Helix TOML fails" choice.md "'loud' is not one of"
 inject checkflag 's/check --client kate/check --clinet kate/'
 expect 1 "unknown 'rass check' flag fails" checkflag.md "unknown flag --clinet"
 inject checkpreset 's/check --client kate python/check --client kate ts/'

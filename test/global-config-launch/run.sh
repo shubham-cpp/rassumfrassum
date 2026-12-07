@@ -6,8 +6,6 @@ cd "$(dirname "$0")"
 if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
     echo "Windows, skipping test" >&2; exit 77
 fi
-"$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' || {
-    echo "SKIP: TOML needs Python >= 3.11"; exit 77; }
 tmp=$(mk_tmp)
 mkdir -p "$tmp/A" "$tmp/B" "$tmp/C"
 # The toy server records its PATH and exits; only $tmp/A has it

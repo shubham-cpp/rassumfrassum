@@ -9,7 +9,7 @@ The `rass` program, the main entry point, behaves like an LSP stdio
 server, so clients think they are talking to single LSP server, even
 though they are secretly talking to many.  Behind the scenes more
 stdio [LSP][lsp] server subprocesses are spawned.  Zero dependencies
-beyond Python standard library (3.10+).
+beyond Python standard library (3.11+).
 
 ![demo](./doc/demo.gif)
 
@@ -201,7 +201,7 @@ directories: see [TOML presets](doc/editors.md#toml-presets).
 ### Global config
 
 A `rass.toml` in the first of these directories that has one sets
-`PATH` for every rass run, whatever the preset (Python 3.11+):
+`PATH` for every rass run, whatever the preset:
 
 ```toml
 # ~/.config/rassumfrassum/rass.toml

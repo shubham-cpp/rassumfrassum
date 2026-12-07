@@ -3,8 +3,6 @@
 # prepending a dir already on PATH leaves PATH unchanged.
 cd "$(dirname "$0")"
 . ../env.sh
-"$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' || {
-    echo "SKIP: TOML presets need Python >= 3.11"; exit 77; }
 tmp=$(mk_tmp)
 # Hermetic PATH (with a trailing-slash twin rass must keep).  Use the real
 # interpreter: shims such as mise's rewrite PATH for their children.

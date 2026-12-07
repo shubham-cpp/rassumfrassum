@@ -19,22 +19,20 @@ run() {  # run PYTHON-ARGS...
 }
 rm_mark() { [ -e "$GC_OUT" ] && mv "$GC_OUT" "$tmp/ran.old.$RANDOM"; true; }
 
-if "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
-    check() {  # check TOML WANT: rass exits 2 with exactly one line WANT
-        printf '%b' "$1" > "$cfg"
-        run "$PYTHON" -m rassumfrassum
-        [ $rc = 2 ] || fail "$2: exit $rc, want 2"
-        [ "$(wc -l < "$tmp/err")" = 1 ] || fail "$2: not one line"
-        grep -qF "rass: fatal: config error: $cfg: $2" "$tmp/err" || fail "want: $2"
-        [ -e "$GC_OUT" ] && fail "$2: a server started"
-        true
-    }
-    check 'version = 1\n[env]\nPATH.prepnd = ["/a"]\n' "env.PATH.prepnd: unknown key (did you mean 'prepend'?)"
-    check 'version = 1\n[env]\nPATH.prepend = "/a"\n' 'env.PATH.prepend: expected a list of strings, got a string (use a list)'
-    check 'version = 2\n' 'version: unsupported value 2; this rass understands version 1'
-    check 'version = 1\n[env\n' '2:5: TOML syntax error'
-    echo "ok fatal errors"
-fi
+check() {  # check TOML WANT: rass exits 2 with exactly one line WANT
+    printf '%b' "$1" > "$cfg"
+    run "$PYTHON" -m rassumfrassum
+    [ $rc = 2 ] || fail "$2: exit $rc, want 2"
+    [ "$(wc -l < "$tmp/err")" = 1 ] || fail "$2: not one line"
+    grep -qF "rass: fatal: config error: $cfg: $2" "$tmp/err" || fail "want: $2"
+    [ -e "$GC_OUT" ] && fail "$2: a server started"
+    true
+}
+check 'version = 1\n[env]\nPATH.prepnd = ["/a"]\n' "env.PATH.prepnd: unknown key (did you mean 'prepend'?)"
+check 'version = 1\n[env]\nPATH.prepend = "/a"\n' 'env.PATH.prepend: expected a list of strings, got a string (use a list)'
+check 'version = 2\n' 'version: unsupported value 2; this rass understands version 1'
+check 'version = 1\n[env\n' '2:5: TOML syntax error'
+echo "ok fatal errors"
 # RASS_CONFIG naming a missing file is an error everywhere
 RASS_CONFIG="$tmp/nope.toml" run "$PYTHON" -m rassumfrassum
 [ $rc = 2 ] || fail "missing RASS_CONFIG: exit $rc, want 2"
