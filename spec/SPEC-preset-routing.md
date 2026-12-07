@@ -129,7 +129,7 @@ Keep `primary`, advertise per pipeline. RA §2 defines `primary` as `cands[:1]`,
 
 ### 7. Labels without the static capability (B-M7)
 
-The round-1 rationale for "forced" label routes (dynamically registered formatting for ESLint and vscode-css) is deleted. With `dynamicRegistration` stripped, a label route needs the static capability like any other: a server without it is not a candidate, so the request gets `EMPTY` and the capability is not advertised. rass warns once per such route at advertisement (the `initialize` step that calls `select_targets(…, params=None)`), not from `LspLogic.ready()`. Whether vscode-eslint then answers formatting at all is Open Question 1.
+The round-1 rationale for "forced" label routes (dynamically registered formatting for ESLint and vscode-css) is deleted. With `dynamicRegistration` stripped, a label route needs the static capability like any other: a server without it is not a candidate, so the request gets `EMPTY` and the capability is not advertised. rass warns once per such route at advertisement (the `initialize` step that calls `select_targets(…, params=None)`), not from `LspLogic.ready()`. The capability checked is the one routing reads: every row of a family, or a raw method key's own row, written or derived from `lspspec` (`textDocument/moniker` → `monikerProvider`, `workspace/willRenameFiles` → `workspace.fileOperations.willRename`); an extension method has none and is not checked (`routes-missing-caps-derived`). Whether vscode-eslint then answers formatting at all is Open Question 1.
 
 ### 8. CLI
 
@@ -152,7 +152,7 @@ At startup, after routes are loaded and before servers launch (except the last r
 | `primary` or `first` inside `kinds` | error | `route 'code-action' kinds 'K' -> 'primary': only labels, 'none' or 'all' are allowed inside kinds` |
 | `routes` not a dict / `routes()` not returning one | error | `preset kate-python: routes must be a dict` |
 | `--route` without `=` or with an empty side | error | `--route expects FAMILY=TARGET` |
-| Raw method unknown to LSP: a key in a standard LSP namespace (`textDocument/`, `workspace/`, `window/`, `callHierarchy/`, `typeHierarchy/`, `notebookDocument/`, `$/`) that is not in `METHODS`; other namespaces (`tsserver/request`) route silently; a key with no `/` is the unknown-family error | warning | `route key 'textDocument/fooBar' is not a known method; routing it anyway` |
+| Raw method unknown to LSP: a key in a standard LSP namespace (`textDocument/`, `workspace/`, `window/`, `callHierarchy/`, `typeHierarchy/`, `notebookDocument/`, `$/`) that is not in `METHODS`; other namespaces (`tsserver/request`) route silently; a key with no `/` is the unknown-family error. A key in `lspspec.KNOWN` (any method of the LSP metaModel, e.g. `textDocument/moniker` or a server-to-client method) is known and not warned about (amended 2026-12-07, F-5) | warning | `route key 'textDocument/fooBar' is not a known method; routing it anyway` |
 | Label route to a server without the static capability | warning once, at advertisement | §7 |
 
 ## Acceptance examples (user presets, spec only)

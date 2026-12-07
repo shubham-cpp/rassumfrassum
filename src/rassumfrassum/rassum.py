@@ -193,14 +193,17 @@ class InferiorProcess:
 RASS_ID_NONCE = secrets.token_hex(4)
 
 
-def enqueue(proc: InferiorProcess, message: JSON) -> 'bytes | Literal[False]':
-    """Queue MESSAGE for PROC's writer, serialized now, and return the
-    bytes (for log_message).  Never blocks: a server that stopped
-    reading only grows its own queue.  False if the writer has stopped
-    (PROC's stdin is closed or broken)."""
+def enqueue(
+    proc: InferiorProcess, message: JSON, data: bytes | None = None
+) -> 'bytes | Literal[False]':
+    """Queue MESSAGE for PROC's writer, serialized now (or as DATA, its
+    encoding already), and return the bytes (for log_message).  Never
+    blocks: a server that stopped reading only grows its own queue.
+    False if the writer has stopped (PROC's stdin is closed or broken)."""
     if proc.writer_done or proc.hung or proc.server.dead:
         return False
-    data = encode_message(message)
+    if data is None:
+        data = encode_message(message)
     proc.queued_bytes += len(data)
     proc.outq.put_nowait(data)
     if proc.queued_bytes > HUNG_QUEUE_BYTES:
@@ -576,6 +579,7 @@ class Session:
             self.notify_server,
             opts,
         )
+        self.logic.notify_servers = self.notify_servers
         self.logic.aggregation_count = lambda: sum(
             r.aggregating for r in self.inflight.values()
         )
@@ -699,13 +703,25 @@ class Session:
 
     async def notify_server(self, server: Server, method: str, payload: JSON):
         """Send a notification to SERVER (for use by logic layer)."""
-        if self.shutting_down:
-            debug(f"Skipping notification to server (shutting down): {method}")
-            return
-        proc = cast(InferiorProcess, server.cookie)
+        await self.notify_servers([server], method, payload)
+
+    async def notify_servers(
+        self, servers: list[Server], method: str, payload: JSON
+    ):
+        """Send one notification to each of SERVERS, encoded once: a
+        didOpen of a large document is serialized once, not per server."""
         message = notification(method, payload)
-        if data := enqueue(proc, message):
-            log_message(f"[{proc.name}] -->", message, method, data)
+        data: bytes | None = None
+        for server in servers:
+            if self.shutting_down:
+                debug(
+                    f"Skipping notification to server (shutting down): {method}"
+                )
+                continue
+            proc = cast(InferiorProcess, server.cookie)
+            if sent := enqueue(proc, message, data):
+                data = sent
+                log_message(f"[{proc.name}] -->", message, method, data)
 
     # --- Forwarded client requests ---------------------------------
 
@@ -754,7 +770,7 @@ class Session:
         elif ag.aggregate:
             response = self.reconstruct(ag)
         else:
-            response = outcome(empty_for(ag.method))
+            response = outcome(empty_for(ag.method, ag.params))
         self.answer(ag.id, response, ag.method)
         self.send_cancels(ag)
 
@@ -861,7 +877,8 @@ class Session:
         target_servers = [t for t in result if logic.admits(t, method, params)]
         if not target_servers:
             # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
-            await self.respond(req_id, outcome(empty_for(method)), method)
+            response = outcome(empty_for(method, params))
+            await self.respond(req_id, response, method)
             return
         # Record who must answer before the first write: a target may
         # reply while process_request awaits for the next one

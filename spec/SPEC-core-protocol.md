@@ -175,7 +175,7 @@ Spec: `…/#cancelRequest`, `…/#errorCodes`, `…/#implementationConsideration
    - at the request deadline (§1.7).
    The per-method timeout values belong to response-aggregation; `REQUEST_TIMEOUT_S` belongs here.
 3. **Non-idempotent fallback.** Once response-aggregation lands, the fallback uses `method_spec(method)`'s timeout instead of `get_aggregation_timeout_ms`. The fallback reply is `-32800`.
-4. **Exactly once** (R12, C-15). One function writes responses: `Session.answer`. Forwarded ids are checked against `inflight`: if the `id` is no longer inflight, it sends nothing and logs at debug. Rass-originated replies (`shutdown` → `null`, `-32600`, `-32700`, `-32603`, `DirectResponse`) bypass the check, since their ids were never inflight. Server replies for ids that are not inflight are dropped before `logic.on_server_response`, as today (`rassum.py:655-667`), so their stash side effects never run. Popping `response_aggregations` on every reply (the leak, `:375`) belongs to response-aggregation (D8).
+4. **Exactly once** (R12, C-15). One function writes responses: `Session.answer`. Forwarded ids are checked against `inflight`: if the `id` is no longer inflight, it sends nothing and logs at debug. Rass-originated replies (`shutdown` → `null`, `-32600`, `-32700`, `-32603`, `DirectResponse`) bypass the check, since their ids were never inflight. Server replies for ids that are not inflight are dropped before `logic.on_server_response`, as today (`rassum.py:655-667`), so their stash side effects never run. Popping the `Req` from `Session.inflight` on every reply (the old `response_aggregations` leak, `:375`) belongs to response-aggregation (D8).
 5. **Error precedence: `protocol.pick_error(items, order)`.** It is called from `process_responses` in place of `frassum.py:629-635`. `order` is launch order. (response-aggregation's old name `select_error` is wrong; A-n4, B-M6.)
    - (a) All targets errored: `ContentModified -32801` wins, then `ServerCancelled -32802` (with `data` kept verbatim), then the first error in launch order with its message prefixed `[<label>] `.
    - (b) Some targets succeeded: return the merged success. **Exception:** if every success is `null`, `[]` or `{}` and some error is `ContentModified`, return `ContentModified`, so clients listed in `retryOnContentModified` retry.
@@ -202,7 +202,7 @@ Spec: `…/#client_registerCapability`, `…/#client_unregisterCapability`, `…
 3. **Server `$/cancelRequest`.** Today it reaches the client verbatim (`frassum.py:513-514`) with the server's own id, not the remapped id (`rassum.py:620-632`).
    - Required: `handle_server_messages` intercepts it and looks the id up in its pending entry in `Session.server_reqs` by `(proc, orig_id)`, the latest first.
    - It forwards the cancel with the remapped id, or drops it if there is no entry (already answered).
-4. **Internal id hardening** [emacs]. Today rass-originated ids are `f"rass{N}"` (`rassum.py:243`, `:285`). A client string id `"rass0"` is routed through `rass_request_mapping`, which is checked first (`:638`, before `:655`).
+4. **Internal id hardening** [emacs]. Today rass-originated ids are `f"rass{N}"` (`rassum.py:243`, `:285`). A client string id `"rass0"` is routed through `rass_reqs` (formerly `rass_request_mapping`), which is checked first (`:638`, before `:655`).
    - Required: use `f"rass-{nonce}-{N}"`, with `nonce = secrets.token_hex(4)` picked once per process.
 5. **Interface for crash-isolation.**
    - `LspLogic.registrations_of(server)` (CONVENTIONS).

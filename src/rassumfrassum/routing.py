@@ -21,6 +21,7 @@ from .strategy import (
     Routes,
     Strategy,
     Word,
+    method_spec,
 )
 
 WORDS = ('primary', 'first', 'all', 'none')
@@ -417,13 +418,14 @@ class RouteTable:
         by_label = {s.label: s for s in servers}
         out = []
         for key, value in self.routes.items():
-            caps = list(
-                dict.fromkeys(
-                    s.cap
-                    for s in METHODS.values()
-                    if s.family == key and s.cap is not None
-                )
+            # A family's rows, or a raw method's own row (written or
+            # derived), as routing reads them
+            specs = (
+                [s for s in METHODS.values() if s.family == key]
+                if key in FAMILIES
+                else [method_spec(key)]
             )
+            caps = list(dict.fromkeys(s.cap for s in specs if s.cap))
             if not caps:
                 continue
             for label in _labels_in(value):

@@ -298,9 +298,17 @@ def known(method: str) -> bool:
     return method in METHODS or method in DERIVED
 
 
-def empty_for(method: str) -> Any:
-    """A fresh copy of EMPTY[METHOD], never the shared object (C-23)."""
-    return copy.deepcopy(method_spec(method).empty)
+def empty_reply(spec: MethodSpec, params: Any = None) -> Any:
+    """EMPTY for SPEC: a resolve's is its PARAMS (it must return its
+    item); else a fresh copy, never the shared object (C-23)."""
+    if spec.echo and params is not None:
+        return params
+    return copy.deepcopy(spec.empty)
+
+
+def empty_for(method: str, params: Any = None) -> Any:
+    """EMPTY[METHOD] for a request with PARAMS (empty_reply)."""
+    return empty_reply(method_spec(method), params)
 
 
 # Capability key -> the method whose routing decides its advertisement

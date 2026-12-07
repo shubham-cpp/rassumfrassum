@@ -56,7 +56,7 @@ src/rassumfrassum/
                _merge_initialize_payloads, _merge_locations, _stash_data and
                the int lean-id path removed; on_server_response stashes nothing
   rassum.py    single responder sends process_responses' result; ready()/grace
-               hook; per-method timeout; response_aggregations always popped
+               hook; per-method timeout; the inflight `Req` always popped
 test/merge-unit/  run.sh + check.py (plain asserts, no processes)
 ```
 
@@ -167,6 +167,8 @@ class MethodSpec:
 
 **LSP requests without a row** get one derived from the LSP metaModel (`strategy.DERIVED`; amended 2026-12-07, B-1): `lspspec.REQUESTS` (written by `tools/gen_lspspec.py`) gives each client-to-server request its `serverCapability` as `cap` and its result shape. An array result → MERGE `concat`, `EMPTY` `[]` (moniker, inlineValue); a `WorkspaceEdit` → MERGE `workspace_edit` (`will*Files`); anything else → ONE (textDocumentContent, `workspace/diagnostic`). They have no family: routes name them by method. `workspace_edit` concatenates `changes` per URI by rank; once any answer has `documentChanges`, every answer's edits go there (`changes` become `TextDocumentEdit`s with `version: null`); `changeAnnotations` merge, the higher rank winning. Before, these went to the first server whether or not it advertised them.
 
+**File operations** (amended 2026-12-07, F-4): a `workspace/will{Create,Rename,Delete}Files` request reaches only the servers whose `workspace.fileOperations.willX.filters` match at least one of its files (a rename's `oldUri`, as VS Code does); none matching → `EMPTY`. A `FileOperationFilter` matches a URI when its `scheme` (if set) is the URI's and its `pattern.glob` matches the URI's decoded path (`util.glob_matches`, casefolded on both sides with `options.ignoreCase`); `pattern.matches` `file`/`folder` is checked only for a `file:` URI that exists (`willCreate` is before the file does). A server whose `filters` is not a list, a request without a `files` list, and a malformed filter or glob all fail open (the server stays a candidate). The files are not narrowed per server, and `did*Files` notifications still reach every server.
+
 Other unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[0]` when admitted — today's behaviour. It has no `merge`, so a class-made fan-out of an extension method uses `generic` (§1). Routes may name such a method by its raw name (preset-routing).
 
 **PAIR with params (R6, C-8):** a PAIR target is `select_targets(spec.pair, METHODS[spec.pair], candidates(spec.pair, …, params), params)[:1]` with **this request's** params, so `prepareRename`, `rangesFormatting` and follow-ups pass document admission exactly as their parent does. `params=None` means advertisement only.
@@ -194,7 +196,7 @@ Other unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[
 | willSaveWaitUntil | will-save (single) | ONE, cap `textDocumentSync.willSaveWaitUntil` | Today it goes to the primary even if only a secondary has it. | iff owner exists |
 | codeLens, documentLink, foldingRange, linkedEditingRange, inlineCompletion | code-lens, document-links, folding, linked-editing, inline-completion | ONE | Merges are V1.1 (Out of Scope). | chosen verbatim |
 | prepareCallHierarchy, prepareTypeHierarchy | call-hierarchy, type-hierarchy (single) | ONE | | chosen verbatim |
-| `codeLens/resolve`, `documentLink/resolve` | — | PAIR → parent, sub `resolveProvider`, `echo` | The parent's server, if it can resolve; no target or an empty answer → the item as sent, never `null` (amended 2026-12-07, B-5). | — |
+| `codeLens/resolve`, `documentLink/resolve` | — | PAIR → parent, sub `resolveProvider`, `echo` | The parent's server, if it can resolve; no target, an empty answer, the request deadline or a logic override routing it to nobody → the item as sent, never `null` (amended 2026-12-07, B-5; rassum's own EMPTY replies too, F-2). | — |
 | `callHierarchy/*Calls`, `typeHierarchy/super|subtypes`, colorPresentation | — | PAIR → parent | Follow-ups reach the server that produced the item. | — |
 | documentColor | — (not routable, B-B2) | ONE | `EMPTY` `[]`, as for colorPresentation: their results are arrays, never null (amended 2026-12-07, B-4) | chosen verbatim (`colorProvider` fix) |
 | `completionItem/resolve`, `codeAction/resolve`, `inlayHint/resolve`, `workspaceSymbol/resolve` | — | ORIGIN | §7 | — |
@@ -284,7 +286,7 @@ Seeded at initialize from `executeCommandProvider.commands` **first by rank**; o
 
 ### 10. Aggregation timing and hygiene (`rassum.py`)
 
-- `response_aggregations[req_id]` is popped on every path: complete, timeout, early dispatch, cancel (today never, `rassum.py:156`).
+- `Session.inflight[req_id]`, the request's `Req` record, is popped on every path: complete, timeout, early dispatch, cancel. (Amended 2026-12-07, F-5: this was the separate `response_aggregations` table of `AggregationState`s, which was never popped; the client's, rass's own and a server's requests are now `Req` records in `Session.inflight`, `rass_reqs` and `server_reqs`.)
 - **Hook `logic.ready(method, items, outstanding) -> bool | float`**, called after each arrival. `True` = dispatch now; a float = shorten the remaining wait to that many seconds; `False` = keep waiting.
   - FIRST (and `all`/labels on FIRST/ONE families): `True` once some item is non-empty and every higher-ranked target has answered.
   - **hover, signatureHelp, documentHighlight, selectionRange (R8, D-03):** while the top-ranked target is outstanding the timeout is **3000 ms** (today's `hover_to_all` value; no 1000 ms value exists). Once the top-ranked target has answered non-empty, the others get `HOVER_GRACE_MS` (`ready()` returns `HOVER_GRACE_MS / 1000`; FIRST methods dispatch at once by the rule above). If it answered empty, the 3000 ms bound stands, so a slower secondary (Tailwind) can still supply the only result.
@@ -343,6 +345,8 @@ Toy servers (`test2.run_toy_server` plus the `upstream-fixes` harness: inbox, `s
 | `class-fanout-admits` | Scenario logic returns `[s1, s2]` for hover and its `admits` refuses s2 for `b.py`: on `b.py` only s1's record has the hover; returning `[s2]` alone on `b.py` → `null`, no record has it (R6). |
 | `inlayhint-aggregation` | Concatenated, deduped, sorted; `data` is a token; resolve reaches the origin with its original dict `data`; non-resolving origin → echo. |
 | `resolve-routing-generalized` | completion/codeAction/inlayHint/workspaceSymbol resolve: origin gets its original `data` (int, string, dict, absent); after `didChange` still the origin; `data: []` and `"junk"` each get exactly one reply; the resolve reply's `data` is a token and a second resolve reaches the origin. |
+| `resolve-echo-on-empty` | A silent server advertising codeLens/documentLink `resolveProvider`: both resolves, unanswered by the request deadline, get their params back; a logic override returning `[]` for them does too (F-2). |
+| `file-ops-filters` | Two servers with different `fileOperations` filters (scheme, `ignoreCase`, `matches` file/folder): each `will*Files` request reaches only the servers whose filters match one of its files; one matching nobody gets `null` (F-4). |
 | `completion-merge-fixes` ([emacs] for the single-responder `itemDefaults` case) | Two servers: `isIncomplete` OR; s1's `itemDefaults.editRange`/`data` on s1's items only; no `itemDefaults`/`applyKind` in the reply; `applyKind.commitCharacters = 2` unions. One server, client declares `itemDefaults`: `itemDefaults` passed through with a tokenised `data`, and resolving a defaulted item reaches the server with the default's original `data`. |
 | `first-nonnull-shortcircuit` | documentHighlight and signatureHelp: s1 null + s2 non-null → s2; s1 slow non-null + s2 fast → s1; s1 fast non-null → reply is s1's and s2's record shows `$/cancelRequest`; a trigger char known only to s2 reaches only s2. |
 | `workspace-symbol-aggregation` | Rank order, deduped, mixed shapes; `workspaceSymbol/resolve` reaches the origin with no document open. |
@@ -382,7 +386,7 @@ Toy servers (`test2.run_toy_server` plus the `upstream-fixes` harness: inbox, `s
 13. List fan-out never stops a reader, and class-made fan-outs follow the one merge rule (`list-fanout-no-crash`); class-made lists pass `admits()` (`class-fanout-admits`).
 14. Completion from several servers carries no `itemDefaults`; a single responder's `itemDefaults` pass through and resolve (`completion-merge-fixes`).
 15. A Kate-shaped code-action context gets the owner's original `data` restored per target (`codeaction-data-restore`), and real Ruff offers the F401 fix (`ruff-codeaction-kate-shape`).
-16. `response_aggregations` is empty after requests settle; tardy replies add no stash entries (`aggregation-hygiene`).
+16. `Session.inflight` is empty after requests settle; tardy replies add no stash entries (`aggregation-hygiene`).
 17. With `hover_to_all` removed, lspprobe and Kate show merged vtsls+Tailwind hovers, and Kate shows Ruff's per-diagnostic fixes.
 18. A sticky owner that is not a candidate gives `EMPTY`, PAIR targets use the request's params, and a dead LABEL target gives `-32803` while `primary` never does (`merge-unit`, `semantic-tokens-owner`, `paired-routing`; `dead-label-route` at preset-routing).
 
@@ -400,7 +404,8 @@ Toy servers (`test2.run_toy_server` plus the `upstream-fixes` harness: inbox, `s
 - Completion/codeAction dedup — same label, different edits.
 - Injecting diagnostics into an empty code-action context — with doc-filters' dedup (`doc-dedup`).
 - Per-preset timeout knobs — no user story yet.
-- `workspace/diagnostic` merging (it is ONE; `workspaceDiagnostics` is never advertised); `will*Files` filter matching (a server gets every file operation its capability allows, whatever its `filters`).
+- `workspace/diagnostic` merging (it is ONE; `workspaceDiagnostics` is never advertised).
+- Per-server narrowing of a `will*Files` request's `files`, and `did*Files` filtering — no user yet.
 
 ## Open Questions
 

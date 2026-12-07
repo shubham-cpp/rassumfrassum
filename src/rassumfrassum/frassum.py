@@ -8,7 +8,6 @@ import os
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from functools import reduce
 from typing import Any, ClassVar, cast
 from urllib.parse import unquote, urlparse
 
@@ -59,6 +58,7 @@ from .strategy import (
     Routes,
     Strategy,
     Word,
+    empty_reply,
     known,
 )
 from .strategy import method_spec as _method_spec
@@ -304,12 +304,6 @@ PREFILTERS: dict[str, Callable[[list[Server], JSON], list[Server]]] = {
 }
 
 
-def _empty_reply(spec: MethodSpec, params: JSON | None) -> Any:
-    """EMPTY[method] for SPEC, never the shared object; a resolve's
-    is its params."""
-    return params if spec.echo else copy.deepcopy(spec.empty)
-
-
 def _merge_by_rank(vals: list[Any]) -> Any:
     """A capability without a rule: the highest-ranked value, objects
     deep-merged under it, an object preferred over a scalar."""
@@ -371,6 +365,11 @@ class LspLogic:
         self.request_client = request_client
         self.request_server = request_server
         self.notify_server = notify_server
+        # The same notification to several servers; rassum installs
+        # one that encodes it once
+        self.notify_servers: Callable[
+            [list[Server], str, JSON], Awaitable[None]
+        ] = self._notify_each
         self.opts = opts
         # URI -> LspDocument
         self.documents: dict[str, LspDocument] = {}
@@ -599,7 +598,7 @@ class LspLogic:
 
         if not targets:
             # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
-            return DirectResponse(payload=_empty_reply(spec, params))
+            return DirectResponse(payload=empty_reply(spec, params))
         return targets
 
     def _route_resolve(
@@ -722,6 +721,7 @@ class LspLogic:
             for s in self.ordered
             if self.admits(s, method, params)
             and (spec.cap is None or s.supports(spec.cap))
+            and (params is None or _file_ops_match(s, spec.cap, params))
         ]
 
     def select_targets(
@@ -841,7 +841,7 @@ class LspLogic:
         'textDocument/didOpen': '_did_open',
         'textDocument/didChange': '_did_change',
         'textDocument/didSave': '_did_save',
-        'textDocument/willSave': '_will_save',
+        'textDocument/willSave': '_did_save',
         'textDocument/didClose': '_did_close',
         'workspace/didChangeConfiguration': '_did_change_configuration',
         'workspace/didChangeWatchedFiles': '_did_change_watched_files',
@@ -855,19 +855,21 @@ class LspLogic:
         if handler is None or not await getattr(self, handler)(method, params):
             await self._forward_all(method, params)
 
-    async def _forward_all(self, method: str, params: JSON) -> None:
-        for server in self.servers.values():
+    async def _notify_each(
+        self, servers: list[Server], method: str, params: JSON
+    ) -> None:
+        for server in servers:
             await self.notify_server(server, method, params)
+
+    async def _forward_all(self, method: str, params: JSON) -> None:
+        await self.notify_servers(self.ordered, method, params)
 
     async def _forward_doc(
         self, state: LspDocument | None, method: str, params: JSON
     ) -> None:
         """To STATE's servers; untracked URIs fail open."""
-        if state is None:
-            await self._forward_all(method, params)
-            return
-        for server in self.doc_servers(state):
-            await self.notify_server(server, method, params)
+        servers = self.ordered if state is None else self.doc_servers(state)
+        await self.notify_servers(servers, method, params)
 
     def _reset_state(
         self, uri: str, version: int | None, first: Callable[[], set[int]]
@@ -933,14 +935,10 @@ class LspLogic:
         return True
 
     async def _did_save(self, method: str, params: JSON) -> bool:
+        """didSave, and willSave (which has no text)."""
         state = self.documents.get(params["textDocument"]["uri"])
         if state and (text := params.get('text')) is not None:
             state.text = text
-        await self._forward_doc(state, method, params)
-        return True
-
-    async def _will_save(self, method: str, params: JSON) -> bool:
-        state = self.documents.get(params["textDocument"]["uri"])
         await self._forward_doc(state, method, params)
         return True
 
@@ -1017,10 +1015,9 @@ class LspLogic:
             'contentChanges': content_changes,
         }
         if not any(s.sync_kind == 1 or _ranged_only(s) for s in servers):
-            for server in servers:
-                await self.notify_server(
-                    server, 'textDocument/didChange', verbatim_params
-                )
+            await self.notify_servers(
+                servers, 'textDocument/didChange', verbatim_params
+            )
             return
         try:
             new_text = _apply_content_changes(state.text, content_changes)
@@ -1035,31 +1032,33 @@ class LspLogic:
             'contentChanges': [{'text': new_text}],
         }
         rangeless = any('range' not in c for c in content_changes)
-
-        for server in servers:
-            if server.sync_kind == 1:
-                params = full_params
-            elif rangeless and _ranged_only(server):
-                await self.notify_server(
-                    server,
-                    'textDocument/didClose',
-                    {'textDocument': {'uri': state.uri}},
-                )
-                await self.notify_server(
-                    server,
-                    'textDocument/didOpen',
-                    {
-                        'textDocument': {
-                            **text_doc,
-                            'languageId': state.language_id,
-                            'text': new_text,
-                        }
-                    },
-                )
-                continue
-            else:
-                params = verbatim_params
-            await self.notify_server(server, 'textDocument/didChange', params)
+        full = [s for s in servers if s.sync_kind == 1]
+        reopen = [
+            s
+            for s in servers
+            if s not in full and rangeless and _ranged_only(s)
+        ]
+        rest = [s for s in servers if s not in full and s not in reopen]
+        await self.notify_servers(full, 'textDocument/didChange', full_params)
+        await self.notify_servers(
+            reopen,
+            'textDocument/didClose',
+            {'textDocument': {'uri': state.uri}},
+        )
+        await self.notify_servers(
+            reopen,
+            'textDocument/didOpen',
+            {
+                'textDocument': {
+                    **text_doc,
+                    'languageId': state.language_id,
+                    'text': new_text,
+                }
+            },
+        )
+        await self.notify_servers(
+            rest, 'textDocument/didChange', verbatim_params
+        )
 
     # Per-method handling in the server and client hooks below, by
     # handler name (so a subclass may override one)
@@ -1497,7 +1496,7 @@ class LspLogic:
         # All empty: EMPTY[method] (§6 step 6).  Extension methods
         # (no row) keep what their server said.
         if known(method) and all(is_empty(i.payload) for i in ok):
-            return (_empty_reply(spec, params), False)
+            return (empty_reply(spec, params), False)
         if method == 'textDocument/diagnostic' and (
             len(self.candidates(method, spec, params)) > 1
         ):
@@ -1819,11 +1818,9 @@ class LspLogic:
             {
                 'uri': uri,
                 'version': state.docver,
-                'diagnostics': reduce(
-                    lambda acc, diags: acc + (cast(list, diags) or []),
-                    state.inflight_pushes.values(),
-                    [],
-                ),
+                'diagnostics': [
+                    d for ds in state.inflight_pushes.values() for d in ds or []
+                ],
             },
         )
 
@@ -2083,6 +2080,55 @@ def _change_matches(change: object, watches: list[Watch]) -> bool:
         bit & mask and _uri_matches_pattern(uri, pattern, base)
         for pattern, base, mask in watches
     )
+
+
+def _file_ops_match(server: Server, cap: str | None, params: JSON) -> bool:
+    """For a `workspace.fileOperations.*` CAP: whether one of SERVER's
+    filters matches a file of PARAMS (a rename's oldUri, as VS Code
+    does).  True for any other CAP, and when either side is not a
+    list."""
+    if not (cap or '').startswith('workspace.fileOperations.'):
+        return True
+    filters = dig(server.caps, *cast(str, cap).split('.'), 'filters')
+    files = params.get('files')
+    if not isinstance(filters, list) or not isinstance(files, list):
+        return True
+    uris = [
+        u
+        for f in files
+        if isinstance(f, dict)
+        and isinstance(u := f.get('oldUri', f.get('uri')), str)
+    ]
+    return any(_file_filter_matches(f, u) for f in filters for u in uris)
+
+
+def _file_filter_matches(flt: object, uri: str) -> bool:
+    """Whether FileOperationFilter FLT matches URI: its scheme, its
+    glob (ignoreCase), and `matches` file/folder where the file
+    exists.  A malformed filter or glob matches."""
+    pattern = flt.get('pattern') if isinstance(flt, dict) else None
+    glob = pattern.get('glob') if isinstance(pattern, dict) else None
+    if not isinstance(glob, str):
+        return True
+    flt, pattern = cast(JSON, flt), cast(JSON, pattern)
+    parts = urlparse(uri)
+    if flt.get('scheme') not in (None, parts.scheme):
+        return False
+    path = unquote(parts.path)
+    subject = path
+    if dig(pattern, 'options', 'ignoreCase') is True:
+        glob, subject = glob.casefold(), path.casefold()
+    try:
+        if not glob_matches(glob, subject):
+            return False
+    except Exception:  # noqa: BLE001 (any bad pattern: forward)
+        return True
+    kind = pattern.get('matches')
+    if kind not in ('file', 'folder') or parts.scheme != 'file':
+        return True
+    if not os.path.exists(path):  # willCreate: not there yet
+        return True
+    return os.path.isdir(path) == (kind == 'folder')
 
 
 def _uri_matches_pattern(
