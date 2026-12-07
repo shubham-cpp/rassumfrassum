@@ -48,8 +48,8 @@ RASS_LOG_FILE=/tmp/rass.log rass --log-level silent python
 ## Project Structure (delta)
 
 ```
-src/rassumfrassum/util.py       fatal(), flush_logs(); _log fans out to stderr + file sink
-src/rassumfrassum/logsetup.py   NEW: log-file sink, protect_stdout(), attribute_message()
+src/rassumfrassum/util.py       fatal(); _log fans out to stderr + file sink
+src/rassumfrassum/logsetup.py   NEW: log-file sink, flush_logs(), protect_stdout(), attribute_message()
 src/rassumfrassum/srvstderr.py  NEW: StderrRing, drain_stderr(), exit_report()
 src/rassumfrassum/stdio.py      create_stdout_writer(proto) takes the saved protocol file
 src/rassumfrassum/main.py       --log-file, --server-stderr; protect_stdout(); _fatal → fatal
@@ -204,7 +204,7 @@ Tests assert order and outcome, not wall-clock time. The 33 existing scenarios s
 5. `--log-file PATH` and `RASS_LOG_FILE` append the session's event trace, CLI first, file mode `0600` (`log-file`).
 6. Every rass-decided failure exit prints exactly one `fatal()` line; `exit` without `shutdown` and signal exits print none. A child stderr line over 64 KiB is recorded truncated and the drain continues (`server-stderr-modes`). A warn+ record is on disk before rass is SIGKILLed (`log-file-durable`). A SIGTERM flushes buffered records and exits 143 through normal interpreter exit (`log-file-signal-flush`). `grep -n 'os._exit' src/rassumfrassum/*.py | grep -v test2.py` is empty (amended in LG-0).
 7. With two or more servers (counted after optional servers are dropped), the four forwarded message kinds are prefixed `[label] ` exactly once, type 5 kept; with one server they are unchanged (`message-attribution`).
-8. `StderrRing`, `drain_stderr`, `exit_report`, `fatal` and `flush_logs` exist with the shapes above; `crash-isolation` can use them without importing `logsetup` (`log-helpers`).
+8. `StderrRing`, `drain_stderr`, `exit_report`, `fatal` (`util`) and `flush_logs` (`logsetup`) exist with the shapes above (`log-helpers`).
 9. `test/run-all.sh`, ruff and basedpyright are green on all CI platforms, with no existing scenario edited.
 
 ## Out of Scope (Deferred)

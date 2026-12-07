@@ -86,7 +86,8 @@ Spec: `…/#messageOrdering`, `…/#textDocument_didChange`.
    - **Dispatcher.** One task. It takes one message at a time and finishes it before taking the next:
      - Intercepts the lifecycle (§2) and `$/cancelRequest` (§3).
      - Otherwise runs the hook (`on_client_request` / `on_client_notification`) and `process_request`.
-     - **Enqueues** the result on each target's writer queue, registers `inflight_requests` and arms the request deadline (§1.7).
+     - **Enqueues** the result on each target's writer queue, registers the request in `Session.inflight` and arms the request deadline (§1.7).
+     - The request's state (every target outstanding) is registered **before** the first write. `process_request` may await between two targets' writes, and an earlier target can reply meanwhile: that reply is recorded in the state, never relayed on its own. Completion (all answered, `ready()`, the aggregation timer, a dead target) is decided only once every target has been written (§3.4).
      - It never awaits a server pipe or a server reply, and neither do the hooks it runs (§1.5). Response collection stays in the per-server readers and per-request aggregation tasks, as today.
    - **Writer, one per server.** Each `Server` owns a FIFO `outq` and one writer task that writes and `drain()`s. **Every** write to a server goes through `enqueue(server, msg)`: client-originated messages, rass-originated requests, `$/cancelRequest`, `exit`, and replies to server requests. Pipe order is therefore enqueue order.
 2. **Invariant.** For every server S, the client-originated messages S receives are a subsequence of the client's send order. A `$/cancelRequest` always follows the request it cancels.
@@ -102,7 +103,7 @@ Spec: `…/#messageOrdering`, `…/#textDocument_didChange`.
    - Hooks run in client order, in the dispatcher. Anything they await delays every later client message, `shutdown` and `$/cancelRequest` included.
    - A hook in the dispatcher path may await `notify_client` or another cheap client write. It does **not** await `request_server` or `request_client`. A hook that needs a reply spawns a task, as `Vue3Logic` does with `_broker` (`presets/vue.py:216`).
    - "The dispatcher cannot deadlock" holds under this rule only.
-   - **Backstop:** `request_server` carries the §1.7 deadline and raises `asyncio.TimeoutError` when it expires (the pending `rass_request_mapping` entry is dropped and the server gets `$/cancelRequest`). A hook that breaks the rule blocks the dispatcher for at most `REQUEST_TIMEOUT_S`.
+   - **Backstop:** `request_server` carries the §1.7 deadline and raises `asyncio.TimeoutError` when it expires (the pending `Session.rass_reqs` entry is dropped and the server gets `$/cancelRequest`). A hook that breaks the rule blocks the dispatcher for at most `REQUEST_TIMEOUT_S`.
    - `test/rass-originated-request/custom_logic.py:16` awaits `request_server` inline today; it changes to spawn a task (Behaviour changes).
 6. **Server→rass handler exceptions** (A missing scope).
    - `handle_server_messages` wraps the handling of each message. An exception is logged at error level (`util.error` from U11, with the traceback at debug) together with the server label and the method or id. The message is dropped and the reader continues.
@@ -174,7 +175,7 @@ Spec: `…/#cancelRequest`, `…/#errorCodes`, `…/#implementationConsideration
    - at the request deadline (§1.7).
    The per-method timeout values belong to response-aggregation; `REQUEST_TIMEOUT_S` belongs here.
 3. **Non-idempotent fallback.** Once response-aggregation lands, the fallback uses `method_spec(method)`'s timeout instead of `get_aggregation_timeout_ms`. The fallback reply is `-32800`.
-4. **Exactly once** (R12, C-15). One function writes responses: `_respond_to_client` (`rassum.py:211-215`). Forwarded ids are checked against `inflight`: if the `id` is no longer inflight, it sends nothing and logs at debug. Rass-originated replies (`shutdown` → `null`, `-32600`, `-32700`, `-32603`, `DirectResponse`) bypass the check, since their ids were never inflight. Server replies for ids that are not inflight are dropped before `logic.on_server_response`, as today (`rassum.py:655-667`), so their stash side effects never run. Popping `response_aggregations` on every reply (the leak, `:375`) belongs to response-aggregation (D8).
+4. **Exactly once** (R12, C-15). One function writes responses: `Session.answer`. Forwarded ids are checked against `inflight`: if the `id` is no longer inflight, it sends nothing and logs at debug. Rass-originated replies (`shutdown` → `null`, `-32600`, `-32700`, `-32603`, `DirectResponse`) bypass the check, since their ids were never inflight. Server replies for ids that are not inflight are dropped before `logic.on_server_response`, as today (`rassum.py:655-667`), so their stash side effects never run. Popping `response_aggregations` on every reply (the leak, `:375`) belongs to response-aggregation (D8).
 5. **Error precedence: `protocol.pick_error(items, order)`.** It is called from `process_responses` in place of `frassum.py:629-635`. `order` is launch order. (response-aggregation's old name `select_error` is wrong; A-n4, B-M6.)
    - (a) All targets errored: `ContentModified -32801` wins, then `ServerCancelled -32802` (with `data` kept verbatim), then the first error in launch order with its message prefixed `[<label>] `.
    - (b) Some targets succeeded: return the merged success. **Exception:** if every success is `null`, `[]` or `{}` and some error is `ContentModified`, return `ContentModified`, so clients listed in `retryOnContentModified` retry.
@@ -199,7 +200,7 @@ Spec: `…/#client_registerCapability`, `…/#client_unregisterCapability`, `…
    - **`window/workDoneProgress/cancel` from the client:** if the token is mapped, notify only its owner, with the original token. Otherwise keep `forward_all`.
    - **Client error reply to `create`:** drop the mapping.
 3. **Server `$/cancelRequest`.** Today it reaches the client verbatim (`frassum.py:513-514`) with the server's own id, not the remapped id (`rassum.py:620-632`).
-   - Required: `handle_server_messages` intercepts it and looks the id up in a reverse index `(proc, orig_id) → remapped_id`, kept next to `server_request_mapping`.
+   - Required: `handle_server_messages` intercepts it and looks the id up in its pending entry in `Session.server_reqs` by `(proc, orig_id)`, the latest first.
    - It forwards the cancel with the remapped id, or drops it if there is no entry (already answered).
 4. **Internal id hardening** [emacs]. Today rass-originated ids are `f"rass{N}"` (`rassum.py:243`, `:285`). A client string id `"rass0"` is routed through `rass_request_mapping`, which is checked first (`:638`, before `:655`).
    - Required: use `f"rass-{nonce}-{N}"`, with `nonce = secrets.token_hex(4)` picked once per process.
