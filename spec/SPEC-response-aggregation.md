@@ -157,6 +157,7 @@ class MethodSpec:
     sub: tuple[str, ...] = ()
     merge: str | None = None     # key into MERGES
     empty: JSON = None           # EMPTY[method] (§4)
+    echo: bool = False           # EMPTY is the request's params (amended 2026-12-07, B-5)
     pair: str | None = None
     owner_key: str | None = None
     wrap: Literal['doc', 'global'] | None = None
@@ -193,7 +194,8 @@ Other unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[
 | willSaveWaitUntil | will-save (single) | ONE, cap `textDocumentSync.willSaveWaitUntil` | Today it goes to the primary even if only a secondary has it. | iff owner exists |
 | codeLens, documentLink, foldingRange, linkedEditingRange, inlineCompletion | code-lens, document-links, folding, linked-editing, inline-completion | ONE | Merges are V1.1 (Out of Scope). | chosen verbatim |
 | prepareCallHierarchy, prepareTypeHierarchy | call-hierarchy, type-hierarchy (single) | ONE | | chosen verbatim |
-| `codeLens/resolve`, `documentLink/resolve`, `callHierarchy/*Calls`, `typeHierarchy/super|subtypes`, colorPresentation | — | PAIR → parent | Follow-ups reach the server that produced the item. | — |
+| `codeLens/resolve`, `documentLink/resolve` | — | PAIR → parent, sub `resolveProvider`, `echo` | The parent's server, if it can resolve; no target or an empty answer → the item as sent, never `null` (amended 2026-12-07, B-5). | — |
+| `callHierarchy/*Calls`, `typeHierarchy/super|subtypes`, colorPresentation | — | PAIR → parent | Follow-ups reach the server that produced the item. | — |
 | documentColor | — (not routable, B-B2) | ONE | `EMPTY` `[]`, as for colorPresentation: their results are arrays, never null (amended 2026-12-07, B-4) | chosen verbatim (`colorProvider` fix) |
 | `completionItem/resolve`, `codeAction/resolve`, `inlayHint/resolve`, `workspaceSymbol/resolve` | — | ORIGIN | §7 | — |
 | `workspace/executeCommand` | — | CMD | §9 | union |

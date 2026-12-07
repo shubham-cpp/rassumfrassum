@@ -35,6 +35,7 @@ class MethodSpec:
     sub: tuple[str, ...] = ()
     merge: str | None = None  # key into merge.MERGES
     empty: Any = None  # EMPTY[method] (§4): JSON value or null
+    echo: bool = False  # EMPTY is the request's params (a resolve)
     pair: str | None = None
     owner_key: str | None = None
     wrap: Literal['doc', 'global'] | None = None
@@ -104,6 +105,7 @@ _TYPES = TD + 'prepareTypeHierarchy'
 _TOKENS = 'semanticTokensProvider'
 _COMPLETION_EMPTY = {'isIncomplete': False, 'items': []}
 _PULL_EMPTY = {'kind': 'full', 'items': []}
+_RESOLVE: dict[str, Any] = {'sub': ('resolveProvider',), 'echo': True}
 
 METHODS: dict[str, MethodSpec] = {
     'initialize': _row(S.ALL),
@@ -199,8 +201,8 @@ METHODS: dict[str, MethodSpec] = {
         S.PAIR, 'format', pair=TD + 'rangeFormatting', sub=('rangesSupport',)
     ),
     TD + 'colorPresentation': _row(S.PAIR, pair=TD + 'documentColor', empty=[]),
-    'codeLens/resolve': _row(S.PAIR, pair=TD + 'codeLens'),
-    'documentLink/resolve': _row(S.PAIR, pair=TD + 'documentLink'),
+    'codeLens/resolve': _row(S.PAIR, pair=TD + 'codeLens', **_RESOLVE),
+    'documentLink/resolve': _row(S.PAIR, pair=TD + 'documentLink', **_RESOLVE),
     # Follow-ups reach the server that produced the item
     'callHierarchy/incomingCalls': _row(S.PAIR, pair=_CALLS),
     'callHierarchy/outgoingCalls': _row(S.PAIR, pair=_CALLS),
