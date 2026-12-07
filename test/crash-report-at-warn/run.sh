@@ -3,7 +3,6 @@
 # exit code, uptime and stderr tail, then one fatal line (SPEC-logging §5).
 cd "$(dirname "$0")"
 . ../env.sh
-PY="$PYTHON"
 
 # Same limitation as server-crash
 skip_on_windows
@@ -11,7 +10,7 @@ skip_on_windows
 TMP=$(mk_tmp)
 fail() { echo "FAIL: $*"; cat "$TMP/err"; exit 1; }
 
-"$PY" ../yoyo.py --expect-rass-rc 1 ../server-crash/client_eof.py --rass-- ./toys.py \
+"$PYTHON" ../yoyo.py --expect-rass-rc 1 ../server-crash/client_eof.py --rass-- ./toys.py \
     --log-level warn 2>"$TMP/err" || fail "session"
 
 # The report: an E line naming s1 and 101, the panic in its tail

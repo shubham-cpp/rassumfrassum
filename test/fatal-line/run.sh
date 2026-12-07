@@ -3,7 +3,6 @@
 # 'rass: fatal:' line, at every log level including silent.
 cd "$(dirname "$0")"
 . ../env.sh
-PY="$PYTHON"
 
 # run_rass ARGS...: rass's stderr in $err, exit code in $rc
 run_rass() {
@@ -11,7 +10,7 @@ run_rass() {
     rc=$?
 }
 
-path=$("$PY" -c 'import os; print(os.environ["PATH"])')
+path=$("$PYTHON" -c 'import os; print(os.environ["PATH"])')
 want="rass: fatal: cannot launch server 'no-such-ls' (no-such-ls --stdio): 'no-such-ls' not found in PATH=$path"
 
 # 1. silent: stderr is exactly the launch-error line

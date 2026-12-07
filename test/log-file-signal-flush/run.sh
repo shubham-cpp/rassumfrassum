@@ -3,14 +3,13 @@
 # exit, so buffered log-file records are flushed, and no fatal line.
 cd "$(dirname "$0")"
 . ../env.sh
-PY="$PYTHON"
 
 skip_on_windows
 
 TMP=$(mk_tmp)
 
-out=$("$PY" ../driver.py --after-init term --stderr "$TMP/err" -- \
-    --log-level silent --log-file "$TMP/x.log" -- "$PY" ../toy.py --name s1) ||
+out=$("$PYTHON" ../driver.py --after-init term --stderr "$TMP/err" -- \
+    --log-level silent --log-file "$TMP/x.log" -- "$PYTHON" ../toy.py --name s1) ||
     fail "driver: $out"
 # Both together: the raw returncode, and the buffered line on disk
 grep -qx 'rass-rc 143' <<<"$out" || fail "want rass-rc 143: $out"

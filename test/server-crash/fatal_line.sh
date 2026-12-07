@@ -7,17 +7,16 @@
 case=$1; shift
 cd "$(dirname "$0")"
 . ../env.sh
-PY="$PYTHON"
 
 # Same limitation as server-crash
 skip_on_windows
 
 err=$(mktemp)
 rc=0
-"$PY" ../yoyo.py --expect-rass-rc 1 ./client_eof.py --rass-- \
-    -- "$PY" ./server.py --name s1 --crash-after-init "$@" \
-    -- "$PY" ./server.py --name s2 2>"$err" || rc=$?
-label="$("$PY" -c 'import os, sys; print(os.path.basename(sys.argv[1]))' "$PY")"
+"$PYTHON" ../yoyo.py --expect-rass-rc 1 ./client_eof.py --rass-- \
+    -- "$PYTHON" ./server.py --name s1 --crash-after-init "$@" \
+    -- "$PYTHON" ./server.py --name s2 2>"$err" || rc=$?
+label="$("$PYTHON" -c 'import os, sys; print(os.path.basename(sys.argv[1]))' "$PYTHON")"
 if [ "$(grep -c '^rass: fatal: ' "$err")" != 1 ] ||
     ! grep -q "^rass: fatal: server '$label' exited with code " "$err"; then
     echo "FAIL ($case): want one 'rass: fatal: server '$label' exited' line" >&2

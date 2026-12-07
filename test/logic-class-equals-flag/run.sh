@@ -1,19 +1,18 @@
 #!/bin/bash
 cd "$(dirname "$0")"
 . ../env.sh
-PY="$PYTHON"
 fail=0
 
 # Choice order: --logic-class, then the preset's class, then LspLogic
-"$PY" ../yoyo.py ./client.py from-preset --rass-- ./preset.py ||
+"$PYTHON" ../yoyo.py ./client.py from-preset --rass-- ./preset.py ||
     { echo "FAIL: no flag: the preset's class is not used"; fail=1; }
-"$PY" ../yoyo.py ./client.py from-server --rass-- \
+"$PYTHON" ../yoyo.py ./client.py from-server --rass-- \
     --logic-class=LspLogic ./preset.py ||
     { echo "FAIL: --logic-class=LspLogic did not win"; fail=1; }
-"$PY" ../yoyo.py ./client.py from-server --rass-- \
+"$PYTHON" ../yoyo.py ./client.py from-server --rass-- \
     --logic-class LspLogic ./preset.py ||
     { echo "FAIL: --logic-class LspLogic did not win"; fail=1; }
-"$PY" ../yoyo.py ./client.py from-server --rass-- \
+"$PYTHON" ../yoyo.py ./client.py from-server --rass-- \
     --logic-class=rassumfrassum.frassum.LspLogic ./preset.py ||
     { echo "FAIL: dotted --logic-class did not win"; fail=1; }
 
@@ -21,7 +20,7 @@ fail=0
 for bad in Nope rassumfrassum.nosuchmod.X os.path.join; do
     err=$(mktemp)
     rc=0
-    timeout 20 "$PY" -m rassumfrassum --logic-class="$bad" ./preset.py \
+    timeout 20 "$PYTHON" -m rassumfrassum --logic-class="$bad" ./preset.py \
         </dev/null >/dev/null 2>"$err" || rc=$?
     [ "$rc" = 2 ] || { echo "FAIL: --logic-class=$bad: rc=$rc, want 2"; fail=1; }
     head -n1 "$err" | grep -q '^rass: fatal: config error: ' ||

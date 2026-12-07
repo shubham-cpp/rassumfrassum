@@ -3,7 +3,6 @@
 # is spawned, each error is one 'rass: fatal:' line, and rass exits 1.
 cd "$(dirname "$0")"
 . ../env.sh
-PY="$PYTHON"
 
 skip_on_windows
 
@@ -18,15 +17,15 @@ run_rass() {
 fatal_lines() { grep '^rass: fatal: ' <<<"$err"; }
 
 # 1. A missing primary: the exact line, and PATH is the search path
-run_rass -- "$PY" server.py --pid-file "$TMP/p1" -- no-such-ls --stdio
+run_rass -- "$PYTHON" server.py --pid-file "$TMP/p1" -- no-such-ls --stdio
 [ $rc = 1 ] || fail "(1) rc=$rc, want 1: $err"
-path=$("$PY" -c 'import os; print(os.environ["PATH"])')
+path=$("$PYTHON" -c 'import os; print(os.environ["PATH"])')
 want="rass: fatal: cannot launch server 'no-such-ls' (no-such-ls --stdio): 'no-such-ls' not found in PATH=$path"
 [ "$(fatal_lines)" = "$want" ] || fail "(1) got '$err', want '$want'"
 [ -e "$TMP/p1" ] && fail "(1) the healthy server was spawned"
 
 # 2. Two missing servers: both reported, nothing spawned
-run_rass -- "$PY" server.py --pid-file "$TMP/p2" -- no-a -- no-b
+run_rass -- "$PYTHON" server.py --pid-file "$TMP/p2" -- no-a -- no-b
 [ $rc = 1 ] || fail "(2) rc=$rc, want 1: $err"
 [ "$(fatal_lines | wc -l)" = 2 ] &&
     grep -q "^rass: fatal: cannot launch server 'no-a' (no-a): 'no-a' not found" <<<"$err" &&
@@ -43,7 +42,7 @@ fatal_lines | grep -q ": cwd '/nonexistent/rass-cwd' does not exist$" ||
 # 4. Not executable
 printf '#!/bin/sh\n' >"$TMP/not-exec"
 chmod -x "$TMP/not-exec"
-run_rass -- "$PY" server.py --pid-file "$TMP/p4" -- "$TMP/not-exec"
+run_rass -- "$PYTHON" server.py --pid-file "$TMP/p4" -- "$TMP/not-exec"
 [ $rc = 1 ] || fail "(4) rc=$rc, want 1: $err"
 [ "$(fatal_lines)" = "rass: fatal: cannot launch server 'not-exec' ($TMP/not-exec): '$TMP/not-exec' is not executable" ] ||
     fail "(4) want a not-executable line: $err"
@@ -65,6 +64,6 @@ if pgrep -f "$marker" >/dev/null; then
 fi
 
 # 6. The same in a live loop, where nothing else would end s1
-"$PY" ./check.py "$TMP/bad-interp" || fail "(6) check.py"
+"$PYTHON" ./check.py "$TMP/bad-interp" || fail "(6) check.py"
 
 echo "launch-error-missing-binary: ok"

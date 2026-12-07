@@ -2,11 +2,9 @@
 # Errors reach stderr at --log-level warn
 cd "$(dirname "$0")"
 . ../env.sh
-export PYTHONPATH="../../src${PYTHONPATH:+:$PYTHONPATH}"
-PY="$PYTHON"
 
 # (a) A server binary that does not exist
-err=$("$PY" -m rassumfrassum --log-level warn -- does-not-exist-lsp </dev/null 2>&1 >/dev/null)
+err=$("$PYTHON" -m rassumfrassum --log-level warn -- does-not-exist-lsp </dev/null 2>&1 >/dev/null)
 rc=$?
 [ $rc = 1 ] || { echo "FAIL (a): rc=$rc, want 1"; exit 1; }
 grep -q does-not-exist-lsp <<<"$err" ||
@@ -19,8 +17,8 @@ if on_windows; then
 fi
 
 # (b) The primary server crashes
-err=$("$PY" ../yoyo.py --expect-rass-rc 1 ./client.py --rass-- --log-level warn \
-    -- ./s1 -- "$PY" ./server.py --name s2 2>&1) ||
+err=$("$PYTHON" ../yoyo.py --expect-rass-rc 1 ./client.py --rass-- --log-level warn \
+    -- ./s1 -- "$PYTHON" ./server.py --name s2 2>&1) ||
     { echo "FAIL (b): $err"; exit 1; }
 grep -v '^\[' <<<"$err" | grep -q s1 ||
     { echo "FAIL (b): rass stderr does not name s1: '$err'"; exit 1; }
