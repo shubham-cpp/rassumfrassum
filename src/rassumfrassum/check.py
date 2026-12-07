@@ -18,6 +18,7 @@ import subprocess
 import sys
 import time
 import traceback
+from collections import Counter
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
@@ -307,6 +308,10 @@ def emit_report(out: BinaryIO, report: Report) -> None:
     out.flush()
 
 
+def _plural(n: int, noun: str) -> str:
+    return f"{n} {noun}{'s' if n != 1 else ''}"
+
+
 def _server_lines(s: dict[str, Any], paint: Callable[..., str]) -> list[str]:
     status = paint(s['status'], 'green' if s['status'] == 'ok' else 'red')
     head = f"  {s['label']}: {status}"
@@ -392,16 +397,15 @@ def human_report(report: Report, colour: bool = False) -> str:
         lines.append(f'  settings: {report.opts.settings_from or "none"}')
         for s in asked:
             lines.append(f"  {s['label']} asked:")
-            seen: dict[str, int] = {}  # a server asks again per folder/file
-            for c in s['config_sections']:
-                n = c['answer_keys']
-                keys = (
-                    f" ({n} key{'s' if n != 1 else ''})"
+            seen = Counter(  # a server asks again per folder/file
+                f"    {c['section'] or '(whole)'!s}: {c['answer_kind']}"
+                + (
+                    f" ({_plural(c['answer_keys'], 'key')})"
                     if c['answer_kind'] in ('object', 'array')
                     else ''
                 )
-                line = f"    {c['section'] or '(whole)'!s}: {c['answer_kind']}{keys}"
-                seen[line] = seen.get(line, 0) + 1
+                for c in s['config_sections']
+            )
             lines += [f'{k} (x{n})' if n > 1 else k for k, n in seen.items()]
     if report.files:
         lines.append(paint('FILES', 'bold'))
@@ -555,24 +559,20 @@ def same_install(rass_path: str, executable: str) -> bool:
 def check_rass_on_path(report: Report) -> None:
     """Record `which rass` on the effective PATH; RASS_EXECUTABLE_MISMATCH
     (info) when it is missing or another install (§7)."""
-    found = shutil.which('rass')
-    report.which_rass = found
+    found = report.which_rass = shutil.which('rass')
     if found is None:
-        report.add(
-            'info',
-            'RASS_EXECUTABLE_MISMATCH',
-            None,
+        why = (
             'no rass on the effective PATH: an editor started with this '
-            'env cannot launch rass by name',
+            'env cannot launch rass by name'
         )
     elif not same_install(found, sys.executable):
-        report.add(
-            'info',
-            'RASS_EXECUTABLE_MISMATCH',
-            None,
+        why = (
             f'the rass on PATH ({found}) is not this install '
-            f'({sys.executable}); an editor runs that one',
+            f'({sys.executable}); an editor runs that one'
         )
+    else:
+        return
+    report.add('info', 'RASS_EXECUTABLE_MISMATCH', None, why)
 
 
 def _new_record(index: int, spec: ServerSpec) -> dict[str, Any]:
@@ -893,6 +893,7 @@ PREFLIGHT_STATUS = {
 def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
     """Check SPEC can launch, without starting it (§3).  On failure,
     record a finding and mark REC; an optional server's is a warning."""
+    level = 'warn' if spec.optional else 'error'
     try:
         rec['resolved'] = check_launchable(spec)
     except ServerLaunchError as e:
@@ -905,7 +906,6 @@ def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
             where = _show_path(e.path or '')
             message = f"'{e.cmd[0]}' not found on PATH: {where}"
             hint = _off_path_hint(e.cmd[0], _path_dirs(e.path or ''))
-        level = 'warn' if spec.optional else 'error'
         report.add(level, code, spec.label, message, hint)
         return False
     if sys.platform == 'win32':
@@ -927,12 +927,8 @@ def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
     if found is not None:
         return True
     rec['status'] = 'interp-missing'
-    report.add(
-        'warn' if spec.optional else 'error',
-        'INTERPRETER_MISSING',
-        spec.label,
-        f"{rec['resolved']} needs interpreter '{name}', not found {where}",
-    )
+    message = f"{rec['resolved']} needs interpreter '{name}', not found"
+    report.add(level, 'INTERPRETER_MISSING', spec.label, f'{message} {where}')
     return False
 
 
@@ -1163,6 +1159,12 @@ def capability_summary(caps: Any) -> dict[str, Any] | None:
     }
 
 
+def _error_text(payload: Any) -> str:
+    """A JSON-RPC error's message, else the whole payload."""
+    msg = payload.get('message') if isinstance(payload, dict) else None
+    return msg or repr(payload)
+
+
 def _ms(t0: float) -> int:
     return round((time.monotonic() - t0) * 1000)
 
@@ -1217,7 +1219,7 @@ class Recorder:
             'warn',
             'APPLY_EDIT_REFUSED',
             label,
-            f"workspace/applyEdit{what} for {n} file{'s' if n != 1 else ''} "
+            f"workspace/applyEdit{what} for {_plural(n, 'file')} "
             'refused: rass check is read-only',
         )
 
@@ -1308,8 +1310,7 @@ class Recorder:
                     shown = [_cut(m) for m in msgs[:LOG_QUOTED]]
                     if len(msgs) > LOG_QUOTED:
                         shown.append(f'(and {len(msgs) - LOG_QUOTED} more)')
-                    n = len(msgs)
-                    head = f"{n} {word} message{'s' if n > 1 else ''} logged:"
+                    head = f'{_plural(len(msgs), word + " message")} logged:'
                     self.report.add(
                         level, code, label, '\n'.join([head, *shown])
                     )
@@ -1332,12 +1333,11 @@ class Recorder:
             rec['init_ms'] = _ms(self.init_sent)
         if is_error:
             rec['status'] = 'init-error'
-            msg = payload.get('message') if isinstance(payload, dict) else None
             self.report.add(
                 'error',
                 'INIT_ERROR',
                 label,
-                f'initialize failed: {msg or repr(payload)}',
+                f'initialize failed: {_error_text(payload)}',
             )
             return
         rec['status'] = 'ok'
@@ -1612,33 +1612,31 @@ class Session:
                 'initializationOptions': None,
                 'processId': os.getpid(),
             }
-        caps: dict[str, Any] = {
-            'workspace': {
-                'configuration': True,
-                'workspaceFolders': True,
-                'applyEdit': True,
-                'didChangeConfiguration': {'dynamicRegistration': False},
-            },
-            'textDocument': {
-                'synchronization': {'didSave': True},
-                'hover': {'contentFormat': ['markdown', 'plaintext']},
-                'publishDiagnostics': {'relatedInformation': True},
-            },
-            'window': {
-                'workDoneProgress': True,
-                'showDocument': {'support': True},
-            },
-        }
-        params: dict[str, Any] = {
+        return {
             'processId': os.getpid(),
             'rootUri': Path(root).as_uri(),
             'rootPath': root,
-            'capabilities': caps,
+            'capabilities': {
+                'workspace': {
+                    'configuration': True,
+                    'workspaceFolders': True,
+                    'applyEdit': True,
+                    'didChangeConfiguration': {'dynamicRegistration': False},
+                },
+                'textDocument': {
+                    'synchronization': {'didSave': True},
+                    'hover': {'contentFormat': ['markdown', 'plaintext']},
+                    'publishDiagnostics': {'relatedInformation': True},
+                },
+                'window': {
+                    'workDoneProgress': True,
+                    'showDocument': {'support': True},
+                },
+                'general': {'positionEncodings': ['utf-16']},
+            },
+            'clientInfo': {'name': 'rass-check', 'version': __version__},
+            'workspaceFolders': [self.folder()],
         }
-        params['clientInfo'] = {'name': 'rass-check', 'version': __version__}
-        params['workspaceFolders'] = [self.folder()]
-        caps['general'] = {'positionEncodings': ['utf-16']}
-        return params
 
     # -- the session --------------------------------------------------
 
@@ -1831,42 +1829,35 @@ class Session:
             label = rec['label']
             if rec['status'] != 'ok':
                 continue
-            h: dict[str, Any] = {
-                'server': label,
-                'ms': None,
-                'kind': 'not-routed',
-                'chars': None,
-            }
-            if label in (sample.targets or []):
-                h['kind'] = 'timeout'
-            if reply := sample.replies.get(label):
-                h['ms'], payload, is_error = reply
-                if is_error:
-                    h['kind'] = 'error'
-                    msg = (
-                        payload.get('message')
-                        if isinstance(payload, dict)
-                        else None
-                    )
+            ms, payload, is_error = sample.replies.get(
+                label, (None, None, False)
+            )
+            chars = None
+            if label not in sample.replies:
+                kind = 'not-routed'
+                if label in (sample.targets or []):
+                    kind = 'timeout'
                     self.report.add(
-                        'error',
-                        'REQUEST_ERROR',
+                        'warn',
+                        'REQUEST_TIMEOUT',
                         label,
-                        f'hover in {path}: {msg or repr(payload)}',
+                        f'no hover reply in {self.opts.settle_ms} ms for {path}',
                     )
-                elif payload is None:
-                    h['kind'] = 'null'
-                else:
-                    h['kind'] = 'result'
-                    h['chars'] = _hover_chars(payload)
-            elif h['kind'] == 'timeout':
+            elif is_error:
+                kind = 'error'
                 self.report.add(
-                    'warn',
-                    'REQUEST_TIMEOUT',
+                    'error',
+                    'REQUEST_ERROR',
                     label,
-                    f'no hover reply in {self.opts.settle_ms} ms for {path}',
+                    f'hover in {path}: {_error_text(payload)}',
                 )
-            out.append(h)
+            elif payload is None:
+                kind = 'null'
+            else:
+                kind, chars = 'result', _hover_chars(payload)
+            out.append(
+                {'server': label, 'ms': ms, 'kind': kind, 'chars': chars}
+            )
         return out
 
     def launched(self, label: str) -> InferiorProcess | None:
@@ -1876,7 +1867,7 @@ class Session:
         """The profile's shutdown and exit (§4)."""
         if self.opts.client == 'kate':
             for msg in KATE_SHUTDOWN:
-                self.client.write(encode_message(msg))
+                self.send(msg)
             return
         await self.request('shutdown', None, SHUTDOWN_REPLY_TIMEOUT_S)
         self.send({'method': 'exit'})
