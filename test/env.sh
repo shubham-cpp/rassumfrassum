@@ -12,6 +12,13 @@ _rass_repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # src: this tree's rassumfrassum; test: the test2 harness module
 export PYTHONPATH="$_rass_repo/src:$_rass_repo/test${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHON="${PYTHON:-python3}"
+# An absolute path, so scenarios that narrow PATH (to /usr/bin:/bin, say)
+# still run this interpreter, not whatever python3 is found there.  Not
+# on Windows, where sys.executable is a C:\ path (and those scenarios skip).
+if [[ "$OSTYPE" != msys && "$OSTYPE" != cygwin ]]; then
+    _rass_py=$("$PYTHON" -c 'import sys; print(sys.executable)' 2>/dev/null) &&
+        [ -n "$_rass_py" ] && PYTHON=$_rass_py
+fi
 export TIMEOUT_SCALE="${TIMEOUT_SCALE:-1}"
 # No global rass.toml: a developer's own file must not change outcomes
 # (SPEC-global-config §1).  A scenario that wants one sets RASS_CONFIG.

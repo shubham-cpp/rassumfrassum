@@ -376,6 +376,7 @@ def check_launchable(spec: ServerSpec) -> str:
 
 
 PR_SET_PDEATHSIG = 1
+STREAM_LIMIT = 2**16  # asyncio's default StreamReader limit
 
 
 def _pdeathsig_hook() -> Callable[[], None] | None:
@@ -415,6 +416,41 @@ def _process_group_kwargs() -> dict[str, Any]:
     return kwargs
 
 
+class _ExitProtocol(asyncio.subprocess.SubprocessStreamProtocol):
+    """asyncio's stream protocol, plus an event set when the process
+    exits, whatever its pipes do."""
+
+    def __init__(self, limit: int, loop: asyncio.AbstractEventLoop):
+        super().__init__(limit=limit, loop=loop)
+        self.exited = asyncio.Event()
+
+    def process_exited(self) -> None:
+        super().process_exited()
+        self.exited.set()
+
+
+class ServerProcess(asyncio.subprocess.Process):
+    """A Process whose wait() returns when the process exits.  Before
+    Python 3.13 (CPython gh-119710) Process.wait() also waits for the
+    pipes to close, so a leftover child holding the server's stdout
+    would hide its exit for as long as that child lives."""
+
+    def __init__(
+        self,
+        transport: asyncio.SubprocessTransport,
+        protocol: _ExitProtocol,
+        loop: asyncio.AbstractEventLoop,
+    ):
+        super().__init__(transport, protocol, loop)
+        self._exited = protocol.exited
+
+    async def wait(self) -> int:
+        await self._exited.wait()
+        rc = self.returncode
+        assert rc is not None
+        return rc
+
+
 async def launch(
     spec: ServerSpec,
     *,
@@ -432,8 +468,11 @@ async def launch(
     env = effective_env(spec)
     extra = _process_group_kwargs() if new_process_group else {}
     resolved = check_launchable(spec)
+    loop = asyncio.get_running_loop()
     try:
-        return await asyncio.create_subprocess_exec(
+        # asyncio.create_subprocess_exec, with our protocol and Process
+        transport, protocol = await loop.subprocess_exec(
+            lambda: _ExitProtocol(STREAM_LIMIT, loop),
             spec.cmd[0],
             *spec.cmd[1:],
             executable=resolved,
@@ -448,3 +487,4 @@ async def launch(
         raise ServerLaunchError(
             spec.label, spec.cmd, 'os-error', detail=str(e)
         ) from e
+    return ServerProcess(transport, protocol, loop)
