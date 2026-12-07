@@ -5,7 +5,7 @@ s2 crashes on didChange: the session goes on with s1 (SPEC-CI §1, §2).
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/crash.py'
 

@@ -5,7 +5,7 @@ alone, answered at once."""
 import asyncio
 import json
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/classlist.py'
 POS = {'textDocument': {'uri': URI}, 'position': {'line': 0, 'character': 0}}

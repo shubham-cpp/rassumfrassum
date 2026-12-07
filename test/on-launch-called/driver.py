@@ -5,11 +5,12 @@ import asyncio
 import os
 import sys
 
+from test2 import LspTestEndpoint, pid_alive
+
 from rassumfrassum.frassum import LspLogic
 from rassumfrassum.main import build_parser
 from rassumfrassum.rassum import run_multiplexer
 from rassumfrassum.serverspec import ServerSpec
-from rassumfrassum.test2 import LspTestEndpoint, pid_alive
 
 here = os.path.dirname(os.path.abspath(__file__))
 server = os.path.join(here, '..', 'multiplexer-in-process', 'server.py')

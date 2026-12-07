@@ -7,11 +7,12 @@ import asyncio
 import os
 import sys
 
+from test2 import LspTestEndpoint
+
 from rassumfrassum.frassum import LspLogic
 from rassumfrassum.main import build_parser
 from rassumfrassum.rassum import death_of, run_multiplexer
 from rassumfrassum.serverspec import ServerCrashed, ServerSpec
-from rassumfrassum.test2 import LspTestEndpoint
 
 here = os.path.dirname(os.path.abspath(__file__))
 

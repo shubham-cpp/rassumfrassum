@@ -135,17 +135,18 @@ if __name__ == "__main__":
     ]  # Args between client_script and --rass--
     rass_args = sys.argv[rass_idx + 1 :]  # Args after --rass--
 
-    # Set up PYTHONPATH to include src directory
-    repo_root = Path(__file__).resolve().parent.parent
-    src_dir = repo_root / "src"
+    # As test/env.sh: PYTHONPATH has src (this tree's rassumfrassum) and
+    # test (the test2 harness module)
+    test_dir = Path(__file__).resolve().parent
+    src_dir = test_dir.parent / "src"
 
     env = os.environ.copy()
     # As test/env.sh: no developer's global rass.toml (SPEC-global-config §1)
     env['RASS_CONFIG'] = ''
-    if 'PYTHONPATH' in env:
-        env['PYTHONPATH'] = f"{src_dir}{os.pathsep}{env['PYTHONPATH']}"
-    else:
-        env['PYTHONPATH'] = str(src_dir)
+    env['PYTHONPATH'] = os.pathsep.join(
+        [str(src_dir), str(test_dir)]
+        + ([env['PYTHONPATH']] if env.get('PYTHONPATH') else [])
+    )
 
     exit_code = asyncio.run(
         run_relay(client_args, rass_args, env, expect_rass_rc)

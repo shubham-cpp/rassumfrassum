@@ -6,7 +6,7 @@ A logic class's own server list passes admits() before dispatch
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def ask(client, method, params):

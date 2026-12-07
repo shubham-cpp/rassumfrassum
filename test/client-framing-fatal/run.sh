@@ -12,7 +12,7 @@ BOUND_MS=$bound "$PYTHON" ../yoyo.py --expect-rass-rc 0 ./client.py --rass-- \
 grep -q "ERROR: .*Content-Length" "$dir/stderr" || fail "no error naming Content-Length"
 "$PYTHON" - "$dir/s1.pid" "$bound" <<'PY' || fail "s1 still alive"
 import sys, time
-from rassumfrassum.test2 import pid_alive
+from test2 import pid_alive
 pids = [int(x) for x in open(sys.argv[1]).read().split()]
 end = time.monotonic() + int(sys.argv[2]) / 1000
 while any(pid_alive(p) for p in pids) and time.monotonic() < end:

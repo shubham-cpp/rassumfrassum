@@ -5,7 +5,7 @@ server must see rass's instead (SPEC-core-protocol §2.7)."""
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 
 async def main():

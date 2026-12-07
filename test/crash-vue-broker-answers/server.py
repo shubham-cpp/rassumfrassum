@@ -4,7 +4,7 @@ custom request 'test/broker' is answered at once (null) and makes s1
 send 'tsserver/request [[7, "quickinfo", {}]]'; the 'tsserver/response'
 params that come back are sent on as the notification 'test/brokered'."""
 
-from rassumfrassum.test2 import run_toy_server
+from test2 import run_toy_server
 
 sends = []
 

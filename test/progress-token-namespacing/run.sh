@@ -13,7 +13,7 @@ PYTHONPATH="$(pwd)${PYTHONPATH:+:$PYTHONPATH}" RASS_TEST_DIR=$dir \
 
 "$PYTHON" - "$dir" <<'PY' || fail "records"
 import sys
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 d = sys.argv[1]
 def got(name, method):
     return [r['params'] for r in read_record(f'{d}/{name}.rec')

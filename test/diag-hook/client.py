@@ -13,8 +13,7 @@ sys.path.insert(
     ),
 )
 from dfkit import R0, ask, change, finish, next_publish, open_doc, shutdown, uri
-
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 A = uri('a.py')
 RAISE = os.environ['HOOK'] == 'raise'

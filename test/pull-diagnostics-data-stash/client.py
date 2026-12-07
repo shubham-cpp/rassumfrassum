@@ -6,7 +6,7 @@ diagnostic comes back in a codeAction's context.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/pull.py'
 

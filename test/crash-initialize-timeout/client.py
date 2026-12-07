@@ -7,7 +7,7 @@ import asyncio
 import os
 import pathlib
 
-from rassumfrassum.test2 import LspTestEndpoint, log, pid_alive
+from test2 import LspTestEndpoint, log, pid_alive
 
 URI = 'file:///tmp/rass-init-timeout/a.py'
 SCALE = float(os.environ.get('TIMEOUT_SCALE') or 1)

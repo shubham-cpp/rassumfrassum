@@ -6,7 +6,7 @@ import asyncio
 import json
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def main():

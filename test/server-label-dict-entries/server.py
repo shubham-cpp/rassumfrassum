@@ -10,9 +10,10 @@ didChangeConfiguration settings are notified as 'test/didChange'.
 import argparse
 import asyncio
 
+from test2 import log
+
 from rassumfrassum.json import read_message, write_message
 from rassumfrassum.stdio import create_stdin_reader, create_stdout_writer
-from rassumfrassum.test2 import log
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', required=True)

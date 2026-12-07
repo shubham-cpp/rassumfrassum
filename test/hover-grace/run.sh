@@ -15,7 +15,7 @@ D500=$(scaled_ms 500) D600=$(scaled_ms 600) BOUND_MS=$(scaled_ms 1500) \
 
 "$PYTHON" - "$dir" <<'PY' || fail "records"
 import sys
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 
 
 def cancelled(s):

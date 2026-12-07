@@ -7,7 +7,7 @@ advertised; no owner among the candidates gives null (SPEC-RA §3).
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 MODE = os.environ['MODE']
 TD = 'textDocument/semanticTokens/'

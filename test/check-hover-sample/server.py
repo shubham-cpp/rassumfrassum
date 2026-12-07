@@ -6,7 +6,7 @@ answers hover with an error, --hover-null with null."""
 import argparse
 import json
 
-from rassumfrassum.test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_options
 
 parser = argparse.ArgumentParser()
 toy_options(parser)

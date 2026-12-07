@@ -9,7 +9,7 @@ after the server receives a $/cancelRequest, or, if NAME ends in
 import argparse
 import asyncio
 
-from rassumfrassum.test2 import log, run_toy_server, toy_options
+from test2 import log, run_toy_server, toy_options
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', default='s1')

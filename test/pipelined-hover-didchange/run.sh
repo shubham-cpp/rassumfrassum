@@ -13,7 +13,7 @@ fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; 
 
 "$PYTHON" - "$dir" <<'PY' || fail "record order"
 import sys
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 for s in ('s1', 's2'):
     rec = [r for r in read_record(f'{sys.argv[1]}/{s}.rec') if r.get('dir') == 'in']
     for i in range(20):

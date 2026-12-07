@@ -16,7 +16,7 @@ pid=$(head -1 "$dir/s2.pid")
 # SHUTDOWN_REPLY_TIMEOUT_S + EXIT_GRACE_S + terminate/kill, times 3+
 "$PYTHON" - "$pid" "$(scaled_ms 12000)" <<'PY' || fail "s2 (pid $pid) still alive"
 import sys, time
-from rassumfrassum.test2 import pid_alive
+from test2 import pid_alive
 pid, bound = int(sys.argv[1]), int(sys.argv[2]) / 1000
 end = time.monotonic() + bound
 while pid_alive(pid):

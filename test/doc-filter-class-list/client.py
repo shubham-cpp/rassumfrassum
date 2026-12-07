@@ -22,8 +22,7 @@ from dfkit import (
     shutdown,
     uri,
 )
-
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 B, C = uri('b.ts'), uri('c.css')
 HOVER = 'textDocument/hover'

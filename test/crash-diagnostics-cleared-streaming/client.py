@@ -7,7 +7,7 @@ version.  s1's token gets nothing (SPEC-crash-isolation §2 #12)."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 DIR = 'file:///tmp/sdiags'
 

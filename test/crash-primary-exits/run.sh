@@ -29,7 +29,7 @@ pid=$(head -1 "$dir/s2.pid")
 # 3x TERM_GRACE_S, plus slack
 "$PYTHON" - "$pid" "$(scaled_ms 3000)" <<'PY' || fail "s2 (pid $pid) still alive"
 import sys, time
-from rassumfrassum.test2 import pid_alive
+from test2 import pid_alive
 pid, bound = int(sys.argv[1]), int(sys.argv[2]) / 1000
 end = time.monotonic() + bound
 while pid_alive(pid):

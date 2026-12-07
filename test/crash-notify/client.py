@@ -8,7 +8,7 @@ import asyncio
 import os
 import re
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/crash.py'
 

@@ -14,7 +14,7 @@ RASS_TEST_DIR=$dir "$PYTHON" ../yoyo.py --expect-rass-rc 0 \
 
 "$PYTHON" - "$dir" <<'PY' || fail "records"
 import sys
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 METHODS = ('textDocument/hover', 'textDocument/definition',
            'textDocument/references', 'textDocument/rename')
 for s in ('s1', 's2'):

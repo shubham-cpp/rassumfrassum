@@ -3,7 +3,7 @@
 import os
 import sys
 
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 
 tmp = os.environ['RASS_TEST_TMP']
 failures = []

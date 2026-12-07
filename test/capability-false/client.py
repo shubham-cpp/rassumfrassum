@@ -6,7 +6,7 @@ server.  A capability advertised as {} is support.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/capfalse.py'
 POS = {'textDocument': {'uri': URI}, 'position': {'line': 0, 'character': 0}}

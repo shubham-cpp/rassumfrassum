@@ -6,8 +6,9 @@ Test client that expects rass to exit when server crashes.
 import asyncio
 import sys
 
+from test2 import LspTestEndpoint, log
+
 from rassumfrassum.json import read_message
-from rassumfrassum.test2 import LspTestEndpoint, log
 
 
 async def main():

@@ -5,7 +5,7 @@ reaches only the owner, with its original token."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def read(client, pred, what):

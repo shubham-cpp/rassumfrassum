@@ -5,7 +5,7 @@ Server that sends duplicate responses to test response handling.
 
 import argparse
 
-from rassumfrassum.test2 import log, run_toy_server
+from test2 import log, run_toy_server
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', required=True)

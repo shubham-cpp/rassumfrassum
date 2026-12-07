@@ -5,7 +5,7 @@ replies: the late reply is dropped quietly and hover still works
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/orphan.py'
 POS = {'textDocument': {'uri': URI}, 'position': {'line': 0, 'character': 0}}

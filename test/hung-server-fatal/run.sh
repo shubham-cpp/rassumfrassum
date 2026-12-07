@@ -14,7 +14,7 @@ grep -q "rass: fatal: server s1 stopped reading its input" "$dir/stderr" ||
     fail "no fatal line naming s1"
 "$PYTHON" - "$(scaled_ms 12000)" "$dir"/s1.pid "$dir"/s2.pid <<'PY' || fail "a server is still alive"
 import sys, time
-from rassumfrassum.test2 import pid_alive
+from test2 import pid_alive
 bound = int(sys.argv[1]) / 1000
 pids = [int(open(f).readline()) for f in sys.argv[2:]]
 end = time.monotonic() + bound

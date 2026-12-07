@@ -40,7 +40,7 @@ run_sig() {
     fi
     "$PYTHON" - "$dir/pids" "$(scaled_ms 5000)" <<'PY' || return 1
 import sys, time
-from rassumfrassum.test2 import pid_alive
+from test2 import pid_alive
 pids = [int(x) for x in open(sys.argv[1]).read().split()]
 deadline = time.monotonic() + int(sys.argv[2]) / 1000
 while any(pid_alive(p) for p in pids):

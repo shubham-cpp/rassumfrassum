@@ -9,7 +9,7 @@ forwards it to servers whose watchers match the changed file's URI.
 import asyncio
 from pathlib import Path
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def main():

@@ -7,7 +7,7 @@ none (SPEC-crash-isolation §2 #8)."""
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/unreg.py'
 UNREG = 'client/unregisterCapability'

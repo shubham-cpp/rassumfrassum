@@ -23,8 +23,7 @@ from dfkit import (
     shutdown,
     uri,
 )
-
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 ALL = ('ts', 'toml', 'untitled', 'files', 'star', 'py')
 UNTITLED = 'untitled:Untitled-1'

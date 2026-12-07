@@ -14,7 +14,7 @@ import json
 import os
 from pathlib import Path
 
-from rassumfrassum.test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, log, scaled_timeout
 
 
 async def pump_until_response(client: LspTestEndpoint, req_id: int):

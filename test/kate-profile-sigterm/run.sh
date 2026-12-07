@@ -35,13 +35,13 @@ while not os.path.exists(sys.argv[1]):
     time.sleep(0.01)
 PY
         sleep 0.2
-        rass_pid=$("$PYTHON" -c 'import sys; from rassumfrassum.test2 import read_record; print(next(r["params"]["processId"] for r in read_record(sys.argv[1]) if r.get("method") == "initialize" and r.get("dir") == "in"))' "$dir/s1.rec")
+        rass_pid=$("$PYTHON" -c 'import sys; from test2 import read_record; print(next(r["params"]["processId"] for r in read_record(sys.argv[1]) if r.get("method") == "initialize" and r.get("dir") == "in"))' "$dir/s1.rec")
         kill -"$signal" "$rass_pid"
     fi
     wait "$pid" || fail "session (want rc $want)"
     "$PYTHON" - "$(scaled_ms 3000)" $(cat "$dir/s1.pid" "$dir/s2.pid") <<'PY' || fail "a server or grandchild is still alive"
 import sys, time
-from rassumfrassum.test2 import pid_alive
+from test2 import pid_alive
 end = time.monotonic() + int(sys.argv[1]) / 1000
 pids = [int(p) for p in sys.argv[2:]]
 assert len(pids) == 3, pids

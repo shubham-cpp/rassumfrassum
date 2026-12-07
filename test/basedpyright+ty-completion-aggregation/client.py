@@ -6,7 +6,7 @@ Tests multi-server completion support.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, log, scaled_timeout
 
 
 async def main():

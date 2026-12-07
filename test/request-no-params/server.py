@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Server for request-no-params: reports whether 'params' came at all."""
 
-from rassumfrassum.test2 import run_toy_server
+from test2 import run_toy_server
 
 run_toy_server(
     name='toy',

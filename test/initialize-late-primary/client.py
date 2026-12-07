@@ -8,7 +8,7 @@ gets -32803 naming s1, and the client closes its end."""
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/rass-late-primary/a.py'
 SCALE = float(os.environ.get('TIMEOUT_SCALE') or 1)

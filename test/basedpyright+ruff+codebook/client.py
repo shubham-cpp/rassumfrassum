@@ -6,7 +6,7 @@ Tests three-server diagnostic aggregation with tardy updates using async.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, log, scaled_timeout
 
 
 async def main():

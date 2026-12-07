@@ -7,8 +7,9 @@ import asyncio
 import os
 from pathlib import Path
 
+from test2 import LspTestEndpoint, log
+
 from rassumfrassum.json import write_message
-from rassumfrassum.test2 import LspTestEndpoint, log
 
 
 async def main():

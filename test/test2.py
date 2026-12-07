@@ -13,13 +13,13 @@ import sys
 from collections.abc import Callable
 from typing import Any, cast
 
-from .json import (
+from rassumfrassum.json import (
     JSON,
     read_message,
     write_message,
     write_message_sync,
 )
-from .stdio import create_stdin_reader, create_stdout_writer
+from rassumfrassum.stdio import create_stdin_reader, create_stdout_writer
 
 
 def log(who: str, msg: str) -> None:
@@ -270,7 +270,7 @@ class LspTestEndpoint:
 
         # Merge with provided capabilities
         if capabilities:
-            from .util import dmerge
+            from rassumfrassum.util import dmerge
 
             merged_caps = dmerge(default_caps.copy(), capabilities)
         else:

@@ -14,7 +14,7 @@ for case in single primary both; do
         2>"$dir/stderr" || fail "session"
     "$PYTHON" - "$(scaled_ms 8000)" "$dir"/*.pid <<'PY' || fail "a server is still alive"
 import sys, time
-from rassumfrassum.test2 import pid_alive
+from test2 import pid_alive
 bound = int(sys.argv[1]) / 1000
 pids = [int(open(f).readline()) for f in sys.argv[2:]]
 end = time.monotonic() + bound

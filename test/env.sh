@@ -9,7 +9,8 @@
 #     PYTHON=/tmp/rass-py310/bin/python test/run-all.sh
 
 _rass_repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-export PYTHONPATH="$_rass_repo/src${PYTHONPATH:+:$PYTHONPATH}"
+# src: this tree's rassumfrassum; test: the test2 harness module
+export PYTHONPATH="$_rass_repo/src:$_rass_repo/test${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHON="${PYTHON:-python3}"
 export TIMEOUT_SCALE="${TIMEOUT_SCALE:-1}"
 # No global rass.toml: a developer's own file must not change outcomes

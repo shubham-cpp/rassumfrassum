@@ -4,7 +4,7 @@
 import argparse
 import os
 
-from rassumfrassum.test2 import run_toy_server
+from test2 import run_toy_server
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', required=True)

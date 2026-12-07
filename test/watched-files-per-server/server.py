@@ -8,8 +8,9 @@ test/unregister  ->  client/unregisterCapability for the ids in --unreg"""
 import argparse
 import json
 
+from test2 import run_toy_server, toy_options
+
 from rassumfrassum.json import write_message_sync
-from rassumfrassum.test2 import run_toy_server, toy_options
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', default='s1')

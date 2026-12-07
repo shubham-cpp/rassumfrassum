@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 
 py, toml = (json.loads(Path(f).read_text()) for f in sys.argv[1:3])
 rec_py, rec_toml = sys.argv[3:5]

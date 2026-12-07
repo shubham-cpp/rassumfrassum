@@ -11,8 +11,9 @@ Harness flags from toy_options."""
 import argparse
 import os
 
+from test2 import make_diagnostic, run_toy_server, toy_options
+
 from rassumfrassum.json import write_message_sync
-from rassumfrassum.test2 import make_diagnostic, run_toy_server, toy_options
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', required=True)

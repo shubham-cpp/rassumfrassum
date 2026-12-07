@@ -30,7 +30,7 @@ import os
 import sys
 import time
 
-from rassumfrassum.test2 import (
+from test2 import (
     LspTestEndpoint,
     log,
     pid_alive,

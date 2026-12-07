@@ -9,8 +9,7 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), '..', 'route-named-format')
 )
 from routekit import FMT, URI, ask, methods, open_doc
-
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 MODE = os.environ['ROUTE_MODE']
 F = 'textDocument/formatting'

@@ -3,7 +3,7 @@
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint
+from test2 import LspTestEndpoint
 
 A = 'file:///tmp/a.py'
 B = 'file:///tmp/b.py'

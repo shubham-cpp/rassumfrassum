@@ -8,7 +8,7 @@ token, and resolving a defaulted item gets the default's data."""
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 R = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 2}}
 

@@ -7,7 +7,7 @@ tardy replies to the first one.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 PARAMS = {
     'textDocument': {'uri': 'file:///test.py'},

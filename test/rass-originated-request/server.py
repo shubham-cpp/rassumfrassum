@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Server for rass-originated-request test."""
 
-from rassumfrassum.test2 import run_toy_server
+from test2 import run_toy_server
 
 
 def handle_dummy_method(msg_id, params):

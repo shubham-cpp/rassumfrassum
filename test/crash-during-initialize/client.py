@@ -7,7 +7,7 @@ reaches the client during QUIET_MS before it sends initialize.
 import asyncio
 import os
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/crash.py'
 

@@ -8,7 +8,7 @@ aggregations, causing other files' diagnostics to be reset to empty.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, log, scaled_timeout
 
 
 async def main():

@@ -17,7 +17,7 @@ SLOW_MS=$(scaled_ms 500) BOUND_MS=$(scaled_ms 1000) \
 
 "$PYTHON" - "$dir" <<'PY' || fail "records"
 import sys
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 
 METHODS = ('textDocument/signatureHelp', 'textDocument/documentHighlight')
 

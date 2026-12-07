@@ -4,7 +4,7 @@ error by precedence (SPEC-core-protocol §3.5)."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 async def definition_error(client, line):

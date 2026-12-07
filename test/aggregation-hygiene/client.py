@@ -7,7 +7,7 @@ afterwards rass holds no aggregation state.
 import asyncio
 import time
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 
 def hover_at(line):

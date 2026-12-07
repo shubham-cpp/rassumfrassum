@@ -6,7 +6,7 @@ import asyncio
 import sys
 from pathlib import Path
 
-from rassumfrassum.test2 import LspTestEndpoint, scaled_timeout
+from test2 import LspTestEndpoint, scaled_timeout
 
 
 async def main():

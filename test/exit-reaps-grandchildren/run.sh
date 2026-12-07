@@ -24,7 +24,7 @@ grandchild=$(sed -n 2p "$dir/s1.pid")
 # EXIT_GRACE_S + TERM_GRACE_S, with room
 "$PYTHON" - "$grandchild" "$(scaled_ms 3000)" <<'PY' || fail "grandchild (pid $grandchild) still alive"
 import sys, time
-from rassumfrassum.test2 import pid_alive
+from test2 import pid_alive
 pid, bound = int(sys.argv[1]), int(sys.argv[2]) / 1000
 end = time.monotonic() + bound
 while pid_alive(pid):

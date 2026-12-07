@@ -26,7 +26,7 @@ check slow1
 "$PYTHON" - "$start" "$(scaled_ms 6000)" $((1000 + $(scaled_ms 1000))) \
     "$dir"/slow1.pids.* <<'PY' || exit 1
 import sys, time
-from rassumfrassum.test2 import pid_alive
+from test2 import pid_alive
 took = time.monotonic() - float(sys.argv[1])
 assert took < int(sys.argv[2]) / 1000, f'FAIL: slow1 took {took:.1f}s'
 assert took < int(sys.argv[3]) / 1000, f'FAIL: slow1 lingered {took:.1f}s'

@@ -7,7 +7,7 @@ import asyncio
 import os
 import time
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 POS = {
     'textDocument': {'uri': 'file:///tmp/rass-boom/a.py'},

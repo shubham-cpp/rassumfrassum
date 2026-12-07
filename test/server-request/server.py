@@ -3,8 +3,9 @@
 
 import argparse
 
+from test2 import log, run_toy_server
+
 from rassumfrassum.json import write_message_sync
-from rassumfrassum.test2 import log, run_toy_server
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', required=True)

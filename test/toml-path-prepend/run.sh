@@ -23,7 +23,7 @@ command -v rass-prepend-toy && { echo "FAIL: toy already on PATH"; exit 1; }
 
 record_path() {  # the PATH the toy server saw
     "$PYTHON" -c 'import sys
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 print([r for r in read_record(sys.argv[1]) if "env" in r][0]["env"]["PATH"])' "$1"
 }
 

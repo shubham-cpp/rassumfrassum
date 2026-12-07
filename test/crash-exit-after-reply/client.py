@@ -6,7 +6,7 @@ Warning naming s2 with 'exited (rc 0)'; hover still works.
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 URI = 'file:///tmp/crash.py'
 

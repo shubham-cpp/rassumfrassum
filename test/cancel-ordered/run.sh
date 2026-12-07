@@ -12,7 +12,7 @@ fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; 
 
 "$PYTHON" - "$dir/s1.rec" <<'PY' || fail "s1's record"
 import sys
-from rassumfrassum.test2 import read_record
+from test2 import read_record
 got = [r['method'] for r in read_record(sys.argv[1])
        if r.get('dir') == 'in' and r.get('method') in ('textDocument/definition', '$/cancelRequest')]
 assert got == ['textDocument/definition', '$/cancelRequest'], got

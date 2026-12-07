@@ -4,7 +4,7 @@
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, scaled_timeout
+from test2 import LspTestEndpoint, scaled_timeout
 
 
 async def main():

@@ -14,8 +14,9 @@ import threading
 import time
 from pathlib import Path
 
+from test2 import pid_alive, read_record, scaled_timeout
+
 from rassumfrassum.json import JSON, read_message_sync, write_message_sync
-from rassumfrassum.test2 import pid_alive, read_record, scaled_timeout
 
 HERE = Path(__file__).resolve().parent
 TMP = Path(tempfile.mkdtemp(prefix='harness-toy-options.'))
