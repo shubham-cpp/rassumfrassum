@@ -1153,7 +1153,9 @@ class LspLogic:
                 params['token'] = _stream_token(source)
                 if 'version' not in params:
                     params['version'] = state.docver
-                self._note_streamed(source, uri, params['version'])
+                self._note_streamed(
+                    source, uri, params['version'], not diagnostics
+                )
                 await self.notify_client('$/streamDiagnostics', params)
                 return
 
@@ -1197,7 +1199,12 @@ class LspLogic:
             params['token'] = _stream_token(source)
             method = '$/streamDiagnostics'
             if isinstance(uri := params.get('uri'), str):
-                self._note_streamed(source, uri, params.get('version'))
+                self._note_streamed(
+                    source,
+                    uri,
+                    params.get('version'),
+                    not params.get('diagnostics'),
+                )
 
         if (
             method == '$/progress'
@@ -1298,10 +1305,17 @@ class LspLogic:
                         server, ruri, sub['items']
                     )
 
-    def _note_streamed(self, server: Server, uri: str, version: Any) -> None:
+    def _note_streamed(
+        self, server: Server, uri: str, version: Any, cleared: bool
+    ) -> None:
         """SERVER streamed diagnostics for URI at VERSION: to clear
-        them if it dies (SPEC-crash-isolation §2 #12)."""
-        self.streamed.setdefault(id(server), {})[uri] = version
+        them if it dies (SPEC-crash-isolation §2 #12).  CLEARED: it
+        streamed none, so there is nothing left to clear (as §2 #11)."""
+        mine = self.streamed.setdefault(id(server), {})
+        if cleared:
+            mine.pop(uri, None)
+        else:
+            mine[uri] = version
 
     def _attribute(self, method: str, params: JSON, source: Server) -> None:
         """Name the server in human-facing messages, when there is more
@@ -1405,6 +1419,7 @@ class LspLogic:
             'stash': self.resolve_stash.size(),
             'unknown_language_warnings': len(self._unknown_langs),
             'ignored_diagnostics': self.ignored_diagnostics,
+            'streamed': sum(map(len, self.streamed.values())),
         }
 
     def process_responses(
@@ -1868,7 +1883,12 @@ class LspLogic:
                 }
                 if diagnostics:
                     params['diagnostics'] = diagnostics
-                self._note_streamed(server, uri, state.docver)
+                self._note_streamed(
+                    server,
+                    uri,
+                    state.docver,
+                    kind != 'unchanged' and not diagnostics,
+                )
                 await self.notify_client('$/streamDiagnostics', params)
 
         for server in self.servers.values():
