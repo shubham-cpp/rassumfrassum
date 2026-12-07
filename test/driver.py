@@ -20,42 +20,24 @@ Flags:
 """
 
 import argparse
-import json
 import os
 import signal
 import subprocess
 import sys
 import threading
 
+from rassumfrassum.json import encode_message, read_message_sync
+
 
 def write_msg(stdin, msg) -> None:
-    body = json.dumps(msg).encode()
-    stdin.write(b'Content-Length: %d\r\n\r\n' % len(body) + body)
+    stdin.write(encode_message(msg))
     stdin.flush()
-
-
-def read_msg(stdout):
-    """The next message from STDOUT, or None at EOF."""
-    length = None
-    while True:
-        line = stdout.readline()
-        if not line:
-            return None
-        line = line.strip()
-        if not line:
-            break
-        name, _, value = line.decode('ascii').partition(':')
-        if name.lower() == 'content-length':
-            length = int(value)
-    if length is None:
-        raise ValueError('message without Content-Length')
-    return json.loads(stdout.read(length))
 
 
 def read_response(proc, req_id):
     """Read until the response to REQ_ID; answer rass's requests with null."""
     while True:
-        msg = read_msg(proc.stdout)
+        msg = read_message_sync(proc.stdout)
         if msg is None:
             return None
         if 'method' in msg:
@@ -144,7 +126,7 @@ def main() -> int:
             elif args.after_init == 'kill':
                 proc.kill()
         # Keep reading so rass never blocks on a full stdout pipe
-        while read_msg(proc.stdout) is not None:
+        while read_message_sync(proc.stdout) is not None:
             pass
         rc = proc.wait()
     except (BrokenPipeError, ValueError) as e:
