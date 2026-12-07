@@ -3,15 +3,13 @@
 logMessage types 1, 2 and 3, a showMessage type 1, then 250 type-4
 logMessages.  --diags: on didOpen, publish the same two diagnostics twice."""
 
-from test2 import run_toy_server, toy_args
-
-from rassumfrassum.json import write_message_sync
+from test2 import notify_sync, run_toy_server, toy_args
 
 opts = toy_args('toy', log=True, diags=True)
 
 
 def note(method, params):
-    write_message_sync({'jsonrpc': '2.0', 'method': method, 'params': params})
+    notify_sync(method, params)
 
 
 def on_initialized(params):

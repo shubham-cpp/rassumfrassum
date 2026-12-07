@@ -10,9 +10,7 @@ Harness flags from toy_options."""
 
 import os
 
-from test2 import make_diagnostic, run_toy_server, toy_args
-
-from rassumfrassum.json import write_message_sync
+from test2 import make_diagnostic, notify_sync, run_toy_server, toy_args
 
 args = toy_args(diag=[], quiet_on=[], pull=[])
 
@@ -25,12 +23,8 @@ def publish(uri, clear=False):
         if os.path.basename(uri) in args.diag and not clear
         else []
     )
-    write_message_sync(
-        {
-            'jsonrpc': '2.0',
-            'method': 'textDocument/publishDiagnostics',
-            'params': {'uri': uri, 'diagnostics': diags},
-        }
+    notify_sync(
+        'textDocument/publishDiagnostics', {'uri': uri, 'diagnostics': diags}
     )
 
 

@@ -7,9 +7,7 @@ After sending v2 diagnostics, s1 will send a stale v1 diagnostic.
 import threading
 import time
 
-from test2 import log, make_diagnostic, run_toy_server, toy_args
-
-from rassumfrassum.json import write_message_sync
+from test2 import log, make_diagnostic, notify_sync, run_toy_server, toy_args
 
 args = toy_args(
     send_stale_v1={'action': 'store_true', 'help': 'Send stale v1 after v2'}
@@ -18,23 +16,20 @@ args = toy_args(
 
 def send_diagnostics(uri, version):
     """Send diagnostics for a specific version."""
-    write_message_sync(
+    notify_sync(
+        'textDocument/publishDiagnostics',
         {
-            'jsonrpc': '2.0',
-            'method': 'textDocument/publishDiagnostics',
-            'params': {
-                'uri': uri,
-                'version': version,
-                'diagnostics': [
-                    make_diagnostic(
-                        0, 0, 5, 1, f'Error from {args.name} v{version}'
-                    ),
-                    make_diagnostic(
-                        0, 7, 12, 2, f'Warning from {args.name} v{version}'
-                    ),
-                ],
-            },
-        }
+            'uri': uri,
+            'version': version,
+            'diagnostics': [
+                make_diagnostic(
+                    0, 0, 5, 1, f'Error from {args.name} v{version}'
+                ),
+                make_diagnostic(
+                    0, 7, 12, 2, f'Warning from {args.name} v{version}'
+                ),
+            ],
+        },
     )
     log(args.name, f"sent diagnostics for {uri} version {version}")
 

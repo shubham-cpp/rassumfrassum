@@ -28,6 +28,12 @@ def log(who: str, msg: str) -> None:
     print(f"[{who}] {msg}", file=sys.stderr, flush=True)
 
 
+def notify_sync(method: str, params: JSON) -> None:
+    """Write the notification METHOD with PARAMS to stdout (a toy server's
+    way to publish outside a handler)."""
+    write_message_sync({'jsonrpc': '2.0', 'method': method, 'params': params})
+
+
 def make_diagnostic(
     line: int,
     char_start: int,

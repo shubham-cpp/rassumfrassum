@@ -1,9 +1,7 @@
 #!/usr/bin/env python
 """Server for rass-init-opts test: records received initializationOptions."""
 
-from test2 import log, run_toy_server, toy_args
-
-from rassumfrassum.json import write_message_sync
+from test2 import log, notify_sync, run_toy_server, toy_args
 
 args = toy_args()
 
@@ -20,15 +18,12 @@ def handle_initialize(msg_id, params):
 
 
 def handle_initialized(params):
-    write_message_sync(
+    notify_sync(
+        'rass-test/initOptions',
         {
-            'jsonrpc': '2.0',
-            'method': 'rass-test/initOptions',
-            'params': {
-                'server': args.name,
-                'initializationOptions': received_init_opts,
-            },
-        }
+            'server': args.name,
+            'initializationOptions': received_init_opts,
+        },
     )
     log(args.name, f"Sent initializationOptions: {received_init_opts}")
 

@@ -9,7 +9,7 @@
 
 import sys
 
-from test2 import run_toy_server, toy_args
+from test2 import notify_sync, run_toy_server, toy_args
 
 from rassumfrassum.json import write_message_sync
 
@@ -25,9 +25,7 @@ LOC = {
 
 
 def send_boom(_params):
-    write_message_sync(
-        {'jsonrpc': '2.0', 'method': 'boom', 'params': {'from': args.name}}
-    )
+    notify_sync('boom', {'from': args.name})
 
 
 def send_junk(_params):

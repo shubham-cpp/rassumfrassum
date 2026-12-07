@@ -5,9 +5,7 @@ Server that delays hover responses and acknowledges $/cancelRequest.
 
 import asyncio
 
-from test2 import log, run_toy_server, toy_args
-
-from rassumfrassum.json import write_message_sync
+from test2 import log, notify_sync, run_toy_server, toy_args
 
 args = toy_args()
 
@@ -25,13 +23,7 @@ def handle_cancel(params):
     cancelled_id = params.get('id')
     log(args.name, f"Got $/cancelRequest for id={cancelled_id}")
     # Send custom notification to confirm receipt
-    write_message_sync(
-        {
-            'jsonrpc': '2.0',
-            'method': '$/yeahGotIt',
-            'params': {'server': args.name},
-        }
-    )
+    notify_sync('$/yeahGotIt', {'server': args.name})
 
 
 run_toy_server(

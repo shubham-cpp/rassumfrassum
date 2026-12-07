@@ -12,9 +12,7 @@ doesn't make run.sh fail.)
 
 import re
 
-from test2 import run_toy_server, toy_args
-
-from rassumfrassum.json import write_message_sync
+from test2 import notify_sync, run_toy_server, toy_args
 
 args = toy_args(
     text_document_sync={
@@ -62,16 +60,13 @@ def did_change(params):
 
 
 def did_save(params):
-    write_message_sync(
+    notify_sync(
+        'rass-test/docText',
         {
-            'jsonrpc': '2.0',
-            'method': 'rass-test/docText',
-            'params': {
-                'server': args.name,
-                'text': state['doc'],
-                'errors': state['errors'],
-            },
-        }
+            'server': args.name,
+            'text': state['doc'],
+            'errors': state['errors'],
+        },
     )
 
 

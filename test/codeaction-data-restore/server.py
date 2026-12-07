@@ -5,9 +5,7 @@ context diagnostic arrived with."""
 
 import json
 
-from test2 import run_toy_server, toy_args
-
-from rassumfrassum.json import write_message_sync
+from test2 import notify_sync, run_toy_server, toy_args
 
 args = toy_args()
 NAME = args.name
@@ -46,15 +44,12 @@ DIAGS = {
 
 
 def did_open(params):
-    write_message_sync(
+    notify_sync(
+        'textDocument/publishDiagnostics',
         {
-            'jsonrpc': '2.0',
-            'method': 'textDocument/publishDiagnostics',
-            'params': {
-                'uri': params['textDocument']['uri'],
-                'diagnostics': DIAGS[NAME],
-            },
-        }
+            'uri': params['textDocument']['uri'],
+            'diagnostics': DIAGS[NAME],
+        },
     )
 
 

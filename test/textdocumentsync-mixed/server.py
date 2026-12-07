@@ -13,9 +13,7 @@ check them.  (A server that exits on a failed check doesn't reliably
 make run.sh fail.)
 """
 
-from test2 import run_toy_server, toy_args
-
-from rassumfrassum.json import write_message_sync
+from test2 import notify_sync, run_toy_server, toy_args
 
 args = toy_args(
     text_document_sync={
@@ -71,13 +69,7 @@ def did_change(params):
 
 
 def did_save(params):
-    write_message_sync(
-        {
-            'jsonrpc': '2.0',
-            'method': 'rass-test/docState',
-            'params': {'server': args.name, **state},
-        }
-    )
+    notify_sync('rass-test/docState', {'server': args.name, **state})
 
 
 run_toy_server(

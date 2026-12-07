@@ -4,7 +4,7 @@ sends workspace/configuration with id 42, then cancels id 42, then
 cancels id 77, which it never sent.  On 'test/cancelAgain' it cancels
 id 42 again (already answered)."""
 
-from test2 import run_toy_server, toy_args
+from test2 import notify_sync, run_toy_server, toy_args
 
 from rassumfrassum.json import write_message_sync
 
@@ -29,12 +29,8 @@ run_toy_server(
     opts=args,
     notification_handlers={
         'test/askThenCancel': ask_then_cancel,
-        'test/cancelAgain': lambda _p: write_message_sync(
-            {
-                'jsonrpc': '2.0',
-                'method': '$/cancelRequest',
-                'params': {'id': 42},
-            }
+        'test/cancelAgain': lambda _p: notify_sync(
+            '$/cancelRequest', {'id': 42}
         ),
     },
 )
