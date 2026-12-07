@@ -305,6 +305,50 @@ class LspTestEndpoint:
             pass
 
 
+class PipeWriter:
+    """A StreamWriter look-alike that feeds a StreamReader."""
+
+    def __init__(self, sink: asyncio.StreamReader):
+        self.sink = sink
+        self.closed = False
+
+    def write(self, data: bytes) -> None:
+        if not self.closed:
+            self.sink.feed_data(data)
+
+    async def drain(self) -> None:
+        await asyncio.sleep(0)
+
+    def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            self.sink.feed_eof()
+
+    def is_closing(self) -> bool:
+        return self.closed
+
+    async def wait_closed(self) -> None:
+        return None
+
+
+def in_process_client(
+    name: str = 'client',
+) -> tuple[LspTestEndpoint, asyncio.StreamReader, Any]:
+    """
+    An LspTestEndpoint wired to in-memory streams, for run_multiplexer
+    in this process: returns (client, client_reader, client_writer),
+    the last two for run_multiplexer's keywords of those names.
+    """
+    to_rass = asyncio.StreamReader()  # rass's client_reader
+    from_rass = asyncio.StreamReader()  # what rass writes to its client
+    client = LspTestEndpoint(
+        reader=from_rass,
+        writer=cast(asyncio.StreamWriter, PipeWriter(to_rass)),
+        name=name,
+    )
+    return client, to_rass, PipeWriter(from_rass)
+
+
 def _toy_diags(name: str, diags: list | None) -> list[JSON]:
     """--publish-diags' partial DIAGS, completed."""
     r0 = {
