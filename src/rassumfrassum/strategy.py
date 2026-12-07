@@ -2,7 +2,8 @@
 
 Every request method has one `MethodSpec`: its default strategy, the
 capability that makes a server a candidate, its merge and its EMPTY
-reply.  Methods without a row get `MethodSpec(Strategy.ONE)`.
+reply.  LSP requests without a row get one derived from the
+metaModel (§3); other methods get `MethodSpec(Strategy.ONE)`.
 """
 
 import copy
@@ -10,6 +11,7 @@ import enum
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
+from . import lspspec
 from .json import JSON
 
 
@@ -33,6 +35,7 @@ class MethodSpec:
     sub: tuple[str, ...] = ()
     merge: str | None = None  # key into merge.MERGES
     empty: Any = None  # EMPTY[method] (§4): JSON value or null
+    echo: bool = False  # EMPTY is the request's params (a resolve)
     pair: str | None = None
     owner_key: str | None = None
     wrap: Literal['doc', 'global'] | None = None
@@ -102,6 +105,7 @@ _TYPES = TD + 'prepareTypeHierarchy'
 _TOKENS = 'semanticTokensProvider'
 _COMPLETION_EMPTY = {'isIncomplete': False, 'items': []}
 _PULL_EMPTY = {'kind': 'full', 'items': []}
+_RESOLVE: dict[str, Any] = {'sub': ('resolveProvider',), 'echo': True}
 
 METHODS: dict[str, MethodSpec] = {
     'initialize': _row(S.ALL),
@@ -196,9 +200,9 @@ METHODS: dict[str, MethodSpec] = {
     TD + 'rangesFormatting': _row(
         S.PAIR, 'format', pair=TD + 'rangeFormatting', sub=('rangesSupport',)
     ),
-    TD + 'colorPresentation': _row(S.PAIR, pair=TD + 'documentColor'),
-    'codeLens/resolve': _row(S.PAIR, pair=TD + 'codeLens'),
-    'documentLink/resolve': _row(S.PAIR, pair=TD + 'documentLink'),
+    TD + 'colorPresentation': _row(S.PAIR, pair=TD + 'documentColor', empty=[]),
+    'codeLens/resolve': _row(S.PAIR, pair=TD + 'codeLens', **_RESOLVE),
+    'documentLink/resolve': _row(S.PAIR, pair=TD + 'documentLink', **_RESOLVE),
     # Follow-ups reach the server that produced the item
     'callHierarchy/incomingCalls': _row(S.PAIR, pair=_CALLS),
     'callHierarchy/outgoingCalls': _row(S.PAIR, pair=_CALLS),
@@ -256,7 +260,7 @@ METHODS: dict[str, MethodSpec] = {
         S.ONE, 'type-hierarchy', cap='typeHierarchyProvider'
     ),
     # Not routable (B-B2); colorProvider from the chosen server
-    TD + 'documentColor': _row(S.ONE, cap='colorProvider'),
+    TD + 'documentColor': _row(S.ONE, cap='colorProvider', empty=[]),
     # Resolves: the item's origin (§7); pair is the parent method
     'completionItem/resolve': _row(S.ORIGIN, pair=TD + 'completion'),
     'codeAction/resolve': _row(S.ORIGIN, pair=TD + 'codeAction'),
@@ -264,12 +268,34 @@ METHODS: dict[str, MethodSpec] = {
     'workspaceSymbol/resolve': _row(S.ORIGIN, pair='workspace/symbol'),
 }
 
+
+def _derived(cap: str | None, result: str) -> MethodSpec:
+    if result == 'list':
+        return MethodSpec(S.MERGE, cap=cap, merge='concat', empty=[])
+    if result == 'edit':
+        return MethodSpec(S.MERGE, cap=cap, merge='workspace_edit')
+    return _row(S.ONE, cap=cap)
+
+
+# LSP requests without a row above: moniker, inlineValue, will*Files,
+# textDocumentContent, workspace/diagnostic
+DERIVED: dict[str, MethodSpec] = {
+    m: _derived(cap, result)
+    for m, (cap, result) in lspspec.REQUESTS.items()
+    if m not in METHODS
+}
+
 _UNKNOWN = MethodSpec(Strategy.ONE)
 
 
 def method_spec(method: str) -> MethodSpec:
     """METHOD's row, or ONE with no capability for unknown methods."""
-    return METHODS.get(method, _UNKNOWN)
+    return METHODS.get(method) or DERIVED.get(method, _UNKNOWN)
+
+
+def known(method: str) -> bool:
+    """Whether METHOD has a row, written or derived."""
+    return method in METHODS or method in DERIVED
 
 
 def empty_for(method: str) -> Any:
@@ -278,34 +304,16 @@ def empty_for(method: str) -> Any:
 
 
 # Capability key -> the method whose routing decides its advertisement
-# (SPEC-RA §5).  Keys without one (executeCommandProvider, workspace,
-# experimental, ...) are merged over every server that has them.
-CAP_METHODS: dict[str, str] = {
-    'hoverProvider': TD + 'hover',
-    'documentHighlightProvider': TD + 'documentHighlight',
-    'selectionRangeProvider': TD + 'selectionRange',
-    'definitionProvider': TD + 'definition',
-    'declarationProvider': TD + 'declaration',
-    'typeDefinitionProvider': TD + 'typeDefinition',
-    'implementationProvider': TD + 'implementation',
-    'referencesProvider': TD + 'references',
-    'completionProvider': TD + 'completion',
-    'codeActionProvider': TD + 'codeAction',
-    'inlayHintProvider': TD + 'inlayHint',
-    'workspaceSymbolProvider': 'workspace/symbol',
-    'signatureHelpProvider': TD + 'signatureHelp',
-    'renameProvider': TD + 'rename',
-    'documentFormattingProvider': TD + 'formatting',
-    'documentRangeFormattingProvider': TD + 'rangeFormatting',
-    'documentOnTypeFormattingProvider': TD + 'onTypeFormatting',
-    'documentSymbolProvider': TD + 'documentSymbol',
-    'semanticTokensProvider': TD + 'semanticTokens/full',
-    'codeLensProvider': TD + 'codeLens',
-    'documentLinkProvider': TD + 'documentLink',
-    'foldingRangeProvider': TD + 'foldingRange',
-    'colorProvider': TD + 'documentColor',
-    'linkedEditingRangeProvider': TD + 'linkedEditingRange',
-    'callHierarchyProvider': TD + 'prepareCallHierarchy',
-    'typeHierarchyProvider': TD + 'prepareTypeHierarchy',
-    'inlineCompletionProvider': TD + 'inlineCompletion',
-}
+# (SPEC-RA §5): the first row, written then derived, with it as its
+# top-level capability.  Keys without one (executeCommandProvider,
+# workspace, experimental, ...) are merged over every server that has
+# them.
+def _cap_methods() -> dict[str, str]:
+    out: dict[str, str] = {}
+    for method, spec in (METHODS | DERIVED).items():
+        if spec.cap and '.' not in spec.cap and spec.pair is None:
+            out.setdefault(spec.cap, method)
+    return out
+
+
+CAP_METHODS = _cap_methods()

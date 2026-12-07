@@ -10,6 +10,7 @@ import difflib
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import lspspec
 from .json import JSON
 from .serverspec import SpecError
 from .strategy import (
@@ -202,7 +203,7 @@ def validate_routes(
                 f'{source}: {key!r} cannot fan out; choose one server'
             )
         # parse_routes already rejected raw keys that are in METHODS
-        if key.startswith(LSP_NAMESPACES):
+        if key.startswith(LSP_NAMESPACES) and key not in lspspec.KNOWN:
             warns.append(
                 f'route key {key!r} is not a known method; routing it anyway'
             )

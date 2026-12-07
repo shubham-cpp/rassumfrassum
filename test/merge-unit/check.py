@@ -37,6 +37,8 @@ LIST_EMPTY = {
     'textDocument/references',
     'textDocument/inlayHint',
     'workspace/symbol',
+    'textDocument/documentColor',
+    'textDocument/colorPresentation',
 }
 for m, spec in METHODS.items():
     if m in LIST_EMPTY:
@@ -922,8 +924,8 @@ for m, (pair, sub) in {
     'textDocument/prepareRename': ('rename', ('prepareProvider',)),
     'textDocument/rangesFormatting': ('rangeFormatting', ('rangesSupport',)),
     'textDocument/colorPresentation': ('documentColor', ()),
-    'codeLens/resolve': ('codeLens', ()),
-    'documentLink/resolve': ('documentLink', ()),
+    'codeLens/resolve': ('codeLens', ('resolveProvider',)),
+    'documentLink/resolve': ('documentLink', ('resolveProvider',)),
     'callHierarchy/incomingCalls': ('prepareCallHierarchy', ()),
     'callHierarchy/outgoingCalls': ('prepareCallHierarchy', ()),
     'typeHierarchy/supertypes': ('prepareTypeHierarchy', ()),
@@ -1185,6 +1187,7 @@ def follow(parent, fam=None, **kw):
 
 
 TOK = {'owner_key': 'semanticTokens', 'single': True}
+RESOLVE = {'sub': ('resolveProvider',), 'echo': True}
 SPEC3 = {
     'initialize': ms(Strategy.ALL),
     'shutdown': ms(Strategy.ALL),
@@ -1293,14 +1296,14 @@ SPEC3 = {
     T + 'prepareTypeHierarchy': one(
         'type-hierarchy', 'typeHierarchyProvider', single=True
     ),
-    'codeLens/resolve': follow(T + 'codeLens'),
-    'documentLink/resolve': follow(T + 'documentLink'),
+    'codeLens/resolve': follow(T + 'codeLens', **RESOLVE),
+    'documentLink/resolve': follow(T + 'documentLink', **RESOLVE),
     'callHierarchy/incomingCalls': follow(T + 'prepareCallHierarchy'),
     'callHierarchy/outgoingCalls': follow(T + 'prepareCallHierarchy'),
     'typeHierarchy/supertypes': follow(T + 'prepareTypeHierarchy'),
     'typeHierarchy/subtypes': follow(T + 'prepareTypeHierarchy'),
-    T + 'colorPresentation': follow(T + 'documentColor'),
-    T + 'documentColor': ms(O, cap='colorProvider', merge='first'),
+    T + 'colorPresentation': follow(T + 'documentColor', empty=[]),
+    T + 'documentColor': ms(O, cap='colorProvider', merge='first', empty=[]),
     'completionItem/resolve': ms(Strategy.ORIGIN, pair=T + 'completion'),
     'codeAction/resolve': ms(Strategy.ORIGIN, pair=T + 'codeAction'),
     'inlayHint/resolve': ms(Strategy.ORIGIN, pair=T + 'inlayHint'),

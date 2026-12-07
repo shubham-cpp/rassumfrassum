@@ -9,7 +9,7 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from functools import reduce
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from urllib.parse import unquote, urlparse
 
 from .docfilter import (
@@ -27,6 +27,8 @@ from .merge import (
     MERGES,
     NORMALISERS,
     MergeCtx,
+    add_source_attribution,
+    dig,
     is_empty,
     merge_first,
     merge_generic,
@@ -57,6 +59,7 @@ from .strategy import (
     Routes,
     Strategy,
     Word,
+    known,
 )
 from .strategy import method_spec as _method_spec
 from .util import (
@@ -67,6 +70,9 @@ from .util import (
     is_scalar,
     warn,
 )
+
+# The pre-merge.py name, which test/server-identity imports
+_add_source_attribution = add_source_attribution
 
 # Delays before re-pulling diagnostics a server cancelled (§7.2)
 RETRIGGER_DELAYS_S = (0.1, 0.2, 0.4)
@@ -121,8 +127,7 @@ class Server:
     @property
     def display_name(self) -> str:
         """serverInfo.name if the server sent one, else the label."""
-        info = self.server_info
-        name = info.get('name') if isinstance(info, dict) else None
+        name = dig(self.server_info, 'name')
         return name if isinstance(name, str) and name else self.label
 
     @property
@@ -154,7 +159,7 @@ class Server:
 
 @dataclass
 class LspDocument:
-    """Represents an LSP document."""
+    """A document the client opened (or rass first saw), as tracked."""
 
     uri: str
     docver: int
@@ -168,13 +173,15 @@ class LspDocument:
     inflight_pulls: dict[int, str | int] = field(
         default_factory=dict
     )  # server_id -> previousResultId
+    # server_id -> its last full pull report's items
+    pulled: dict[int, list] = field(default_factory=dict)
     # id(Server)s given the document, fixed at first sight (doc-filters)
     servers: set[int] = field(default_factory=set)
 
 
 @dataclass
 class PayloadItem:
-    """A payload item for aggregation."""
+    """One server's reply to an aggregated request."""
 
     payload: JSON | list
     server: Server
@@ -183,7 +190,7 @@ class PayloadItem:
 
 @dataclass
 class DirectResponse:
-    """A direct response payload to send immediately without forwarding."""
+    """A hook's answer to a message, sent instead of forwarding it."""
 
     payload: Any  # a result may be null
     is_error: bool = False
@@ -192,6 +199,11 @@ class DirectResponse:
 # Incremental servers that reject range-less didChange contentChanges
 # (matched by serverInfo.name).  Resync them by reopening (#55).
 _RANGED_ONLY_SERVERS = frozenset({'Ruby LSP'})
+
+
+def _ranged_only(server: Server) -> bool:
+    """Whether one of SERVER's names is in _RANGED_ONLY_SERVERS."""
+    return not _RANGED_ONLY_SERVERS.isdisjoint(server.aliases())
 
 
 def _rass_overlay(obj: Any, server: Server) -> Any:
@@ -251,20 +263,18 @@ class RouteTargetDead(Exception):
 def _completion_trigger(targets: list[Server], params: JSON) -> list[Server]:
     """Fan-out completion: the servers whose triggerCharacters hold
     the request's triggerCharacter, if it has one."""
-    ctx = params.get('context') if isinstance(params, dict) else None
-    k = ctx.get('triggerCharacter') if isinstance(ctx, dict) else None
+    k = dig(params, 'context', 'triggerCharacter')
     if not k:
         return targets
     return [
         s
         for s in targets
-        if isinstance(cp := s.caps.get('completionProvider'), dict)
-        and k in (cp.get('triggerCharacters') or [])
+        if k in (dig(s.caps, 'completionProvider', 'triggerCharacters') or [])
     ]
 
 
 def _chars(opts: Any, key: str) -> list:
-    v = opts.get(key) if isinstance(opts, dict) else None
+    v = dig(opts, key)
     return v if isinstance(v, list) else []
 
 
@@ -272,8 +282,7 @@ def _signature_trigger(targets: list[Server], params: JSON) -> list[Server]:
     """Fan-out signatureHelp: the servers whose trigger or retrigger
     characters hold the request's triggerCharacter; all of them if
     none does (SPEC-RA §3)."""
-    ctx = params.get('context') if isinstance(params, dict) else None
-    k = ctx.get('triggerCharacter') if isinstance(ctx, dict) else None
+    k = dig(params, 'context', 'triggerCharacter')
     if not k:
         return targets
     picked = [
@@ -293,6 +302,12 @@ PREFILTERS: dict[str, Callable[[list[Server], JSON], list[Server]]] = {
     'completion-trigger': _completion_trigger,
     'signature-trigger': _signature_trigger,
 }
+
+
+def _empty_reply(spec: MethodSpec, params: JSON | None) -> Any:
+    """EMPTY[method] for SPEC, never the shared object; a resolve's
+    is its params."""
+    return params if spec.echo else copy.deepcopy(spec.empty)
 
 
 def _merge_by_rank(vals: list[Any]) -> Any:
@@ -338,7 +353,6 @@ class LspLogic:
         notify_server: Callable[[Server, str, JSON], Awaitable[None]],
         opts,
     ):
-        """Initialize with all servers, notification and request senders, and options."""
         self.primary = servers[0]
         # Launch order, primary first: rank for routing and merges
         self.ordered: list[Server] = list(servers)
@@ -358,9 +372,9 @@ class LspLogic:
         self.request_server = request_server
         self.notify_server = notify_server
         self.opts = opts
-        # Track document state: URI -> LspDocument
+        # URI -> LspDocument
         self.documents: dict[str, LspDocument] = {}
-        # Map server ID to server object for data recovery
+        # id(Server) -> Server
         self.servers: dict[int, Server] = {id(s): s for s in servers}
         self.by_label: dict[str, Server] = {s.label: s for s in servers}
         # (route key, label) pairs already logged as absent
@@ -392,8 +406,6 @@ class LspLogic:
         # command -> label of its dead owner (SPEC-RA §9, D-23);
         # crash-isolation fills it
         self.command_tombstones: dict[str, str] = {}
-        # Track file watchers: registration_id -> (server, list of expanded glob patterns)
-        # (server, registration id) -> its watchers
         # ns registration id -> (server, original id, method, options)
         self.registrations: dict[str, tuple[Server, object, str, object]] = {}
         # ns registration id -> its watchers
@@ -424,11 +436,7 @@ class LspLogic:
         area, _, name = method.partition('/')
         if area == 'textDocument' and name in _SYNC_METHODS:
             name = 'synchronization'
-        node = (self.client_caps or {}).get(area)
-        node = node.get(name) if isinstance(node, dict) else None
-        return (
-            isinstance(node, dict) and node.get('dynamicRegistration') is True
-        )
+        return dig(self.client_caps, area, name, 'dynamicRegistration') is True
 
     def registrations_of(self, server: Server) -> list[str]:
         """SERVER's live registration ids, namespaced (CONVENTIONS)."""
@@ -514,9 +522,11 @@ class LspLogic:
         """SERVER died: take it out of every document's aggregation;
         republish where it had something, or where it alone was
         awaited (SPEC-crash-isolation §2 #10)."""
+        self.diag_index.drop_server(server)
         for uri, state in list(self.documents.items()):
             pushed = state.inflight_pushes.pop(id(server), None)
             state.inflight_pulls.pop(id(server), None)
+            state.pulled.pop(id(server), None)
             if pushed or (
                 not state.push_dispatched and self._pushdiags_complete(state)
             ):
@@ -550,18 +560,8 @@ class LspLogic:
     async def on_client_request(
         self, method: str, params: JSON, servers: list[Server]
     ) -> list[Server] | DirectResponse:
-        """
-        Handle client requests and determine who receives it
-
-        Args:
-            method: LSP method name
-            params: Request parameters
-            servers: List of available servers (primary first)
-
-        Returns:
-            List of servers that should receive the request, or
-            DirectResponse to send immediately without forwarding
-        """
+        """The SERVERS (primary first) METHOD goes to, or a
+        DirectResponse answering it here."""
         spec = self.method_spec(method)
         if spec.strategy is Strategy.ORIGIN and _token_routed(method, params):
             return self._route_resolve(method, spec, params)
@@ -599,7 +599,7 @@ class LspLogic:
 
         if not targets:
             # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
-            return DirectResponse(payload=copy.deepcopy(spec.empty))
+            return DirectResponse(payload=_empty_reply(spec, params))
         return targets
 
     def _route_resolve(
@@ -628,7 +628,6 @@ class LspLogic:
         params['processId'] = os.getpid()
         caps = params.setdefault('capabilities', {})
         doc_caps = caps.setdefault('textDocument', {})
-        # Check for client $streamingDiagnostics capability
         if doc_caps.pop('$streamingDiagnostics', None):
             self.opts.stream_diagnostics = True
 
@@ -641,7 +640,6 @@ class LspLogic:
         if g := caps.get('general'):
             g['positionEncodings'] = ['utf-16']
 
-        # In streaming mode, add diagnostic capability to client
         if self.opts.stream_diagnostics:
             # TODO: also force versionSupport in the
             # publishDiagnostics cap.
@@ -711,8 +709,7 @@ class LspLogic:
 
     def _pull_state(self, params: JSON) -> LspDocument | None:
         """The open document a pull-diagnostics PARAMS is about."""
-        doc = params.get('textDocument')
-        uri = doc.get('uri') if isinstance(doc, dict) else None
+        uri = dig(params, 'textDocument', 'uri')
         return self.documents.get(uri) if isinstance(uri, str) else None
 
     def candidates(
@@ -837,158 +834,167 @@ class LspLogic:
         cands = self.candidates(method, spec, params)
         return self.select_targets(method, spec, cands, params)[:1]
 
+    # Client notifications that need more than a copy to every server
+    # (on_client_notification); a handler returning False falls back
+    # to that copy
+    _CLIENT_NOTIFICATIONS: ClassVar[dict[str, str]] = {
+        'textDocument/didOpen': '_did_open',
+        'textDocument/didChange': '_did_change',
+        'textDocument/didSave': '_did_save',
+        'textDocument/willSave': '_will_save',
+        'textDocument/didClose': '_did_close',
+        'workspace/didChangeConfiguration': '_did_change_configuration',
+        'workspace/didChangeWatchedFiles': '_did_change_watched_files',
+        'window/workDoneProgress/cancel': '_progress_cancel',
+    }
+
     async def on_client_notification(self, method: str, params: JSON) -> None:
-        """
-        Handle client notifications to track document state and forward to servers.
-        """
+        """Track document state from a client notification and forward
+        it to the servers."""
+        handler = self._CLIENT_NOTIFICATIONS.get(method)
+        if handler is None or not await getattr(self, handler)(method, params):
+            await self._forward_all(method, params)
 
-        async def forward_all():
-            for server in self.servers.values():
-                await self.notify_server(server, method, params)
+    async def _forward_all(self, method: str, params: JSON) -> None:
+        for server in self.servers.values():
+            await self.notify_server(server, method, params)
 
-        async def forward_doc(state: LspDocument | None):
-            """To STATE's servers; untracked URIs fail open."""
-            if state is None:
-                await forward_all()
-                return
-            for server in self.doc_servers(state):
-                await self.notify_server(server, method, params)
+    async def _forward_doc(
+        self, state: LspDocument | None, method: str, params: JSON
+    ) -> None:
+        """To STATE's servers; untracked URIs fail open."""
+        if state is None:
+            await self._forward_all(method, params)
+            return
+        for server in self.doc_servers(state):
+            await self.notify_server(server, method, params)
 
-        def close_state(uri: str) -> None:
-            """Close document tracking for uri, if tracked."""
-            if state := self.documents.get(uri):
-                if state.push_diags_timer:
-                    state.push_diags_timer.cancel()
-                self.documents.pop(uri, None)
-
-        def reset_state(
-            uri: str,
-            version: int | None,
-            first: Callable[[], set[int]],
-        ) -> LspDocument:
-            """Reset document state for a new version.
-
-            Always returns a LspDocument: if version isn't an
-            integer, warn and keep the document as-is.  A new
-            document's server set is FIRST()'s; a tracked one keeps
-            its set.
-            """
-            if state := self.documents.get(uri):
-                if state.push_diags_timer:
-                    state.push_diags_timer.cancel()
-                if isinstance(version, int):
-                    # Preserve inflight_pulls in streaming mode
-                    old_pulls = (
-                        state.inflight_pulls
-                        if self.opts.stream_diagnostics
-                        else {}
-                    )
-                    # Replace with fresh state, keeping the text mirror
-                    state = LspDocument(
-                        uri,
-                        version,
-                        state.text,
-                        state.language_id,
-                        servers=state.servers,
-                    )
-                    state.inflight_pulls.update(old_pulls)
-                    self.documents[uri] = state
-                return state
-            state = LspDocument(
-                uri,
-                version if isinstance(version, int) else 0,
-                servers=first(),
-            )
-            self.documents[uri] = state
-            return state
-
-        if method == 'textDocument/didClose':
-            uri = params["textDocument"]["uri"]
-            # Read the set before the document is popped
-            closing = self.documents.get(uri)
-            close_state(uri)
-            self.resolve_stash.drop_uri(uri)
-            self.diag_index.drop_uri(uri)
-            await forward_doc(closing)
-        elif method == 'textDocument/didOpen':
-            uri = params["textDocument"]["uri"]
-            lang = params["textDocument"].get("languageId", "")
-            if not isinstance(lang, str):
-                lang = ""
-            state = reset_state(
-                uri,
-                params["textDocument"].get("version"),
-                lambda: self._open_set(uri, lang),
-            )
-            # A tracked URI keeps its first set: no synthetic didClose
-            # (Eglot mode change; Kate sends didClose first)
-            state.text = params["textDocument"].get("text", "")
-            state.language_id = lang
-            await forward_doc(state)
-            # In streaming mode, pull diagnostics from pull-capable servers
-            if self.opts.stream_diagnostics:
-                await self._pull_and_stream_diags(uri, state, False)
-        elif method == 'textDocument/didChange':
-            uri = params["textDocument"]["uri"]
-            state = reset_state(
-                uri,
-                params["textDocument"].get("version"),
-                lambda: self._untracked_set(uri),
-            )
-            await self._forward_did_change(
-                state, params.get("contentChanges", [])
-            )
-            # In streaming mode, pull diagnostics from pull-capable servers
-            if self.opts.stream_diagnostics:
-                await self._pull_and_stream_diags(uri, state, True)
-        elif method == 'textDocument/didSave':
-            uri = params["textDocument"]["uri"]
-            if (state := self.documents.get(uri)) and (
-                (text := params.get('text')) is not None
-            ):
-                state.text = text
-
-            await forward_doc(state)
-        elif method == 'textDocument/willSave':
-            await forward_doc(self.documents.get(params["textDocument"]["uri"]))
-        elif method == 'workspace/didChangeConfiguration' and isinstance(
-            params, dict
-        ):
-            for server in self.servers.values():
-                await self.notify_server(
-                    server,
-                    method,
-                    {
-                        **params,
-                        'settings': _rass_overlay(
-                            params.get('settings'), server
-                        ),
-                    },
+    def _reset_state(
+        self, uri: str, version: int | None, first: Callable[[], set[int]]
+    ) -> LspDocument:
+        """URI's state for a new VERSION.  A VERSION that isn't an
+        integer keeps a tracked document as it is.  A new document's
+        server set is FIRST()'s; a tracked one keeps its set."""
+        if state := self.documents.get(uri):
+            if state.push_diags_timer:
+                state.push_diags_timer.cancel()
+            if isinstance(version, int):
+                # Streaming mode keeps inflight_pulls
+                old_pulls = (
+                    state.inflight_pulls if self.opts.stream_diagnostics else {}
                 )
-        elif method == 'workspace/didChangeWatchedFiles' and (
-            changes := params.get("changes")
-        ):
-            # One notification per server, with only its changes (§5.3)
-            watches: dict[Server, list[Watch]] = {}
-            for reg, ws in self.file_watchers.items():
-                server = self.registrations[reg][0]
-                watches.setdefault(server, []).extend(ws)
-            for server, ws in watches.items():
-                mine = [c for c in changes if _change_matches(c, ws)]
-                if mine:
-                    await self.notify_server(
-                        server, method, {**params, 'changes': mine}
-                    )
-        elif (
-            method == 'window/workDoneProgress/cancel'
-            and isinstance(tok := params.get('token'), str)
+                # A fresh state that keeps the text mirror
+                state = LspDocument(
+                    uri,
+                    version,
+                    state.text,
+                    state.language_id,
+                    servers=state.servers,
+                )
+                state.inflight_pulls.update(old_pulls)
+                self.documents[uri] = state
+            return state
+        state = LspDocument(
+            uri,
+            version if isinstance(version, int) else 0,
+            servers=first(),
+        )
+        self.documents[uri] = state
+        return state
+
+    async def _did_open(self, method: str, params: JSON) -> bool:
+        doc = params["textDocument"]
+        uri = doc["uri"]
+        lang = doc.get("languageId", "")
+        if not isinstance(lang, str):
+            lang = ""
+        state = self._reset_state(
+            uri, doc.get("version"), lambda: self._open_set(uri, lang)
+        )
+        # A tracked URI keeps its first set: no synthetic didClose
+        # (Eglot mode change; Kate sends didClose first)
+        state.text = doc.get("text", "")
+        state.language_id = lang
+        await self._forward_doc(state, method, params)
+        if self.opts.stream_diagnostics:
+            await self._pull_and_stream_diags(uri, state, False)
+        return True
+
+    async def _did_change(self, method: str, params: JSON) -> bool:
+        uri = params["textDocument"]["uri"]
+        state = self._reset_state(
+            uri,
+            params["textDocument"].get("version"),
+            lambda: self._untracked_set(uri),
+        )
+        await self._forward_did_change(state, params.get("contentChanges", []))
+        if self.opts.stream_diagnostics:
+            await self._pull_and_stream_diags(uri, state, True)
+        return True
+
+    async def _did_save(self, method: str, params: JSON) -> bool:
+        state = self.documents.get(params["textDocument"]["uri"])
+        if state and (text := params.get('text')) is not None:
+            state.text = text
+        await self._forward_doc(state, method, params)
+        return True
+
+    async def _will_save(self, method: str, params: JSON) -> bool:
+        state = self.documents.get(params["textDocument"]["uri"])
+        await self._forward_doc(state, method, params)
+        return True
+
+    async def _did_close(self, method: str, params: JSON) -> bool:
+        uri = params["textDocument"]["uri"]
+        # Popped here, its server set read below
+        closing = self.documents.pop(uri, None)
+        if closing and closing.push_diags_timer:
+            closing.push_diags_timer.cancel()
+        self.resolve_stash.drop_uri(uri)
+        self.diag_index.drop_uri(uri)
+        await self._forward_doc(closing, method, params)
+        return True
+
+    async def _did_change_configuration(
+        self, method: str, params: JSON
+    ) -> bool:
+        if not isinstance(params, dict):
+            return False
+        for server in self.servers.values():
+            settings = _rass_overlay(params.get('settings'), server)
+            await self.notify_server(
+                server, method, {**params, 'settings': settings}
+            )
+        return True
+
+    async def _did_change_watched_files(
+        self, method: str, params: JSON
+    ) -> bool:
+        if not (changes := params.get("changes")):
+            return False
+        # One notification per server, with only its changes (§5.3)
+        watches: dict[Server, list[Watch]] = {}
+        for reg, ws in self.file_watchers.items():
+            server = self.registrations[reg][0]
+            watches.setdefault(server, []).extend(ws)
+        for server, ws in watches.items():
+            mine = [c for c in changes if _change_matches(c, ws)]
+            if mine:
+                await self.notify_server(
+                    server, method, {**params, 'changes': mine}
+                )
+        return True
+
+    async def _progress_cancel(self, method: str, params: JSON) -> bool:
+        if not (
+            isinstance(tok := params.get('token'), str)
             and (owned := self.progress.get(tok))
         ):
-            # A server's token goes back to that server, as it was
-            server, orig = owned
-            await self.notify_server(server, method, {**params, 'token': orig})
-        else:
-            await forward_all()
+            return False
+        # A server's token goes back to that server, as it was
+        server, orig = owned
+        await self.notify_server(server, method, {**params, 'token': orig})
+        return True
 
     async def _forward_did_change(
         self, state: LspDocument, content_changes: JSON
@@ -998,38 +1004,42 @@ class LspLogic:
         Full-sync servers get the whole text computed from our mirror;
         incremental servers get the client's changes verbatim, except
         that _RANGED_ONLY_SERVERS get a range-less change as a didClose
-        followed by a didOpen of the new text.
+        followed by a didOpen of the new text.  When none of the
+        document's servers needs the mirror, it is left stale: its
+        server set only ever shrinks.
         """
-        old_text = state.text
+        # The document's servers only, in server order (doc-filters §3)
+        servers = self.doc_servers(state)
+        # state.docver was bumped to this change's version by _reset_state
+        text_doc = {'uri': state.uri, 'version': state.docver}
+        verbatim_params = {
+            'textDocument': text_doc,
+            'contentChanges': content_changes,
+        }
+        if not any(s.sync_kind == 1 or _ranged_only(s) for s in servers):
+            for server in servers:
+                await self.notify_server(
+                    server, 'textDocument/didChange', verbatim_params
+                )
+            return
         try:
-            new_text = _apply_content_changes(old_text, content_changes)
+            new_text = _apply_content_changes(state.text, content_changes)
         except (KeyError, IndexError, TypeError):
             warn(
                 f"Malformed content changes for {state.uri}; dropping didChange"
             )
             return
         state.text = new_text
-
-        # state.docver was bumped to this change's version by reset_state
-        text_doc = {'uri': state.uri, 'version': state.docver}
         full_params = {
             'textDocument': text_doc,
             'contentChanges': [{'text': new_text}],
         }
-        verbatim_params = {
-            'textDocument': text_doc,
-            'contentChanges': content_changes,
-        }
         rangeless = any('range' not in c for c in content_changes)
 
-        # The document's servers only, in server order (doc-filters §3)
-        for server in self.doc_servers(state):
+        for server in servers:
             if server.sync_kind == 1:
                 params = full_params
-            elif rangeless and any(
-                server.matches(f'^{re.escape(n)}$')
-                for n in _RANGED_ONLY_SERVERS
-            ):
+            elif rangeless and _ranged_only(server):
                 await self.notify_server(
                     server,
                     'textDocument/didClose',
@@ -1051,6 +1061,32 @@ class LspLogic:
                 params = verbatim_params
             await self.notify_server(server, 'textDocument/didChange', params)
 
+    # Per-method handling in the server and client hooks below, by
+    # handler name (so a subclass may override one)
+    _CLIENT_RESPONSES: ClassVar[dict[str, str]] = {
+        'window/workDoneProgress/create': '_progress_create_answered',
+        'client/registerCapability': '_register_answered',
+        'workspace/configuration': '_configuration_answered',
+    }
+    _SERVER_REQUESTS: ClassVar[dict[str, str]] = {
+        'window/workDoneProgress/create': '_progress_create',
+        'client/registerCapability': '_register',
+        'client/unregisterCapability': '_unregister_request',
+    }
+    _SERVER_NOTIFICATIONS: ClassVar[dict[str, str]] = {
+        'textDocument/publishDiagnostics': '_on_publish_diagnostics',
+        '$/progress': '_on_progress',
+    }
+    _SERVER_RESPONSES: ClassVar[dict[str, str]] = {
+        'textDocument/diagnostic': '_on_pull_report',
+        'initialize': '_on_initialize_result',
+    }
+    _PREPARE: ClassVar[dict[str, str]] = {
+        'textDocument/diagnostic': '_prepare_pull',
+        'textDocument/codeAction': '_prepare_code_action',
+        'initialize': '_prepare_initialize',
+    }
+
     async def on_client_response(
         self,
         method: str,
@@ -1059,162 +1095,170 @@ class LspLogic:
         is_error: bool,
         server: Server,
     ) -> None:
-        """
-        Handle client responses to server requests.
-        """
+        """Handle the client's response to SERVER's request."""
+        if handler := self._CLIENT_RESPONSES.get(method):
+            getattr(self, handler)(
+                request_params, response_payload, is_error, server
+            )
+
+    def _progress_create_answered(
+        self, params: JSON, payload: JSON, is_error: bool, server: Server
+    ) -> None:
         if (
-            method == 'window/workDoneProgress/create'
-            and is_error
-            and isinstance(tok := request_params.get('token'), str)
+            is_error
+            and isinstance(tok := params.get('token'), str)
             and self.progress.get(tok, (None,))[0] is server
         ):
             # The client refused the token: the server's later
             # $/progress for it goes verbatim (SPEC-core-protocol §4.2)
             del self.progress[tok]
-        if method == 'client/registerCapability' and is_error:
-            self._forget_registrations(request_params, server)
-        if method == 'workspace/configuration' and not is_error:
-            items = cast(list, response_payload)
+
+    def _register_answered(
+        self, params: JSON, payload: JSON, is_error: bool, server: Server
+    ) -> None:
+        if is_error:
+            self._forget_registrations(params, server)
+
+    def _configuration_answered(
+        self, params: JSON, payload: JSON, is_error: bool, server: Server
+    ) -> None:
+        if not is_error:
+            items = cast(list, payload)
             for i, item in enumerate(items):
                 items[i] = _rass_overlay(item, server)
 
     async def on_server_request(
         self, method: str, params: JSON, source: Server
     ) -> DirectResponse | None:
-        """
-        Handle server requests to the client.
-
-        Returns:
-            DirectResponse to send immediately without forwarding, or
-            None to forward the request normally
-        """
+        """Handle SOURCE's request to the client: a DirectResponse
+        answers it here, None forwards it."""
         self._attribute(method, params, source)
-        if (
-            method == 'window/workDoneProgress/create'
-            and isinstance(params, dict)
-            and isinstance(tok := params.get('token'), (int, str))
+        if (handler := self._SERVER_REQUESTS.get(method)) and isinstance(
+            params, dict
         ):
+            return getattr(self, handler)(params, source)
+        return None
+
+    def _progress_create(self, params: JSON, source: Server) -> None:
+        if isinstance(tok := params.get('token'), (int, str)):
             token = ns(self.index[id(source)], tok)
             self.progress[token] = (source, tok)
             params['token'] = token
-        if method == "client/registerCapability" and isinstance(params, dict):
-            self._register(params, source)
-        elif (
-            method == "client/unregisterCapability"
-            and isinstance(params, dict)
-            and not self._unregister(params, source)
-        ):
-            # Nothing of SOURCE's left to unregister (§4.1)
-            return DirectResponse(payload=None)
-        return None
+
+    def _unregister_request(
+        self, params: JSON, source: Server
+    ) -> DirectResponse | None:
+        if self._unregister(params, source):
+            return None
+        # Nothing of SOURCE's left to unregister (§4.1)
+        return DirectResponse(payload=None)
 
     async def on_server_notification(
         self, method: str, params: JSON, source: Server
     ) -> None:
-        """
-        Handle server notifications and forward to client.
-        """
+        """Forward SOURCE's notification to the client, after its
+        method's handler: one may rename it or consume it."""
+        if handler := self._SERVER_NOTIFICATIONS.get(method):
+            renamed = await getattr(self, handler)(params, source)
+            if renamed is None:
+                return
+            method = renamed
+        self._attribute(method, params, source)
+        await self.notify_client(method, params)
+
+    async def _on_publish_diagnostics(
+        self, params: JSON, source: Server
+    ) -> str | None:
+        uri = params.get('uri')
         # Filters first: a dropped diagnostic is never stashed (§6)
-        if (
-            method == 'textDocument/publishDiagnostics'
-            and isinstance(params.get('uri'), str)
-            and isinstance(params.get('diagnostics'), list)
-        ):
+        if isinstance(uri, str) and isinstance(params.get('diagnostics'), list):
             params['diagnostics'] = self._admit_diagnostics(
-                source, params['uri'], params['diagnostics']
+                source, uri, params['diagnostics']
             )
-        # Special handling for diagnostics
-        if (
-            method == 'textDocument/publishDiagnostics'
-            and (uri := params.get('uri'))
-            and (state := self.documents.get(uri))
-        ):
-            diagnostics = params.get('diagnostics', [])
-            # Check version - drop stale diagnostics
-            if (version := params.get('version')) and version != state.docver:
-                return
-            self._wrap_diagnostics(diagnostics, source, uri)
-            _add_source_attribution(diagnostics, source)
-
-            # In streaming mode, send diagnostics immediately without aggregation
-            if self.opts.stream_diagnostics:
-                # Add version if not present
-                params['token'] = _stream_token(source)
-                if 'version' not in params:
-                    params['version'] = state.docver
-                self._note_streamed(source, uri, params['version'])
-                await self.notify_client('$/streamDiagnostics', params)
-                return
-
-            # Non-streaming mode: aggregation logic
-            # Update aggregate with this server's diagnostics
-            state.inflight_pushes[id(source)] = diagnostics
-
-            # If already dispatched, decide whether to re-send or drop
-            if state.push_dispatched:
-                if self.opts.drop_tardy:
-                    debug("Dropping tardy diagnostics")
-                    return
-                else:
-                    debug(
-                        "Re-sending enhanced aggregation for tardy diagnostics"
-                    )
-                    await self._publish_pushdiags(uri, state)
-            elif self._pushdiags_complete(state):
-                # All servers (push + pull) have responded, send immediately
-                await self._publish_pushdiags(uri, state)
-            # Check if this is the first diagnostic for this document
-            elif len(state.inflight_pushes) == 1:
-                # Start timeout task
-                async def send_on_timeout():
-                    await asyncio.sleep(
-                        self.get_aggregation_timeout_ms(method) / 1000.0
-                    )
-                    # Else _publish_pushdiags cancels this very task,
-                    # interrupting the write to the client
-                    state.push_diags_timer = None
-                    await self._publish_pushdiags(uri, state)
-
-                state.push_diags_timer = asyncio.create_task(send_on_timeout())
-
-            return
-        elif (
-            method == 'textDocument/publishDiagnostics'
-            and self.opts.stream_diagnostics
-        ):
-            # no 'state' but still want to convert
+        if uri and (state := self.documents.get(uri)):
+            await self._tracked_diagnostics(params, source, uri, state)
+            return None
+        if self.opts.stream_diagnostics:
+            # Untracked, but still streamed
             params['token'] = _stream_token(source)
-            method = '$/streamDiagnostics'
-            if isinstance(uri := params.get('uri'), str):
-                self._note_streamed(source, uri, params.get('version'))
-
-        if (
-            method == '$/progress'
-            and isinstance(params, dict)
-            and isinstance(tok := params.get('token'), (int, str))
-            and (token := ns(self.index[id(source)], tok)) in self.progress
-        ):
-            params['token'] = token
-            value = params.get('value')
-            kind = value.get('kind') if isinstance(value, dict) else None
-            if kind == 'begin':
-                self.progress_begun.add(token)
-            elif kind == 'end':
-                del self.progress[token]
-                self.progress_begun.discard(token)
-
-        if method == 'textDocument/publishDiagnostics' and isinstance(
-            uri := params.get('uri'), str
-        ):
+            if isinstance(uri, str):
+                self._note_streamed(
+                    source,
+                    uri,
+                    params.get('version'),
+                    not params.get('diagnostics'),
+                )
+            return '$/streamDiagnostics'
+        if isinstance(uri, str):
             uris = self.raw_diag_uris.setdefault(id(source), set())
             if params.get('diagnostics'):
                 uris.add(uri)
             else:
                 uris.discard(uri)
+        return 'textDocument/publishDiagnostics'
 
-        # Forward other notifications immediately
-        self._attribute(method, params, source)
-        await self.notify_client(method, params)
+    async def _tracked_diagnostics(
+        self, params: JSON, source: Server, uri: str, state: LspDocument
+    ) -> None:
+        """SOURCE's push for open document STATE: streamed, or folded
+        into its aggregation."""
+        diagnostics = params.get('diagnostics', [])
+        # Stale diagnostics are dropped
+        version = params.get('version')
+        if version is not None and version != state.docver:
+            return
+        self._wrap_diagnostics(diagnostics, source, uri)
+        add_source_attribution(diagnostics, source)
+
+        if self.opts.stream_diagnostics:
+            params['token'] = _stream_token(source)
+            if 'version' not in params:
+                params['version'] = state.docver
+            self._note_streamed(source, uri, params['version'], not diagnostics)
+            await self.notify_client('$/streamDiagnostics', params)
+            return
+
+        state.inflight_pushes[id(source)] = diagnostics
+        if state.push_dispatched:
+            # Already dispatched: re-send or drop
+            if self.opts.drop_tardy:
+                debug("Dropping tardy diagnostics")
+                return
+            debug("Re-sending enhanced aggregation for tardy diagnostics")
+            await self._publish_pushdiags(uri, state)
+        elif self._pushdiags_complete(state):
+            # All servers (push + pull) have answered
+            await self._publish_pushdiags(uri, state)
+        elif len(state.inflight_pushes) == 1:
+            # The first push for this document starts the timer
+            async def send_on_timeout():
+                await asyncio.sleep(
+                    self.get_aggregation_timeout_ms(
+                        'textDocument/publishDiagnostics'
+                    )
+                    / 1000.0
+                )
+                # Else _publish_pushdiags cancels this very task,
+                # interrupting the write to the client
+                state.push_diags_timer = None
+                await self._publish_pushdiags(uri, state)
+
+            state.push_diags_timer = asyncio.create_task(send_on_timeout())
+
+    async def _on_progress(self, params: JSON, source: Server) -> str:
+        if (
+            isinstance(params, dict)
+            and isinstance(tok := params.get('token'), (int, str))
+            and (token := ns(self.index[id(source)], tok)) in self.progress
+        ):
+            params['token'] = token
+            kind = dig(params, 'value', 'kind')
+            if kind == 'begin':
+                self.progress_begun.add(token)
+            elif kind == 'end':
+                del self.progress[token]
+                self.progress_begun.discard(token)
+        return '$/progress'
 
     def diagnostic_filter(self, server: Server, uri: str, diags: list) -> list:
         """The diagnostics of DIAGS, SERVER's for URI after its
@@ -1273,8 +1317,7 @@ class LspLogic:
         items and its relatedDocuments' (P4, P5; SPEC-doc-filters §6)."""
         if not isinstance(report, dict):
             return
-        doc = params.get('textDocument') if isinstance(params, dict) else None
-        uri = doc.get('uri') if isinstance(doc, dict) else None
+        uri = dig(params, 'textDocument', 'uri')
         if isinstance(uri, str) and isinstance(report.get('items'), list):
             report['items'] = self._admit_diagnostics(
                 server, uri, report['items']
@@ -1287,10 +1330,17 @@ class LspLogic:
                         server, ruri, sub['items']
                     )
 
-    def _note_streamed(self, server: Server, uri: str, version: Any) -> None:
+    def _note_streamed(
+        self, server: Server, uri: str, version: Any, cleared: bool
+    ) -> None:
         """SERVER streamed diagnostics for URI at VERSION: to clear
-        them if it dies (SPEC-crash-isolation §2 #12)."""
-        self.streamed.setdefault(id(server), {})[uri] = version
+        them if it dies (SPEC-crash-isolation §2 #12).  CLEARED: it
+        streamed none, so there is nothing left to clear (as §2 #11)."""
+        mine = self.streamed.setdefault(id(server), {})
+        if cleared:
+            mine.pop(uri, None)
+        else:
+            mine[uri] = version
 
     def _attribute(self, method: str, params: JSON, source: Server) -> None:
         """Name the server in human-facing messages, when there is more
@@ -1306,47 +1356,46 @@ class LspLogic:
         is_error: bool,
         server: Server,
     ) -> None:
-        """
-        Handle server responses.
-        """
+        """Note what SERVER's successful response to METHOD tells."""
         if not payload or is_error:
             return
+        if handler := self._SERVER_RESPONSES.get(method or ''):
+            getattr(self, handler)(request_params, payload, server)
 
-        if method == 'textDocument/diagnostic':
-            self._admit_report(server, request_params, payload)
-        if (
-            method == 'textDocument/diagnostic'
-            and (uri := request_params['textDocument']['uri'])
-            and (doc_state := self.documents.get(uri))
+    def _on_pull_report(
+        self, params: JSON, payload: JSON, server: Server
+    ) -> None:
+        self._admit_report(server, params, payload)
+        if (uri := params['textDocument']['uri']) and (
+            doc_state := self.documents.get(uri)
         ):
             if payload.get('kind') != 'unchanged':
                 self._wrap_diagnostics(payload.get('items'), server, uri)
+                if isinstance(items := payload.get('items'), list):
+                    doc_state.pulled[id(server)] = items
             doc_state.inflight_pulls[id(server)] = cast(
                 str | int, payload.get("resultId")
             )
 
-        # Extract server name and capabilities from initialize response
-        if method == 'initialize':
-            if isinstance(info := payload.get('serverInfo'), dict):
-                server.server_info = info
-            caps = payload.get('capabilities', {})
-            server.caps = caps.copy() if caps else {}
-
-            # Parse text sync kind for per-server didChange translation
-            if sync := caps.get('textDocumentSync'):
-                server.sync_kind = (
-                    sync.get('change') if isinstance(sync, dict) else sync
-                )
-
-            # In streaming mode, remove diagnosticProvider from the merged caps
-            # (but keep it in server.caps for our internal use)
-            if self.opts.stream_diagnostics and caps:
-                caps.pop('diagnosticProvider', None)
+    def _on_initialize_result(
+        self, params: JSON, payload: JSON, server: Server
+    ) -> None:
+        if isinstance(info := payload.get('serverInfo'), dict):
+            server.server_info = info
+        caps = payload.get('capabilities', {})
+        server.caps = caps.copy() if caps else {}
+        # Its sync kind, for per-server didChange translation
+        if sync := caps.get('textDocumentSync'):
+            server.sync_kind = (
+                sync.get('change') if isinstance(sync, dict) else sync
+            )
+        # Streaming mode drops diagnosticProvider from the merged caps
+        # (server.caps keeps it)
+        if self.opts.stream_diagnostics and caps:
+            caps.pop('diagnosticProvider', None)
 
     def get_aggregation_timeout_ms(self, method: str | None) -> int:
-        """
-        Get timeout in milliseconds for this aggregation.
-        """
+        """How long an aggregation of METHOD waits, in ms."""
         if method == 'textDocument/publishDiagnostics':
             return 1000
         # Servers can take long to start; a secondary that misses
@@ -1392,6 +1441,8 @@ class LspLogic:
             'stash': self.resolve_stash.size(),
             'unknown_language_warnings': len(self._unknown_langs),
             'ignored_diagnostics': self.ignored_diagnostics,
+            'streamed': sum(map(len, self.streamed.values())),
+            'diag_index': self.diag_index.size(),
         }
 
     def process_responses(
@@ -1443,14 +1494,18 @@ class LspLogic:
 
         if method == 'initialize':
             return (self._initialize_result(ok), False)
-        if method == 'shutdown':
-            return ({}, False)
         # All empty: EMPTY[method] (§6 step 6).  Extension methods
         # (no row) keep what their server said.
-        if method in METHODS and all(is_empty(i.payload) for i in ok):
-            return (copy.deepcopy(spec.empty), False)
-        # A single answer passes through (§6 step 4)
-        if len(ok) == 1:
+        if known(method) and all(is_empty(i.payload) for i in ok):
+            return (_empty_reply(spec, params), False)
+        if method == 'textDocument/diagnostic' and (
+            len(self.candidates(method, spec, params)) > 1
+        ):
+            # A fan-out, even if one answered: no resultId for the
+            # client, and 'unchanged' means the last items
+            self._expand_unchanged(ok, params or {})
+        elif len(ok) == 1:
+            # A single answer passes through (§6 step 4)
             return (ok[0].payload, False)
 
         name = spec.merge or 'generic'
@@ -1462,13 +1517,22 @@ class LspLogic:
             res = merge_first(ok, ctx)
         return (res, False)
 
+    def _expand_unchanged(self, ok: list[PayloadItem], params: JSON) -> None:
+        """Each 'unchanged' pull report in OK as a full one with its
+        server's last items for the document in PARAMS."""
+        state = self._pull_state(params)
+        for i in ok:
+            p = i.payload
+            if isinstance(p, dict) and p.get('kind') == 'unchanged':
+                items = state.pulled.get(id(i.server), []) if state else []
+                i.payload = {'kind': 'full', 'items': items}
+
     def _wrap(self, method: str, ok: list[PayloadItem], params: JSON) -> None:
         """Replace the data of OK's items with resolve tokens; a
         resolved item keeps its token (SPEC-RA §7)."""
         stash = self.resolve_stash
         if wrap := self.method_spec(method).wrap:
-            text_doc = params.get('textDocument')
-            uri = text_doc.get('uri') if isinstance(text_doc, dict) else None
+            uri = dig(params, 'textDocument', 'uri')
             scope = (
                 ('doc', str(uri), method)
                 if wrap == 'doc'
@@ -1480,7 +1544,7 @@ class LspLogic:
                 elems = p.get('items') if isinstance(p, dict) else p
                 # [emacs] A passed-through itemDefaults.data is one
                 # token; items without data inherit it (SPEC-RA §6.1)
-                dflt = p.get('itemDefaults') if isinstance(p, dict) else None
+                dflt = dig(p, 'itemDefaults')
                 inherit = isinstance(dflt, dict) and 'data' in dflt
                 if inherit and isinstance(dflt, dict):
                     dflt['data'] = stash.wrap(
@@ -1528,8 +1592,7 @@ class LspLogic:
         # order the replies came in
         self.commands_map = {}
         for s in self.ordered:
-            p = s.caps.get('executeCommandProvider')
-            cmds = p.get('commands') if isinstance(p, dict) else None
+            cmds = dig(s.caps, 'executeCommandProvider', 'commands')
             for c in cmds if isinstance(cmds, list) else []:
                 if not isinstance(c, str):
                     continue
@@ -1562,8 +1625,7 @@ class LspLogic:
         rule over the servers its method would go to."""
         by_server: list[tuple[Server, JSON]] = []
         for item in items:
-            p = item.payload if isinstance(item.payload, dict) else {}
-            c = p.get('capabilities')
+            c = dig(item.payload, 'capabilities')
             by_server.append((item.server, c if isinstance(c, dict) else {}))
         servers = [s for s, _ in by_server]
         keys = list(dict.fromkeys(k for _, c in by_server for k in c))
@@ -1580,8 +1642,6 @@ class LspLogic:
                 v = rule(vals, self.routes)
             else:
                 v = _merge_by_rank([v for _, v in vals])
-            if key == 'diagnosticProvider' and isinstance(v, dict):
-                v = {**v, 'workspaceDiagnostics': False}
             if v is not None:
                 out[key] = v
         out['positionEncoding'] = 'utf-16'
@@ -1657,16 +1717,8 @@ class LspLogic:
         """Called just before request is forwarded to a specific server.
 
         Return the params to send to this server, or None for no params."""
-        if method == 'textDocument/diagnostic' and (
-            state := self._pull_state(params)
-        ):
-            # SERVER's pull is in flight; it may complete a push
-            # aggregation waiting on it (SPEC-RA §3)
-            state.inflight_pulls[id(server)] = -1
-            if self._pushdiags_complete(state):
-                await self._publish_pushdiags(
-                    params['textDocument']['uri'], state
-                )
+        if handler := self._PREPARE.get(method):
+            params = await getattr(self, handler)(params, server)
         if _token_routed(method, params):
             data = params.get('data')
             entry = self.resolve_stash.lookup(data)
@@ -1681,42 +1733,6 @@ class LspLogic:
                 # A token never reaches a server
                 params = {k: v for k, v in params.items() if k != 'data'}
             return params
-
-        if (
-            method == 'textDocument/codeAction'
-            and (context := params.get('context'))
-            and (diags := context.get('diagnostics'))
-        ):
-            # Each target gets its own diagnostics' data back, on its
-            # own copy (SPEC-RA §8)
-            doc = params.get('textDocument')
-            uri = doc.get('uri') if isinstance(doc, dict) else None
-            params = {
-                **params,
-                'context': {
-                    **context,
-                    'diagnostics': [
-                        self._restore_diagnostic(d, server, uri) for d in diags
-                    ],
-                },
-            }
-
-        if method == 'initialize' and not self._init_munged:
-            # Once, on the shared params, before the first write
-            self._init_munged = True
-            caps = params.get('capabilities')
-            self.client_caps = (
-                copy.deepcopy(caps) if isinstance(caps, dict) else {}
-            )
-            self._munge_initialize(params)
-
-        if method == 'initialize' and (
-            init_opts := params.get('initializationOptions')
-        ):
-            params = {
-                **params,
-                'initializationOptions': _rass_overlay(init_opts, server),
-            }
 
         if (
             len(self.targets) > 1
@@ -1734,13 +1750,55 @@ class LspLogic:
 
         return params
 
+    async def _prepare_pull(self, params: JSON, server: Server) -> JSON:
+        if not (state := self._pull_state(params)):
+            return params
+        # SERVER's pull is in flight; it may complete a push
+        # aggregation waiting on it (SPEC-RA §3)
+        state.inflight_pulls[id(server)] = -1
+        if self._pushdiags_complete(state):
+            await self._publish_pushdiags(params['textDocument']['uri'], state)
+        if len(self.targets) > 1 and 'previousResultId' in params:
+            # The client's resultId is at most one server's
+            params = {
+                k: v for k, v in params.items() if k != 'previousResultId'
+            }
+        return params
+
+    async def _prepare_code_action(self, params: JSON, server: Server) -> JSON:
+        if not (
+            (context := params.get('context'))
+            and (diags := context.get('diagnostics'))
+        ):
+            return params
+        # Each target gets its own diagnostics' data back, on its own
+        # copy (SPEC-RA §8)
+        uri = dig(params, 'textDocument', 'uri')
+        restored = [self._restore_diagnostic(d, server, uri) for d in diags]
+        return {**params, 'context': {**context, 'diagnostics': restored}}
+
+    async def _prepare_initialize(self, params: JSON, server: Server) -> JSON:
+        if not self._init_munged:
+            # Once, on the shared params, before the first write
+            self._init_munged = True
+            caps = params.get('capabilities')
+            self.client_caps = (
+                copy.deepcopy(caps) if isinstance(caps, dict) else {}
+            )
+            self._munge_initialize(params)
+        if init_opts := params.get('initializationOptions'):
+            params = {
+                **params,
+                'initializationOptions': _rass_overlay(init_opts, server),
+            }
+        return params
+
     def _pushdiags_complete(self, state: LspDocument) -> bool:
-        """Check if diagnostic aggregation is complete for a document."""
-        # Don't send empty aggregations - need at least one push diagnostic
+        """Whether STATE's push aggregation is ready: some server
+        pushed, and pushes and in-flight pulls cover its live servers
+        (SPEC-doc-filters §5)."""
         if not state.inflight_pushes:
             return False
-        # Complete when pushes and inflight pulls cover the document's
-        # live servers (SPEC-doc-filters §5)
         live = {
             k
             for k in state.servers
@@ -1770,9 +1828,9 @@ class LspLogic:
         )
 
     async def _pull_and_stream_diags(self, orig_uri, state, include_neighbours):
-        """Pull from diagnosticProvider servers and push to client.
-        uri is the URI that motivated this.
-        """
+        """Pull from diagnosticProvider servers and stream the reports
+        to the client, for ORIG_URI's change (and its neighbours',
+        INCLUDE_NEIGHBOURS)."""
 
         async def doit(server: Server, uri: str, state: LspDocument):
             docver = state.docver
@@ -1824,8 +1882,7 @@ class LspLogic:
                     )
                     diagnostics = pull_response.get('items', [])
                     self._wrap_diagnostics(diagnostics, server, uri)
-                _add_source_attribution(diagnostics, server)
-                # Send as streamDiagnostics notification
+                add_source_attribution(diagnostics, server)
                 params = {
                     'uri': uri,
                     'version': state.docver,
@@ -1834,14 +1891,19 @@ class LspLogic:
                 }
                 if diagnostics:
                     params['diagnostics'] = diagnostics
-                self._note_streamed(server, uri, state.docver)
+                self._note_streamed(
+                    server,
+                    uri,
+                    state.docver,
+                    kind != 'unchanged' and not diagnostics,
+                )
                 await self.notify_client('$/streamDiagnostics', params)
 
         for server in self.servers.values():
             if not server.supports('diagnosticProvider'):
                 continue
-            # Use as background task to avoid blocking other
-            # servers.  Only for URIs in the server's set (§5).
+            # A task each, so no server waits on another.  Only for
+            # URIs in the server's set (§5).
             if id(server) in state.servers:
                 asyncio.create_task(doit(server, orig_uri, state))
             # Neighbours can only change if the server's diagnostics
@@ -1948,12 +2010,6 @@ def _apply_content_changes(text: str, changes: JSON) -> str:
         end = _lsp_position(text, r['end'])
         text = text[:start] + new + text[end:]
     return text
-
-
-def _add_source_attribution(diags, server):
-    for d in diags:
-        if 'source' not in d:
-            d['source'] = server.name
 
 
 # Notification features rass forwards or filters itself, so servers

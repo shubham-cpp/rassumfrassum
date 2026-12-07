@@ -157,6 +157,7 @@ class MethodSpec:
     sub: tuple[str, ...] = ()
     merge: str | None = None     # key into MERGES
     empty: JSON = None           # EMPTY[method] (§4)
+    echo: bool = False           # EMPTY is the request's params (amended 2026-12-07, B-5)
     pair: str | None = None
     owner_key: str | None = None
     wrap: Literal['doc', 'global'] | None = None
@@ -164,7 +165,9 @@ class MethodSpec:
     prefilter: str | None = None  # key into the prefilter registry (amended 2026-12-05, RA-0 a)
 ```
 
-Unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[0]` when admitted — today's behaviour. It has no `merge`, so a class-made fan-out of an extension method uses `generic` (§1). Routes may name such a method by its raw name (preset-routing).
+**LSP requests without a row** get one derived from the LSP metaModel (`strategy.DERIVED`; amended 2026-12-07, B-1): `lspspec.REQUESTS` (written by `tools/gen_lspspec.py`) gives each client-to-server request its `serverCapability` as `cap` and its result shape. An array result → MERGE `concat`, `EMPTY` `[]` (moniker, inlineValue); a `WorkspaceEdit` → MERGE `workspace_edit` (`will*Files`); anything else → ONE (textDocumentContent, `workspace/diagnostic`). They have no family: routes name them by method. `workspace_edit` concatenates `changes` per URI by rank; once any answer has `documentChanges`, every answer's edits go there (`changes` become `TextDocumentEdit`s with `version: null`); `changeAnnotations` merge, the higher rank winning. Before, these went to the first server whether or not it advertised them.
+
+Other unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[0]` when admitted — today's behaviour. It has no `merge`, so a class-made fan-out of an extension method uses `generic` (§1). Routes may name such a method by its raw name (preset-routing).
 
 **PAIR with params (R6, C-8):** a PAIR target is `select_targets(spec.pair, METHODS[spec.pair], candidates(spec.pair, …, params), params)[:1]` with **this request's** params, so `prepareRename`, `rangesFormatting` and follow-ups pass document admission exactly as their parent does. `params=None` means advertisement only.
 
@@ -191,12 +194,13 @@ Unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[0]` wh
 | willSaveWaitUntil | will-save (single) | ONE, cap `textDocumentSync.willSaveWaitUntil` | Today it goes to the primary even if only a secondary has it. | iff owner exists |
 | codeLens, documentLink, foldingRange, linkedEditingRange, inlineCompletion | code-lens, document-links, folding, linked-editing, inline-completion | ONE | Merges are V1.1 (Out of Scope). | chosen verbatim |
 | prepareCallHierarchy, prepareTypeHierarchy | call-hierarchy, type-hierarchy (single) | ONE | | chosen verbatim |
-| `codeLens/resolve`, `documentLink/resolve`, `callHierarchy/*Calls`, `typeHierarchy/super|subtypes`, colorPresentation | — | PAIR → parent | Follow-ups reach the server that produced the item. | — |
-| documentColor | — (not routable, B-B2) | ONE | | chosen verbatim (`colorProvider` fix) |
+| `codeLens/resolve`, `documentLink/resolve` | — | PAIR → parent, sub `resolveProvider`, `echo` | The parent's server, if it can resolve; no target or an empty answer → the item as sent, never `null` (amended 2026-12-07, B-5). | — |
+| `callHierarchy/*Calls`, `typeHierarchy/super|subtypes`, colorPresentation | — | PAIR → parent | Follow-ups reach the server that produced the item. | — |
+| documentColor | — (not routable, B-B2) | ONE | `EMPTY` `[]`, as for colorPresentation: their results are arrays, never null (amended 2026-12-07, B-4) | chosen verbatim (`colorProvider` fix) |
 | `completionItem/resolve`, `codeAction/resolve`, `inlayHint/resolve`, `workspaceSymbol/resolve` | — | ORIGIN | §7 | — |
 | `workspace/executeCommand` | — | CMD | §9 | union |
 | initialize, shutdown | — | ALL | §5 caps merge; shutdown reply is core-protocol's | — |
-| diagnostic (pull) | — (not routable) | MERGE `pull_diagnostics`, cap `diagnosticProvider` (D-19) | Concatenate `items` by rank with source attribution, `kind: "full"`, `resultId` elided (today's `frassum.py:652-662`). Its bookkeeping (register `inflight_pulls`, `_pushdiags_complete` check, `frassum.py:212-230`) runs in `process_request` for this method, not in a branch of `on_client_request`; `process_request` is `async` so this bookkeeping can await `_publish_pushdiags` (amended 2026-12-05, RA-0 b). No open document or no candidate → `EMPTY`. | existing |
+| diagnostic (pull) | — (not routable) | MERGE `pull_diagnostics`, cap `diagnosticProvider` (D-19) | Concatenate `items` by rank with source attribution, `kind: "full"`, `resultId` elided (today's `frassum.py:652-662`). With more than one candidate the reply is merged even when only one server answered, so no server's `resultId` reaches the client, and `previousResultId` is stripped from the fan-out; an `unchanged` report counts as its server's last full items for the document (amended 2026-12-07, B-2). A single candidate's report passes through, `resultId` included. Its bookkeeping (register `inflight_pulls`, `_pushdiags_complete` check, `frassum.py:212-230`) runs in `process_request` for this method, not in a branch of `on_client_request`; `process_request` is `async` so this bookkeeping can await `_publish_pushdiags` (amended 2026-12-05, RA-0 b). No open document or no candidate → `EMPTY`. | existing |
 
 Rows not marked otherwise (ONE, FIRST, PAIR) carry `merge='first'` (R7). `generic` merge (fallback for class-made fan-outs of methods without a merge, §1; replaces U8): all lists → concatenate, dedup by canonical JSON; all dicts → `dmerge` by rank; mixed or scalar → first non-empty by rank. `process_responses` wraps every named merge in `try/except`: on failure `warn(...)` and use the first non-empty payload by rank.
 
@@ -210,13 +214,13 @@ Rows not marked otherwise (ONE, FIRST, PAIR) carry `merge='first'` (R7). `generi
 
 ### 5. Capability merge and advertisement (replaces `_merge_initialize_payloads`, `frassum.py:771-824`)
 
-`merge_capabilities(payloads_by_rank, logic)` runs once over all `initialize` results sorted by rank (fixes the legend race, 02 §1.2). For each capability `K` with a routed method, `targets_K = select_targets(CAP_METHODS[K], spec, candidates(..., params=None), None)` — the same function routing uses (07 P4) — so a route override changes routing and advertisement together. A LABEL route to a server that is dead at initialize cannot occur (death before initialize is crash-isolation's), so `RouteTargetDead` is not caught here. If `K`'s family is in `self.intercepts` (§1, default empty), `targets_K` = every server that supports `K` ("code wins", D8). The value is `K`'s rule over `targets_K`; empty `targets_K` → key omitted.
+`merge_capabilities(payloads_by_rank, logic)` runs once over all `initialize` results sorted by rank (fixes the legend race, 02 §1.2). For each capability `K` with a routed method, `targets_K = select_targets(CAP_METHODS[K], spec, candidates(..., params=None), None)` — the same function routing uses (07 P4) — so a route override changes routing and advertisement together. `CAP_METHODS` is derived from §3's rows: each top-level capability maps to the first row (written, then derived) that has it as `cap` and no `pair`; a capability whose method is ONE gets the chosen-verbatim rule, any other the any-of rule, unless the table below gives it its own (amended 2026-12-07, B-13). A LABEL route to a server that is dead at initialize cannot occur (death before initialize is crash-isolation's), so `RouteTargetDead` is not caught here. If `K`'s family is in `self.intercepts` (§1, default empty), `targets_K` = every server that supports `K` ("code wins", D8). The value is `K`'s rule over `targets_K`; empty `targets_K` → key omitted.
 
 Principles: values failing `supports()` are omitted, never sent as `false`; `workDoneProgress` stripped (all `{}` → `true`); static-registration `id`/`documentSelector` dropped; unknown keys `dmerge`d by rank.
 
 | Rule | Capabilities | Value |
 |---|---|---|
-| any-of | hover, documentHighlight, selectionRange, definition-likes, references | `true` if `targets_K` non-empty |
+| any-of | hover, documentHighlight, selectionRange, definition-likes, references, moniker, inlineValue | `true` if `targets_K` non-empty |
 | per-field | `completionProvider` | `triggerCharacters` ordered union; `resolveProvider` any; `allCommitCharacters` highest-ranked only (others copied into their items when `commitCharactersSupport`); `completionItem.labelDetailsSupport` any |
 | per-field | `codeActionProvider` | `resolveProvider` any; `codeActionKinds` union of kinds for which `routes.keeps_kind(server, kind)` is true (C-17), omitted if any target is `true` or kind-less; `documentation` union |
 | per-field | `inlayHintProvider`, `workspaceSymbolProvider` | `resolveProvider` any |
@@ -225,7 +229,7 @@ Principles: values failing `supports()` are omitted, never sent as `false`; `wor
 | chosen verbatim | every ONE/single-family cap (rename, formatting family, onType, documentSymbol, semanticTokens, codeLens, documentLink, foldingRange, colorProvider, linkedEditing, hierarchies, inlineCompletion) | `choose_server(CAP_METHODS[K])`'s value minus `workDoneProgress`. A secondary-only `colorProvider` is now advertised and routed to that secondary (03 §1.4 bug 1). |
 | existing | `textDocumentSync` | #55 change-kind logic (`frassum.py:701-715`); `save.includeText`, `willSave` any; `willSaveWaitUntil` iff an owner |
 | fixed | `positionEncoding` | `"utf-16"` |
-| existing | `diagnosticProvider` | kept incl. streaming pop (`frassum.py:597-598`); `workspaceDiagnostics` false |
+| per-field | `diagnosticProvider` | `interFileDependencies` any; `identifier` only if every target has the same one; `workspaceDiagnostics` false; streaming mode still pops it (`frassum.py:597-598`) (amended 2026-12-07, B-7) |
 | any / union | `workspace.workspaceFolders`, `workspace.fileOperations.*` | any; union of `filters` |
 | rank-dmerge | `experimental` | primary wins |
 
@@ -396,7 +400,7 @@ Toy servers (`test2.run_toy_server` plus the `upstream-fixes` harness: inbox, `s
 - Completion/codeAction dedup — same label, different edits.
 - Injecting diagnostics into an empty code-action context — with doc-filters' dedup (`doc-dedup`).
 - Per-preset timeout knobs — no user story yet.
-- `will*Files` fan-out, `workspace/diagnostic`, inlineValue, moniker, textDocumentContent — no target client needs them.
+- `workspace/diagnostic` merging (it is ONE; `workspaceDiagnostics` is never advertised); `will*Files` filter matching (a server gets every file operation its capability allows, whatever its `filters`).
 
 ## Open Questions
 
