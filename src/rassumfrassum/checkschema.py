@@ -35,12 +35,9 @@ FINDING_CODES = frozenset(
     }
 )
 
-LEVELS = ('error', 'warn', 'info')
-EXIT_CODES = (0, 1, 2, 3)
-
 # A shape is a type, a tuple of alternatives, a literal set, a dict of
 # required keys, or a one-item list (every element has that shape).
-STR, INT, BOOL, NONE = str, int, bool, type(None)
+STR, INT, NONE = str, int, type(None)
 OPT_STR = (STR, NONE)
 OPT_INT = (INT, NONE)
 
@@ -73,8 +70,8 @@ FILE = {
 }
 
 FINDING = {
-    'level': frozenset(LEVELS),
-    'code': frozenset(FINDING_CODES),
+    'level': frozenset({'error', 'warn', 'info'}),
+    'code': FINDING_CODES,
     'server': OPT_STR,
     'message': STR,
     'hint': OPT_STR,
@@ -82,7 +79,7 @@ FINDING = {
 
 REPORT = {
     'schema': frozenset({SCHEMA}),
-    'exit_code': frozenset(EXIT_CODES),
+    'exit_code': frozenset({0, 1, 2, 3}),
     'rass': {
         'version': STR,
         'python': STR,
@@ -116,12 +113,9 @@ def _check(value: Any, shape: Any, path: str, errors: list[str]) -> bool:
                     return _check(value, alt, path, errors)
         errors.append(f'{path}: unexpected {value!r:.60}')
         return False
-    if isinstance(shape, frozenset):
-        ok = not isinstance(value, (dict, list)) and value in shape
-        if ok and isinstance(value, bool) != any(
-            isinstance(s, bool) for s in shape
-        ):
-            ok = False  # True == 1, but a bool is not an exit code
+    if isinstance(shape, frozenset):  # no literal set holds a bool
+        # (True == 1, but a bool is not an exit code)
+        ok = not isinstance(value, (dict, list, bool)) and value in shape
         if not ok:
             errors.append(
                 f'{path}: {value!r:.60} is not one of {sorted(shape)}'
