@@ -722,6 +722,7 @@ class LspLogic:
             for s in self.ordered
             if self.admits(s, method, params)
             and (spec.cap is None or s.supports(spec.cap))
+            and (params is None or _file_ops_match(s, spec.cap, params))
         ]
 
     def select_targets(
@@ -2086,6 +2087,55 @@ def _change_matches(change: object, watches: list[Watch]) -> bool:
         bit & mask and _uri_matches_pattern(uri, pattern, base)
         for pattern, base, mask in watches
     )
+
+
+def _file_ops_match(server: Server, cap: str | None, params: JSON) -> bool:
+    """For a `workspace.fileOperations.*` CAP: whether one of SERVER's
+    filters matches a file of PARAMS (a rename's oldUri, as VS Code
+    does).  True for any other CAP, and when either side is not a
+    list."""
+    if not (cap or '').startswith('workspace.fileOperations.'):
+        return True
+    filters = dig(server.caps, *cast(str, cap).split('.'), 'filters')
+    files = params.get('files')
+    if not isinstance(filters, list) or not isinstance(files, list):
+        return True
+    uris = [
+        u
+        for f in files
+        if isinstance(f, dict)
+        and isinstance(u := f.get('oldUri', f.get('uri')), str)
+    ]
+    return any(_file_filter_matches(f, u) for f in filters for u in uris)
+
+
+def _file_filter_matches(flt: object, uri: str) -> bool:
+    """Whether FileOperationFilter FLT matches URI: its scheme, its
+    glob (ignoreCase), and `matches` file/folder where the file
+    exists.  A malformed filter or glob matches."""
+    pattern = flt.get('pattern') if isinstance(flt, dict) else None
+    glob = pattern.get('glob') if isinstance(pattern, dict) else None
+    if not isinstance(glob, str):
+        return True
+    flt, pattern = cast(JSON, flt), cast(JSON, pattern)
+    parts = urlparse(uri)
+    if flt.get('scheme') not in (None, parts.scheme):
+        return False
+    path = unquote(parts.path)
+    subject = path
+    if dig(pattern, 'options', 'ignoreCase') is True:
+        glob, subject = glob.casefold(), path.casefold()
+    try:
+        if not glob_matches(glob, subject):
+            return False
+    except Exception:  # noqa: BLE001 (any bad pattern: forward)
+        return True
+    kind = pattern.get('matches')
+    if kind not in ('file', 'folder') or parts.scheme != 'file':
+        return True
+    if not os.path.exists(path):  # willCreate: not there yet
+        return True
+    return os.path.isdir(path) == (kind == 'folder')
 
 
 def _uri_matches_pattern(

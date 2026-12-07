@@ -273,7 +273,7 @@ Other deferrals:
 - Recomputing the set when an already-open URI is re-opened with another languageId: needs synthetic `didClose` (rejected, B §5).
 - Dynamic `registerCapability` `documentSelector` as routing input, and RelativePattern: `dynamicRegistration` is stripped.
 - Embedded static `documentSelector` in capabilities: no observed server sends one.
-- Routing `workspace/will*Files` by `fileOperations` filters: owned by routing follow-ups.
+- Routing `workspace/will*Files` by `fileOperations` filters: done in routing (SPEC-response-aggregation §3, F-4).
 - An opt-in per-server `language_map` that rewrites the forwarded languageId, and an extension → languageId fallback: no user yet.
 - Filter config via `initializationOptions.rass`, and hot reload: no user yet.
 - `workspace/diagnostic` filtering, and per-URI merge for untracked-URI publishes (P3): not observed as a problem.

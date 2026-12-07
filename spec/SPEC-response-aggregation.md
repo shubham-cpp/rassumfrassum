@@ -167,6 +167,8 @@ class MethodSpec:
 
 **LSP requests without a row** get one derived from the LSP metaModel (`strategy.DERIVED`; amended 2026-12-07, B-1): `lspspec.REQUESTS` (written by `tools/gen_lspspec.py`) gives each client-to-server request its `serverCapability` as `cap` and its result shape. An array result → MERGE `concat`, `EMPTY` `[]` (moniker, inlineValue); a `WorkspaceEdit` → MERGE `workspace_edit` (`will*Files`); anything else → ONE (textDocumentContent, `workspace/diagnostic`). They have no family: routes name them by method. `workspace_edit` concatenates `changes` per URI by rank; once any answer has `documentChanges`, every answer's edits go there (`changes` become `TextDocumentEdit`s with `version: null`); `changeAnnotations` merge, the higher rank winning. Before, these went to the first server whether or not it advertised them.
 
+**File operations** (amended 2026-12-07, F-4): a `workspace/will{Create,Rename,Delete}Files` request reaches only the servers whose `workspace.fileOperations.willX.filters` match at least one of its files (a rename's `oldUri`, as VS Code does); none matching → `EMPTY`. A `FileOperationFilter` matches a URI when its `scheme` (if set) is the URI's and its `pattern.glob` matches the URI's decoded path (`util.glob_matches`, casefolded on both sides with `options.ignoreCase`); `pattern.matches` `file`/`folder` is checked only for a `file:` URI that exists (`willCreate` is before the file does). A server whose `filters` is not a list, a request without a `files` list, and a malformed filter or glob all fail open (the server stays a candidate). The files are not narrowed per server, and `did*Files` notifications still reach every server.
+
 Other unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[0]` when admitted — today's behaviour. It has no `merge`, so a class-made fan-out of an extension method uses `generic` (§1). Routes may name such a method by its raw name (preset-routing).
 
 **PAIR with params (R6, C-8):** a PAIR target is `select_targets(spec.pair, METHODS[spec.pair], candidates(spec.pair, …, params), params)[:1]` with **this request's** params, so `prepareRename`, `rangesFormatting` and follow-ups pass document admission exactly as their parent does. `params=None` means advertisement only.
@@ -344,6 +346,7 @@ Toy servers (`test2.run_toy_server` plus the `upstream-fixes` harness: inbox, `s
 | `inlayhint-aggregation` | Concatenated, deduped, sorted; `data` is a token; resolve reaches the origin with its original dict `data`; non-resolving origin → echo. |
 | `resolve-routing-generalized` | completion/codeAction/inlayHint/workspaceSymbol resolve: origin gets its original `data` (int, string, dict, absent); after `didChange` still the origin; `data: []` and `"junk"` each get exactly one reply; the resolve reply's `data` is a token and a second resolve reaches the origin. |
 | `resolve-echo-on-empty` | A silent server advertising codeLens/documentLink `resolveProvider`: both resolves, unanswered by the request deadline, get their params back; a logic override returning `[]` for them does too (F-2). |
+| `file-ops-filters` | Two servers with different `fileOperations` filters (scheme, `ignoreCase`, `matches` file/folder): each `will*Files` request reaches only the servers whose filters match one of its files; one matching nobody gets `null` (F-4). |
 | `completion-merge-fixes` ([emacs] for the single-responder `itemDefaults` case) | Two servers: `isIncomplete` OR; s1's `itemDefaults.editRange`/`data` on s1's items only; no `itemDefaults`/`applyKind` in the reply; `applyKind.commitCharacters = 2` unions. One server, client declares `itemDefaults`: `itemDefaults` passed through with a tokenised `data`, and resolving a defaulted item reaches the server with the default's original `data`. |
 | `first-nonnull-shortcircuit` | documentHighlight and signatureHelp: s1 null + s2 non-null → s2; s1 slow non-null + s2 fast → s1; s1 fast non-null → reply is s1's and s2's record shows `$/cancelRequest`; a trigger char known only to s2 reaches only s2. |
 | `workspace-symbol-aggregation` | Rank order, deduped, mixed shapes; `workspaceSymbol/resolve` reaches the origin with no document open. |
@@ -401,7 +404,8 @@ Toy servers (`test2.run_toy_server` plus the `upstream-fixes` harness: inbox, `s
 - Completion/codeAction dedup — same label, different edits.
 - Injecting diagnostics into an empty code-action context — with doc-filters' dedup (`doc-dedup`).
 - Per-preset timeout knobs — no user story yet.
-- `workspace/diagnostic` merging (it is ONE; `workspaceDiagnostics` is never advertised); `will*Files` filter matching (a server gets every file operation its capability allows, whatever its `filters`).
+- `workspace/diagnostic` merging (it is ONE; `workspaceDiagnostics` is never advertised).
+- Per-server narrowing of a `will*Files` request's `files`, and `did*Files` filtering — no user yet.
 
 ## Open Questions
 
