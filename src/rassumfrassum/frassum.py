@@ -371,6 +371,11 @@ class LspLogic:
         self.request_client = request_client
         self.request_server = request_server
         self.notify_server = notify_server
+        # The same notification to several servers; rassum installs
+        # one that encodes it once
+        self.notify_servers: Callable[
+            [list[Server], str, JSON], Awaitable[None]
+        ] = self._notify_each
         self.opts = opts
         # URI -> LspDocument
         self.documents: dict[str, LspDocument] = {}
@@ -855,19 +860,21 @@ class LspLogic:
         if handler is None or not await getattr(self, handler)(method, params):
             await self._forward_all(method, params)
 
-    async def _forward_all(self, method: str, params: JSON) -> None:
-        for server in self.servers.values():
+    async def _notify_each(
+        self, servers: list[Server], method: str, params: JSON
+    ) -> None:
+        for server in servers:
             await self.notify_server(server, method, params)
+
+    async def _forward_all(self, method: str, params: JSON) -> None:
+        await self.notify_servers(self.ordered, method, params)
 
     async def _forward_doc(
         self, state: LspDocument | None, method: str, params: JSON
     ) -> None:
         """To STATE's servers; untracked URIs fail open."""
-        if state is None:
-            await self._forward_all(method, params)
-            return
-        for server in self.doc_servers(state):
-            await self.notify_server(server, method, params)
+        servers = self.ordered if state is None else self.doc_servers(state)
+        await self.notify_servers(servers, method, params)
 
     def _reset_state(
         self, uri: str, version: int | None, first: Callable[[], set[int]]
@@ -1017,10 +1024,9 @@ class LspLogic:
             'contentChanges': content_changes,
         }
         if not any(s.sync_kind == 1 or _ranged_only(s) for s in servers):
-            for server in servers:
-                await self.notify_server(
-                    server, 'textDocument/didChange', verbatim_params
-                )
+            await self.notify_servers(
+                servers, 'textDocument/didChange', verbatim_params
+            )
             return
         try:
             new_text = _apply_content_changes(state.text, content_changes)
@@ -1035,31 +1041,33 @@ class LspLogic:
             'contentChanges': [{'text': new_text}],
         }
         rangeless = any('range' not in c for c in content_changes)
-
-        for server in servers:
-            if server.sync_kind == 1:
-                params = full_params
-            elif rangeless and _ranged_only(server):
-                await self.notify_server(
-                    server,
-                    'textDocument/didClose',
-                    {'textDocument': {'uri': state.uri}},
-                )
-                await self.notify_server(
-                    server,
-                    'textDocument/didOpen',
-                    {
-                        'textDocument': {
-                            **text_doc,
-                            'languageId': state.language_id,
-                            'text': new_text,
-                        }
-                    },
-                )
-                continue
-            else:
-                params = verbatim_params
-            await self.notify_server(server, 'textDocument/didChange', params)
+        full = [s for s in servers if s.sync_kind == 1]
+        reopen = [
+            s
+            for s in servers
+            if s not in full and rangeless and _ranged_only(s)
+        ]
+        rest = [s for s in servers if s not in full and s not in reopen]
+        await self.notify_servers(full, 'textDocument/didChange', full_params)
+        await self.notify_servers(
+            reopen,
+            'textDocument/didClose',
+            {'textDocument': {'uri': state.uri}},
+        )
+        await self.notify_servers(
+            reopen,
+            'textDocument/didOpen',
+            {
+                'textDocument': {
+                    **text_doc,
+                    'languageId': state.language_id,
+                    'text': new_text,
+                }
+            },
+        )
+        await self.notify_servers(
+            rest, 'textDocument/didChange', verbatim_params
+        )
 
     # Per-method handling in the server and client hooks below, by
     # handler name (so a subclass may override one)

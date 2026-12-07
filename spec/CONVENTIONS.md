@@ -148,6 +148,7 @@ Specs cite this table; they do not restate signatures. A spec that needs a chang
 | `LspLogic.intercepts` | `frozenset[str]`, default `frozenset()`: family names a subclass handles in `on_client_request`; routes may not name them | response-aggregation (defines, step 3); preset-routing (validates) |
 | `LspLogic.merge_hover` | `bool = True`; False → hover/signatureHelp use `primary`. A `hover` route (preset-routing) supersedes it | response-aggregation |
 | `LspLogic.ready(method, items, outstanding) -> bool \| float` | called from `rassum.py` after every arrival for an aggregated request: `True` dispatch now, a float shortens the remaining wait to that many seconds, `False` keep waiting (RA §10; amended 2026-12-05, S6) | response-aggregation |
+| `LspLogic.notify_servers(servers, method, params)` | `-> Awaitable[None]`: the same notification to each of SERVERS, in order; `rassum.py` installs one that encodes it once and enqueues the same bytes to every writer (one `-->` log line per server). The default (logic built without rassum) calls `notify_server` per server. Fan-outs (`_forward_all`, `_forward_doc`, `didChange`) use it; per-server params still go through `notify_server` | core-protocol |
 | `LspLogic.process_request(method, params, server) -> params` | `async`; called from `rassum.py` per target before the write; may await a cheap client write (pull-diagnostic bookkeeping) (amended 2026-12-05, RA-0 b) | response-aggregation |
 | `LspLogic.diagnostic_filter(server, uri, diags)` | `-> list[Diagnostic]` | doc-filters |
 
