@@ -6,8 +6,9 @@ import asyncio
 import os
 import sys
 
+from test2 import scaled_timeout
+
 from rassumfrassum.frassum import LspLogic
-from rassumfrassum.test2 import scaled_timeout
 
 here = os.path.dirname(os.path.abspath(__file__))
 
