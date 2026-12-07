@@ -49,6 +49,15 @@ def make_diagnostic(
     return diag
 
 
+def _describe(msg: JSON) -> str:
+    """MSG, briefly, for a log line."""
+    if 'method' not in msg:
+        return f"response: id={msg.get('id')}"
+    if 'id' in msg:
+        return f"request: {msg['method']} id={msg['id']}"
+    return f"notification: {msg['method']}"
+
+
 class LspTestEndpoint:
     """Async LSP test helper."""
 
@@ -73,6 +82,12 @@ class LspTestEndpoint:
                 return self._inbox.pop(i)
         return None
 
+    def _assert_inbox_empty(self, expected: str) -> None:
+        if self._inbox:
+            raise AssertionError(
+                f"Expected {expected}, but inbox has: {self._inbox[0]}"
+            )
+
     def drain_inbox(self) -> list[JSON]:
         """Return the skipped messages kept so far, and empty the inbox."""
         msgs, self._inbox = self._inbox, []
@@ -96,10 +111,7 @@ class LspTestEndpoint:
         message arrives (or is in the inbox) first, and
         asyncio.TimeoutError on timeout.
         """
-        if self._inbox:
-            raise AssertionError(
-                f"Expected EOF, but inbox has: {self._inbox[0]}"
-            )
+        self._assert_inbox_empty("EOF")
         msg = await asyncio.wait_for(
             read_message(self.reader), timeout=timeout_sec
         )
@@ -157,91 +169,47 @@ class LspTestEndpoint:
             raise EOFError("EOF while waiting for message")
         return msg
 
-    async def read_notification(self, method: str) -> JSON:
-        """Read messages until we get a notification with the given method."""
-        kept = self._take_from_inbox(
-            lambda m: 'id' not in m and m.get('method') == method
-        )
-        if kept is not None:
-            return kept['params']
-        while True:
-            msg = await read_message(self.reader)
-            if not msg:
-                raise EOFError(f"EOF while waiting for notification {method}")
-
-            # Skip responses (have 'id' field)
-            if 'id' in msg:
-                log(self.name, f"Skipping non-notification: {msg}")
-                self._inbox.append(msg)
-                continue
-
-            # Check if it's the notification we want
-            if msg.get('method') == method:
-                return msg['params']
-
-            log(self.name, f"Skipping uninteresting notification: {msg}")
-            self._inbox.append(msg)
-
-    async def read_request(self, method) -> tuple[int, JSON]:
-        """Read messages until we get a request for the given method"""
-        kept = self._take_from_inbox(
-            lambda m: 'id' in m and m.get('method') == method
-        )
-        if kept is not None:
-            return (kept["id"], cast(JSON, kept.get('params')))
-        while True:
-            msg = await read_message(self.reader)
-            if not msg:
-                raise EOFError(f"EOF while waiting for request {method}")
-
-            if 'id' not in msg:
-                log(self.name, f"Skipping notification: {msg}")
-                self._inbox.append(msg)
-                continue
-
-            if 'method' not in msg:
-                log(self.name, f"Skipping server response: {msg}")
-                self._inbox.append(msg)
-                continue
-
-            if msg["method"] == method:
-                return (msg["id"], cast(JSON, msg.get('params')))
-            log(self.name, f"Skipping uninteresting request: {msg}")
-            self._inbox.append(msg)
-
-    async def read_response(self, req_id: int) -> JSON:
-        """Read messages until we get a response with the given id."""
-        kept = self._take_from_inbox(
-            lambda m: 'method' not in m and m.get('id') == req_id
-        )
+    async def _read_until(
+        self, pred: Callable[[JSON], bool], what: str
+    ) -> JSON:
+        """
+        The first inbox message matching PRED, else the first one read
+        that does.  Messages read that don't match go to the inbox.
+        """
+        kept = self._take_from_inbox(pred)
         if kept is not None:
             return kept
         while True:
             msg = await read_message(self.reader)
             if not msg:
-                raise EOFError(f"EOF while waiting for response to id={req_id}")
-
-            # Skip notifications (no 'id' field)
-            if 'id' not in msg:
-                log(self.name, f"Skipping notification: {msg.get('method')}")
-                self._inbox.append(msg)
-                continue
-
-            # Skip server requests (have both 'id' and 'method')
-            if 'method' in msg:
-                log(
-                    self.name,
-                    f"Skipping server request: {msg.get('method')} id={msg['id']}",
-                )
-                self._inbox.append(msg)
-                continue
-
-            # Check if it's the response we want
-            if msg['id'] == req_id:
+                raise EOFError(f"EOF while waiting for {what}")
+            if pred(msg):
                 return msg
-
-            log(self.name, f"Skipping response: id={msg['id']}")
+            log(self.name, f"Skipping {_describe(msg)}")
             self._inbox.append(msg)
+
+    async def read_notification(self, method: str) -> JSON:
+        """Read messages until we get a notification with the given method."""
+        msg = await self._read_until(
+            lambda m: 'id' not in m and m.get('method') == method,
+            f"notification {method}",
+        )
+        return msg['params']
+
+    async def read_request(self, method) -> tuple[int, JSON]:
+        """Read messages until we get a request for the given method"""
+        msg = await self._read_until(
+            lambda m: 'id' in m and m.get('method') == method,
+            f"request {method}",
+        )
+        return (msg["id"], cast(JSON, msg.get('params')))
+
+    async def read_response(self, req_id: int) -> JSON:
+        """Read messages until we get a response with the given id."""
+        return await self._read_until(
+            lambda m: 'method' not in m and m.get('id') == req_id,
+            f"response to id={req_id}",
+        )
 
     async def initialize(
         self,
@@ -253,8 +221,6 @@ class LspTestEndpoint:
         Send initialize request and initialized notification.
         Returns the initialize response.
         """
-        import os
-
         # Default capabilities that most servers expect
         default_caps = {
             'textDocument': {
@@ -327,10 +293,7 @@ class LspTestEndpoint:
         Assert that no message arrives within the given timeout, and that
         no skipped message is waiting in the inbox.
         """
-        if self._inbox:
-            raise AssertionError(
-                f"Expected no message, but inbox has: {self._inbox[0]}"
-            )
+        self._assert_inbox_empty("no message")
         try:
             msg = await asyncio.wait_for(
                 read_message(self.reader), timeout=timeout_sec
@@ -360,8 +323,6 @@ def _toy_diags(name: str, diags: list | None) -> list[JSON]:
 
 async def _run_toy_server_async(
     name: str,
-    version: str,
-    capabilities: JSON,
     request_handlers: 'dict[str, Callable[[int, JSON | None], JSON | None]]',
     notification_handlers: 'dict[str, Callable[[JSON | None], None]]',
     raw_request_handlers: 'dict[str, Callable[[int, JSON | None, Callable[[JSON], None]], None]]',
@@ -421,17 +382,7 @@ async def _run_toy_server_async(
             'params': {
                 'uri': uri,
                 'version': doc.get('version'),
-                'diagnostics': [
-                    {
-                        'range': {
-                            'start': {'line': 0, 'character': 0},
-                            'end': {'line': 0, 'character': 1},
-                        },
-                        'severity': 3,
-                        'message': text,
-                        'source': name,
-                    }
-                ],
+                'diagnostics': [make_diagnostic(0, 0, 1, 3, text, name)],
             },
         }
         opts.record_msg('out', note)
@@ -912,8 +863,6 @@ def run_toy_server(
     rc = asyncio.run(
         _run_toy_server_async(
             name,
-            version,
-            capabilities,
             request_handlers,
             notification_handlers,
             raw_request_handlers,
