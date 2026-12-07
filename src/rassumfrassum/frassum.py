@@ -8,7 +8,6 @@ import os
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from functools import reduce
 from typing import Any, ClassVar, cast
 from urllib.parse import unquote, urlparse
 
@@ -842,7 +841,7 @@ class LspLogic:
         'textDocument/didOpen': '_did_open',
         'textDocument/didChange': '_did_change',
         'textDocument/didSave': '_did_save',
-        'textDocument/willSave': '_will_save',
+        'textDocument/willSave': '_did_save',
         'textDocument/didClose': '_did_close',
         'workspace/didChangeConfiguration': '_did_change_configuration',
         'workspace/didChangeWatchedFiles': '_did_change_watched_files',
@@ -936,14 +935,10 @@ class LspLogic:
         return True
 
     async def _did_save(self, method: str, params: JSON) -> bool:
+        """didSave, and willSave (which has no text)."""
         state = self.documents.get(params["textDocument"]["uri"])
         if state and (text := params.get('text')) is not None:
             state.text = text
-        await self._forward_doc(state, method, params)
-        return True
-
-    async def _will_save(self, method: str, params: JSON) -> bool:
-        state = self.documents.get(params["textDocument"]["uri"])
         await self._forward_doc(state, method, params)
         return True
 
@@ -1823,11 +1818,9 @@ class LspLogic:
             {
                 'uri': uri,
                 'version': state.docver,
-                'diagnostics': reduce(
-                    lambda acc, diags: acc + (cast(list, diags) or []),
-                    state.inflight_pushes.values(),
-                    [],
-                ),
+                'diagnostics': [
+                    d for ds in state.inflight_pushes.values() for d in ds or []
+                ],
             },
         )
 
