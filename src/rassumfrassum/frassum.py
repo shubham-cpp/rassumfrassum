@@ -59,6 +59,7 @@ from .strategy import (
     Routes,
     Strategy,
     Word,
+    empty_reply,
     known,
 )
 from .strategy import method_spec as _method_spec
@@ -302,12 +303,6 @@ PREFILTERS: dict[str, Callable[[list[Server], JSON], list[Server]]] = {
     'completion-trigger': _completion_trigger,
     'signature-trigger': _signature_trigger,
 }
-
-
-def _empty_reply(spec: MethodSpec, params: JSON | None) -> Any:
-    """EMPTY[method] for SPEC, never the shared object; a resolve's
-    is its params."""
-    return params if spec.echo else copy.deepcopy(spec.empty)
 
 
 def _merge_by_rank(vals: list[Any]) -> Any:
@@ -604,7 +599,7 @@ class LspLogic:
 
         if not targets:
             # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
-            return DirectResponse(payload=_empty_reply(spec, params))
+            return DirectResponse(payload=empty_reply(spec, params))
         return targets
 
     def _route_resolve(
@@ -1505,7 +1500,7 @@ class LspLogic:
         # All empty: EMPTY[method] (§6 step 6).  Extension methods
         # (no row) keep what their server said.
         if known(method) and all(is_empty(i.payload) for i in ok):
-            return (_empty_reply(spec, params), False)
+            return (empty_reply(spec, params), False)
         if method == 'textDocument/diagnostic' and (
             len(self.candidates(method, spec, params)) > 1
         ):

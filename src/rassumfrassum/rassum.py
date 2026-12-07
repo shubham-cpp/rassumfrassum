@@ -770,7 +770,7 @@ class Session:
         elif ag.aggregate:
             response = self.reconstruct(ag)
         else:
-            response = outcome(empty_for(ag.method))
+            response = outcome(empty_for(ag.method, ag.params))
         self.answer(ag.id, response, ag.method)
         self.send_cancels(ag)
 
@@ -877,7 +877,8 @@ class Session:
         target_servers = [t for t in result if logic.admits(t, method, params)]
         if not target_servers:
             # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
-            await self.respond(req_id, outcome(empty_for(method)), method)
+            response = outcome(empty_for(method, params))
+            await self.respond(req_id, response, method)
             return
         # Record who must answer before the first write: a target may
         # reply while process_request awaits for the next one
