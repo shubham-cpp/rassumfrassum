@@ -17,7 +17,7 @@ async def main():
     if quiet_ms := int(os.environ.get('QUIET_MS', '0')):
         try:
             early = await client.read_message(timeout_sec=quiet_ms / 1000)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
         else:
             raise AssertionError(f'message before initialize: {early}')

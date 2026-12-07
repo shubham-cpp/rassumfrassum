@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """A hook that awaits request_server or request_client inline blocks
 the dispatcher only until the request deadline: it then sees
-asyncio.TimeoutError, the other side gets $/cancelRequest, and later
+TimeoutError, the other side gets $/cancelRequest, and later
 requests are served."""
 
 import asyncio

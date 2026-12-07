@@ -1852,7 +1852,7 @@ class LspLogic:
                     is_error, pull_response = await self.request_server(
                         server, 'textDocument/diagnostic', req
                     )
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     debug(f'[{server.label}] pull of {uri} timed out')
                     return
                 if not is_error:

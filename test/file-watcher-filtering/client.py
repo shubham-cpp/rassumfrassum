@@ -98,7 +98,7 @@ async def main():
             f"WARNING: Got unexpected diagnostic for {diag.get('uri')}",
         )
         got_diag_after_nearby = True
-    except asyncio.TimeoutError:
+    except TimeoutError:
         log("client", "Timeout - no diagnostics as expected")
 
     assert not got_diag_after_nearby, (

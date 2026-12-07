@@ -121,7 +121,7 @@ async def main():
     )
     try:
         await asyncio.wait_for(collect_diags(), timeout=scaled_timeout(1.5))
-    except asyncio.TimeoutError:
+    except TimeoutError:
         pass
 
     assert diagnostics_by_uri[B] == b_before, (

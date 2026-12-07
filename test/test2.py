@@ -110,7 +110,7 @@ class LspTestEndpoint:
         """
         Wait for rass to close our stdin.  Raises AssertionError if a
         message arrives (or is in the inbox) first, and
-        asyncio.TimeoutError on timeout.
+        TimeoutError on timeout.
         """
         self._assert_inbox_empty("EOF")
         msg = await asyncio.wait_for(
@@ -159,7 +159,7 @@ class LspTestEndpoint:
 
         Messages kept in the inbox come first, in arrival order.
 
-        Raises asyncio.TimeoutError if no message arrives within timeout.
+        Raises TimeoutError if no message arrives within timeout.
         """
         if self._inbox:
             return self._inbox.pop(0)
@@ -300,7 +300,7 @@ class LspTestEndpoint:
                 read_message(self.reader), timeout=timeout_sec
             )
             raise AssertionError(f"Expected no message, but got: {msg}")
-        except asyncio.TimeoutError:
+        except TimeoutError:
             # This is what we expect - no message arrived
             pass
 

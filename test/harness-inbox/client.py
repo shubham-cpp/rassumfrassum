@@ -60,7 +60,7 @@ async def unit_checks() -> None:
         await LspTestEndpoint(
             reader=asyncio.StreamReader(), writer=mem, name='t'
         ).wait_eof(0.1)  # type: ignore[arg-type]
-    except asyncio.TimeoutError:
+    except TimeoutError:
         pass
     else:
         raise AssertionError('wait_eof should time out')

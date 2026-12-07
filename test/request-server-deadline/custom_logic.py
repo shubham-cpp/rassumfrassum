@@ -1,8 +1,6 @@
 """Logic for request-server-deadline.  It breaks the hook rule on
 purpose: it awaits request_server and request_client inline."""
 
-import asyncio
-
 from rassumfrassum.frassum import LspLogic
 from rassumfrassum.json import JSON
 
@@ -19,7 +17,7 @@ class DeadlineLogic(LspLogic):
         try:
             await ask
             outcome = 'answered'
-        except asyncio.TimeoutError:
+        except TimeoutError:
             outcome = 'timeout'
         await self.notify_client(
             'test/result', {'which': method, 'outcome': outcome}

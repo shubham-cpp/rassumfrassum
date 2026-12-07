@@ -129,7 +129,7 @@ async def death_of(
     it is still running then."""
     try:
         await asyncio.wait_for(process.wait(), grace)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         pass
     return ServerCrashed(label, process.returncode)
 
@@ -663,7 +663,7 @@ class Session:
         log_message("<-r", message, method)
         try:
             return await asyncio.wait_for(future, self.request_timeout_s)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             self.rass_reqs.pop(rid, None)
             warn(f"No reply from the client to {method} {rid}")
             await self.notify_client("$/cancelRequest", {"id": rid})
@@ -691,7 +691,7 @@ class Session:
             log_message(f"[{proc.name}] r->", message, method, data)
         try:
             return await asyncio.wait_for(future, self.request_timeout_s)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             self.rass_reqs.pop(rid, None)
             warn(f"No reply from {proc.name} to {method} {rid}")
             enqueue(proc, notification("$/cancelRequest", {"id": rid}))
@@ -1119,7 +1119,7 @@ class Session:
                 await self.request_client(
                     "client/unregisterCapability", {"unregisterations": unregs}
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass  # request_client warned
 
     async def signal_death(self, proc: InferiorProcess, uptime: float) -> None:
@@ -1587,7 +1587,7 @@ class Session:
         try:
             await asyncio.wait_for(proc.eof_seen.wait(), EOF_GRACE_S)
             return  # the reader saw EOF and handles it
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
         if self.shutting_down or proc.server.dead:
             return

@@ -47,12 +47,6 @@ pythonVersion = "3.13"
 target-version = "py311"
 line-length = 80
 
-[tool.ruff.lint.per-file-ignores]
-# TEMPORARY (py311 target): `except asyncio.TimeoutError` -> `TimeoutError`
-# in files other review streams own; drop once they are converted
-"src/rassumfrassum/{frassum,rassum,test2}.py" = ["UP041"]
-"test/**/*.py" = ["UP041"]
-
 [tool.ruff.format]
 quote-style = "preserve"
 indent-style = "space"

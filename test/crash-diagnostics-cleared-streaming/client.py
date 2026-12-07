@@ -22,7 +22,7 @@ async def settle(client):
                     client.read_notification('$/streamDiagnostics'), 0.5
                 )
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return got
 
 

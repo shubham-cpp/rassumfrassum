@@ -74,7 +74,7 @@ async def main():
         raise AssertionError(
             f"Expected no response to cancelled request, but got: {msg}"
         )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         # This is what we expect - no message arrived
         log("client", "Cancelled request response was correctly blocked!")
 

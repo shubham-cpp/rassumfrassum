@@ -96,7 +96,7 @@ bar(42);  # Type error: passing int to str
     # expected diagnostics instead of for a fixed time
     try:
         await asyncio.wait_for(collect_diags(), scaled_timeout(15))
-    except asyncio.TimeoutError:
+    except TimeoutError:
         log("client", "Timeout reached, done collecting diagnostics")
 
     # Report final diagnostics grouped by URI

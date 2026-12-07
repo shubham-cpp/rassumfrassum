@@ -14,7 +14,7 @@ async def main():
     try:
         early = await client.read_message(int(os.environ['DELAY_MS']) / 1000)
         raise AssertionError(f'before initialize: {early}')
-    except asyncio.TimeoutError:
+    except TimeoutError:
         pass
     await client.initialize()
     shown = await asyncio.wait_for(
