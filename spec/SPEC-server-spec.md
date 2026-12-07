@@ -114,7 +114,7 @@ Signature: CONVENTIONS (`launch(spec, *, new_process_group=...)`).
 
 1. `resolve_executable(spec)`: `cmd[0]` without a separator → `shutil.which(cmd[0], path=<effective PATH>)`. With a separator → relative to `spec.cwd` if set, else the process cwd, and it must exist and be executable. The effective env is `os.environ` **at launch time** plus the overlay, or `None` (inherit) when `env` is empty.
 2. `cwd` must exist (else reason `bad-cwd`).
-3. `create_subprocess_exec(resolved, *cmd[1:], env=..., cwd=..., ...)`, with `executable=` where needed so the child's `argv[0]` stays `cmd[0]`. `OSError` → `ServerLaunchError` reason `os-error`.
+3. `create_subprocess_exec(resolved, *cmd[1:], env=..., cwd=..., ...)`, with `executable=` where needed so the child's `argv[0]` stays `cmd[0]`. `OSError` → `ServerLaunchError` reason `os-error`. The returned `Process`'s `wait()` returns when the process exits, even while a leftover child still holds its stdout open. On Python 3.11 and 3.12 (CPython gh-119710, fixed in 3.13), asyncio's own `wait()` also waits for the pipes to close, so `launch` does what `create_subprocess_exec` does, but with a protocol that records the exit.
 4. **Process group** (D3; POSIX default on, no-op on Windows):
    - `process_group=0` (Python ≥ 3.11 is the floor).
    - It is a new process **group, not a session**: the controlling terminal is kept, so SIGHUP still reaches children and their stderr may still write to the terminal.
