@@ -149,15 +149,10 @@ def _import_file(path: str) -> ModuleType:
 
 
 def _apply_path_prepend(entries: list[str]) -> None:
-    """Prepend ENTRIES to os.environ['PATH'] so the first ends up first.
-
-    An entry already in PATH (exact match after expansion) is left alone."""
+    """Prepend ENTRIES (already expanded) to os.environ['PATH'], first
+    first; an entry already on PATH is left where it is."""
     parts = [p for p in os.environ.get('PATH', '').split(os.pathsep) if p]
-    new = []
-    for entry in entries:
-        expanded = os.path.expanduser(entry)
-        if expanded not in parts and expanded not in new:
-            new.append(expanded)
+    new = [e for e in dict.fromkeys(entries) if e not in parts]
     if new:
         os.environ['PATH'] = os.pathsep.join(new + parts)
 
@@ -211,7 +206,7 @@ def load_preset(name_or_path: str) -> Preset:
             f'got {path_prepend!r}'
         )
     path_prepend = list(path_prepend)
-    _apply_path_prepend(path_prepend)
+    _apply_path_prepend([os.path.expanduser(e) for e in path_prepend])
 
     servers = []
     if servers_fn := _function(module, 'servers', where):
