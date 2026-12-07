@@ -39,6 +39,14 @@ def _truncate(s: str) -> str:
     return f"{s[:_max_log_length]}... (truncated, {len(s)} characters total)"
 
 
+def enabled(level: int) -> bool:
+    """Whether a record at LEVEL is written anywhere: stderr or the
+    log file (see _log)."""
+    return _current_log_level >= level or (
+        logsetup.sink_open() and max(_current_log_level, LOG_EVENT) >= level
+    )
+
+
 def _log(prefix: str, s: str, min_level: int) -> None:
     """Fan out to stderr (at the stderr level) and to the log-file sink
     (at event, or the stderr level if more verbose).  warn+ records are

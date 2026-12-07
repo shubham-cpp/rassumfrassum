@@ -15,7 +15,7 @@ import time
 import traceback
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from .frassum import DirectResponse, LspLogic, PayloadItem, Server
 from .json import (
@@ -26,9 +26,6 @@ from .json import (
 )
 from .json import (
     read_message as read_lsp_message,
-)
-from .json import (
-    write_message as write_lsp_message,
 )
 from .logsetup import flush_logs
 from .protocol import (
@@ -60,7 +57,7 @@ from .srvstderr import (
     exit_report,
 )
 from .strategy import NO_ROUTES, empty_for
-from .util import debug, error, event, fatal, log, warn
+from .util import LOG_EVENT, debug, enabled, error, event, fatal, log, warn
 
 # JSONRPC request IDs can be strings or integers
 ReqId = str | int
@@ -196,10 +193,11 @@ class InferiorProcess:
 RASS_ID_NONCE = secrets.token_hex(4)
 
 
-def enqueue(proc: InferiorProcess, message: JSON) -> bool:
-    """Queue MESSAGE for PROC's writer, serialized now.  Never blocks:
-    a server that stopped reading only grows its own queue.  False if
-    the writer has stopped (PROC's stdin is closed or broken)."""
+def enqueue(proc: InferiorProcess, message: JSON) -> 'bytes | Literal[False]':
+    """Queue MESSAGE for PROC's writer, serialized now, and return the
+    bytes (for log_message).  Never blocks: a server that stopped
+    reading only grows its own queue.  False if the writer has stopped
+    (PROC's stdin is closed or broken)."""
     if proc.writer_done or proc.hung or proc.server.dead:
         return False
     data = encode_message(message)
@@ -209,7 +207,7 @@ def enqueue(proc: InferiorProcess, message: JSON) -> bool:
         proc.hung = True
         if proc.session:
             proc.session.on_hung(proc)
-    return True
+    return data
 
 
 def close_stdin(proc: InferiorProcess) -> None:
@@ -314,17 +312,20 @@ def exited_error(proc: InferiorProcess) -> JSON:
     }
 
 
-def log_message(direction: str, message: JSON, method: str) -> None:
-    """
-    Log a JSONRPC message to stderr with extra indications
-    """
+def log_message(
+    direction: str, message: JSON, method: str, data: bytes | None = None
+) -> None:
+    """Log MESSAGE at event level: 'DIRECTION METHOD[ID] JSON'.  DATA,
+    MESSAGE as encode_message framed it, spares encoding it again."""
+    if not enabled(LOG_EVENT):
+        return
     id = message.get("id")
-    prefix = method
-    if id is not None:
-        prefix += f"[{id}]"
-
-    # Format: [timestamp] --> method_name {...json...}
-    event(f"{direction} {prefix} {json.dumps(message, ensure_ascii=False)}")
+    prefix = method if id is None else f"{method}[{id}]"
+    if data:
+        body = data[data.index(b"\r\n\r\n") + 4 :].decode()
+    else:
+        body = json.dumps(message, ensure_ascii=False)
+    event(f"{direction} {prefix} {body}")
 
 
 async def launch_server(
@@ -592,14 +593,17 @@ class Session:
         if self.opts.delay_ms > 0:
             asyncio.create_task(self._delayed_send(message, method, direction))
             return False
-        log_message(direction, message, method)
-        self.writer.write(encode_message(message))
+        data = encode_message(message)
+        log_message(direction, message, method, data)
+        self.writer.write(data)
         return True
 
     async def _delayed_send(self, message: JSON, method: str, direction: str):
         await asyncio.sleep(self.opts.delay_ms / 1000.0)
-        log_message(direction, message, method)
-        await write_lsp_message(self.writer, message)
+        data = encode_message(message)
+        log_message(direction, message, method, data)
+        self.writer.write(data)
+        await self.writer.drain()
 
     async def send_client(self, message: JSON, method: str, direction="<--"):
         if self.write_client(message, method, direction):
@@ -683,8 +687,8 @@ class Session:
             rid, method, payload, future=future, proc=proc
         )
         message = request(rid, method, payload)
-        if enqueue(proc, message):
-            log_message(f"[{proc.name}] r->", message, method)
+        if data := enqueue(proc, message):
+            log_message(f"[{proc.name}] r->", message, method, data)
         try:
             return await asyncio.wait_for(future, self.request_timeout_s)
         except asyncio.TimeoutError:
@@ -700,8 +704,8 @@ class Session:
             return
         proc = cast(InferiorProcess, server.cookie)
         message = notification(method, payload)
-        if enqueue(proc, message):
-            log_message(f"[{proc.name}] -->", message, method)
+        if data := enqueue(proc, message):
+            log_message(f"[{proc.name}] -->", message, method, data)
 
     # --- Forwarded client requests ---------------------------------
 
@@ -875,8 +879,8 @@ class Session:
                 msg = request(req_id, method, server_params)
             else:
                 msg = request(req_id, method)
-            if enqueue(cast(InferiorProcess, t.cookie), msg):
-                log_message(f"[{t.name}] -->", msg, method)
+            if data := enqueue(cast(InferiorProcess, t.cookie), msg):
+                log_message(f"[{t.name}] -->", msg, method, data)
         req.dispatching = False
         req.deadline = asyncio.get_running_loop().call_later(
             self.request_timeout_s, self.request_deadline, req
@@ -918,11 +922,11 @@ class Session:
         if proc.stdout_closed:
             future.set_result((True, _SERVER_EXITED))
             return future
-        if not enqueue(proc, message):
+        if not (data := enqueue(proc, message)):
             future.set_result((True, {"message": "stdin is closed"}))
             return future
         self.rass_reqs[rid] = Req(rid, "shutdown", {}, future=future, proc=proc)
-        log_message(f"[{proc.name}] r->", message, "shutdown")
+        log_message(f"[{proc.name}] r->", message, "shutdown", data)
         t0 = time.monotonic()
         proc.shutdown = (future, t0)
 
@@ -949,8 +953,8 @@ class Session:
             return
         proc.exit_enqueued = True
         msg = notification("exit")
-        if enqueue(proc, msg):
-            log_message(f"[{proc.name}] -->", msg, "exit")
+        if data := enqueue(proc, msg):
+            log_message(f"[{proc.name}] -->", msg, "exit", data)
 
     async def signal_schedule(self) -> None:
         """The collapsed schedule (§2.5): 'exit' to every server (held
@@ -1184,8 +1188,8 @@ class Session:
             req.method, req.params, payload, is_error, proc.server
         )
         msg["id"] = req.orig_id
-        if enqueue(proc, msg):
-            log_message(f"[{proc.name}] s->", msg, req.method)
+        if data := enqueue(proc, msg):
+            log_message(f"[{proc.name}] s->", msg, req.method, data)
 
     async def handle_client_cancel(self, msg: JSON) -> None:
         """'$/cancelRequest' from the client; the logic never sees it."""
@@ -1409,8 +1413,8 @@ class Session:
                     "id": req_id,
                     **outcome(direct.payload, direct.is_error),
                 }
-                if enqueue(proc, response):
-                    log_message(f"[{proc.name}] s->", response, method)
+                if data := enqueue(proc, response):
+                    log_message(f"[{proc.name}] s->", response, method, data)
                 return
             # To the client, under an id of rass's
             remapped_id = next(self.remapped_ids)
