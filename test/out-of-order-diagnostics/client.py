@@ -22,13 +22,7 @@ async def main():
     log("client", f"Got diagnostics for version 1: {diag_count_v1} diagnostics")
 
     # Send didChange with version 2
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': 'file:///tmp/test.py', 'version': 2},
-            'contentChanges': [{'text': 'print("hello world")\n'}],
-        },
-    )
+    await client.did_change('file:///tmp/test.py', 2, 'print("hello world")\n')
 
     # Expect diagnostics for version 2
     payload = await client.read_notification('textDocument/publishDiagnostics')

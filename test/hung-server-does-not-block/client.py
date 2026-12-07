@@ -13,13 +13,7 @@ async def main():
     client = await LspTestEndpoint.start()
     await client.did_open(URI)
     for v in range(2, 2 + TOTAL // len(CHUNK)):
-        await client.notify(
-            'textDocument/didChange',
-            {
-                'textDocument': {'uri': URI, 'version': v},
-                'contentChanges': [{'text': CHUNK}],
-            },
-        )
+        await client.did_change(URI, v, CHUNK)
     resp = await client.ask('textDocument/hover', at(URI))
     assert resp.get('result'), f'no hover from s1: {resp}'
     log('client', 'hover answered while s2 is hung')

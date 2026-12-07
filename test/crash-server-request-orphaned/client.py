@@ -13,8 +13,7 @@ POS = at(URI)
 
 async def main():
     client = await LspTestEndpoint.start()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     hover1 = await client.request('textDocument/hover', POS)
     cfg_id, _ = await asyncio.wait_for(
         client.read_request('workspace/configuration'), timeout=10

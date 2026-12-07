@@ -15,8 +15,7 @@ async def main():
     client = await LspTestEndpoint.create()
     caps = {'textDocument': {'$streamingDiagnostics': True}} if STREAM else None
     await client.initialize(capabilities=caps)
-    doc = {'uri': A, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(A, 'x\n')
     method = (
         '$/streamDiagnostics' if STREAM else 'textDocument/publishDiagnostics'
     )

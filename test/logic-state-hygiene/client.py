@@ -15,8 +15,7 @@ async def main():
     client = await LspTestEndpoint.start(
         capabilities={'textDocument': {'$streamingDiagnostics': True}}
     )
-    doc = {'uri': A, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(A, 'x\n')
     got = await client.read_notification('$/streamDiagnostics')
     assert got['diagnostics'], got
     assert (await stats(client))['streamed'] == 1

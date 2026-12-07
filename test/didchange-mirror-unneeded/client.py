@@ -21,19 +21,12 @@ GOOD = {
 
 
 async def change(client, version, change):
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': A, 'version': version},
-            'contentChanges': [change],
-        },
-    )
+    await client.did_change(A, version, change)
 
 
 async def main():
     client = await LspTestEndpoint.start()
-    doc = {'uri': A, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(A, 'x\n')
     await change(client, 2, BAD)
     await change(client, 3, GOOD)
     got = {}

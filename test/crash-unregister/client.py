@@ -29,8 +29,7 @@ async def main():
     )
     assert [r['id'] for r in params['registrations']] == ['1:w'], params
     await client.respond(req_id, None)
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     await client.notify('textDocument/didSave', {'textDocument': {'uri': URI}})
     if dynamic:
         req_id, params = await asyncio.wait_for(

@@ -180,6 +180,20 @@ class LspTestEndpoint:
         doc = {'uri': uri, 'languageId': lang, 'version': version, 'text': text}
         await self.notify('textDocument/didOpen', {'textDocument': doc})
 
+    async def did_change(
+        self, uri: str, version: int, *changes: str | JSON
+    ) -> None:
+        """Send textDocument/didChange for URI at VERSION.  Each of CHANGES
+        is a contentChanges entry; a str is a full-text change."""
+        content = [{'text': c} if isinstance(c, str) else c for c in changes]
+        await self.notify(
+            'textDocument/didChange',
+            {
+                'textDocument': {'uri': uri, 'version': version},
+                'contentChanges': content,
+            },
+        )
+
     async def respond(self, req_id: int, result: JSON | None) -> None:
         """Send a response to a server request."""
         msg = {'jsonrpc': '2.0', 'id': req_id, 'result': result}

@@ -33,8 +33,7 @@ async def init_phase(client):
 
 async def hover_phase(client):
     await asyncio.wait_for(client.initialize(), timeout=TIMEOUT)
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': ''}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI)
     pos = at(URI)
     req_id = await client.request('textDocument/hover', pos)
     resp = await asyncio.wait_for(client.read_response(req_id), TIMEOUT)

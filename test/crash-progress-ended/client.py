@@ -30,8 +30,7 @@ async def main():
         begins[p['value']['title']] = p['token']
     await client.notify('test/progressCreate', {})
     await answer_creates(client, 2)
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     await client.notify('textDocument/didSave', {'textDocument': {'uri': URI}})
     end = await asyncio.wait_for(
         client.read_notification('$/progress'), timeout=10

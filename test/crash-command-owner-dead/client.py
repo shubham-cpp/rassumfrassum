@@ -11,8 +11,7 @@ URI = 'file:///tmp/cmd.py'
 
 async def main():
     client = await LspTestEndpoint.start()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     await client.notify('textDocument/didSave', {'textDocument': {'uri': URI}})
     await asyncio.wait_for(
         client.read_notification('window/logMessage'), timeout=10

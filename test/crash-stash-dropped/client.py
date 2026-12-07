@@ -11,8 +11,7 @@ URI = 'file:///tmp/stash.py'
 
 async def main():
     client = await LspTestEndpoint.start()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     req = await client.request(
         'textDocument/completion',
         at(URI),

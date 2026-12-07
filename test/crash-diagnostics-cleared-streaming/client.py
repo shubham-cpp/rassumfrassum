@@ -33,22 +33,10 @@ async def main():
     a, b, d = f'{DIR}/a.py', f'{DIR}/b.py', f'{DIR}/d.py'
     raw_c = f'{DIR}/raw-c.py'
     for uri, ver in ((a, 3), (b, 5), (d, 7)):
-        doc = {
-            'uri': uri,
-            'languageId': 'python',
-            'version': ver,
-            'text': 'x\n',
-        }
-        await client.notify('textDocument/didOpen', {'textDocument': doc})
+        await client.did_open(uri, 'x\n', version=ver)
     await client.notify('test/publishRaw', {'uris': [raw_c], 'only': 's2'})
     before = await settle(client)
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': a, 'version': 4},
-            'contentChanges': [{'text': 'y\n'}],
-        },
-    )
+    await client.did_change(a, 4, 'y\n')
     before += await settle(client)
     tokens = {}
     for p in before:

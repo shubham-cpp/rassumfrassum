@@ -27,8 +27,7 @@ async def main():
     assert shown['type'] == 2, shown
     msg = shown['message']
     assert msg.startswith('[rass] s2 stopped (initialize timed out)'), shown
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': ''}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI)
     pos = at(URI)
     req_id = await client.request('textDocument/hover', pos)
     hover = await asyncio.wait_for(client.read_response(req_id), TIMEOUT)

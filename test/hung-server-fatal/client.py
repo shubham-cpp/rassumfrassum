@@ -17,13 +17,7 @@ TIMEOUT = 120 * float(os.environ.get('TIMEOUT_SCALE') or 1)
 async def flood(client):
     with contextlib.suppress(OSError, ConnectionError):
         for v in range(2, 2 + TOTAL // len(CHUNK)):
-            await client.notify(
-                'textDocument/didChange',
-                {
-                    'textDocument': {'uri': URI, 'version': v},
-                    'contentChanges': [{'text': CHUNK}],
-                },
-            )
+            await client.did_change(URI, v, CHUNK)
     log('client', 'flood done')
 
 

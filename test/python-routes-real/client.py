@@ -44,8 +44,7 @@ async def main():
     }
     init = await client.initialize(capabilities=caps, rootUri=PROJECT.as_uri())
     assert init['result']['capabilities']['codeActionProvider'], init
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': TEXT}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, TEXT)
     await asyncio.sleep(1)  # let pyrefly index the file
 
     fmt = {

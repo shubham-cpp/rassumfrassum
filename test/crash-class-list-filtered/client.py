@@ -20,8 +20,7 @@ async def hover(client):
 
 async def main():
     client = await LspTestEndpoint.start()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     both = await hover(client)
     assert 's1' in both and 's2' in both, both
     await client.notify('textDocument/didSave', {'textDocument': {'uri': URI}})

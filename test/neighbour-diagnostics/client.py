@@ -27,35 +27,17 @@ async def main():
         await client.did_open(uri, '', version=0)
     await reports(client, 4)
 
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': A, 'version': 1},
-            'contentChanges': [{'text': 'boom'}],
-        },
-    )
+    await client.did_change(A, 1, 'boom')
     got = await reports(client, 3)
     assert got == {(A, 1, 's1'), (A, 1, 's2'), (B, 0, 's1')}, got
 
     # "boom!" keeps the diagnostics, so s1's "unchanged" report for
     # the neighbour must be dropped.
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': A, 'version': 2},
-            'contentChanges': [{'text': 'boom!'}],
-        },
-    )
+    await client.did_change(A, 2, 'boom!')
     got = await reports(client, 2)
     assert got == {(A, 2, 's1'), (A, 2, 's2')}, got
 
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': A, 'version': 3},
-            'contentChanges': [{'text': 'x'}],
-        },
-    )
+    await client.did_change(A, 3, 'x')
     got = await reports(client, 3)
     assert got == {(A, 3, 's1'), (A, 3, 's2'), (B, 0, 's1')}, got
 

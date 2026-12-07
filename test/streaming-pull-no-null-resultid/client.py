@@ -25,13 +25,7 @@ async def main():
     first = await streamed(client)
     assert first == 'prev=absent', first
 
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': URI, 'version': 2},
-            'contentChanges': [{'text': 'y\n'}],
-        },
-    )
+    await client.did_change(URI, 2, 'y\n')
     second = await streamed(client)
     assert second == 'prev=r1', second
     log('client', 'previousResultId omitted, then r1')

@@ -13,8 +13,7 @@ async def stats(client):
 
 async def main():
     client = await LspTestEndpoint.start()
-    doc = {'uri': A, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(A, 'x\n')
     got = await client.read_notification('textDocument/publishDiagnostics')
     assert len(got['diagnostics']) == 2, got
     assert (await stats(client))['diag_index'] == 2

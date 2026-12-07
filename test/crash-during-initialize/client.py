@@ -30,8 +30,7 @@ async def main():
     assert shown['type'] == 2, shown
     want = f'[rass] s2 stopped (exit code {os.environ["WANT_RC"]})'
     assert shown['message'].startswith(want), shown
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     req_id = await client.request(
         'textDocument/hover',
         at(URI),

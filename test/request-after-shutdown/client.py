@@ -31,13 +31,7 @@ async def main():
     err = resp.get('error') or {}
     assert err.get('code') == -32600, resp
     assert err.get('message') == '[rass] request after shutdown', resp
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': URI, 'version': 2},
-            'contentChanges': [{'text': 'x'}],
-        },
-    )
+    await client.did_change(URI, 2, 'x')
     # Nothing else: no second reply to the definition, nothing for the
     # didChange
     await client.assert_no_message_pending(2.0)

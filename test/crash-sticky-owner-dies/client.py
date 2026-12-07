@@ -26,8 +26,7 @@ async def main():
     init = await client.initialize()
     legend = init['result']['capabilities']['semanticTokensProvider']['legend']
     assert legend['tokenTypes'] == ['s2'], legend
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     full = 'textDocument/semanticTokens/full'
     assert (await ask(client, full, DOC))['resultId'] == 's2'
     await client.notify('textDocument/didSave', DOC)

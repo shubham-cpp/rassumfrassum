@@ -139,13 +139,7 @@ async def main():
 
     items = first
     # didChange keeps the stash: still the origin
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': URI, 'version': 2},
-            'contentChanges': [{'text': 'xy\n'}],
-        },
-    )
+    await client.did_change(URI, 2, 'xy\n')
     item = items['s1-dict']
     res = (await ask(client, 'completionItem/resolve', kate(item)))['result']
     assert res['detail'] == want('s1', 'dict'), res

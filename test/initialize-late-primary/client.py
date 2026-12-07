@@ -19,8 +19,7 @@ async def late(client):
     resp = await asyncio.wait_for(client.initialize(), timeout=TIMEOUT)
     info = resp['result'].get('serverInfo', {})
     assert 's1' in info.get('name', ''), info
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': ''}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI)
     pos = at(URI)
     req_id = await client.request('textDocument/hover', pos)
     # Any showMessage before the reply fails here

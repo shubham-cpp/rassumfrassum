@@ -38,8 +38,7 @@ async def main():
     client = await LspTestEndpoint.start()
     a, b = f'{DIR}/a.py', f'{DIR}/b.py'
     for uri in (a, b):
-        doc = {'uri': uri, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-        await client.notify('textDocument/didOpen', {'textDocument': doc})
+        await client.did_open(uri, 'x\n')
     got = await publishes(client, {a, b})
     assert len(says(got[a])) == 2 and len(says(got[b])) == 1, got
     raw = {n: f'{DIR}/raw-{n}.py' for n in 'cdef'}
@@ -52,12 +51,10 @@ async def main():
         {'uris': [raw['e'], raw['f']], 'clear': True, 'only': 's1'},
     )
     await publishes(client, {raw['e'], raw['f']})
-    doc = {'uri': raw['e'], 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(raw['e'], 'x\n')
     await publishes(client, {raw['e']})
     c = f'{DIR}/c.py'
-    doc = {'uri': c, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(c, 'x\n')
     t0 = time.monotonic()
     await client.notify('textDocument/didSave', {'textDocument': {'uri': a}})
     got = await publishes(client, {a, b, c, raw_c, raw['e'], raw['f']})

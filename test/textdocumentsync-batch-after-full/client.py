@@ -21,20 +21,16 @@ async def main():
     client = await LspTestEndpoint.start()
 
     await client.did_open(URI, OPEN)
-    await client.notify(
-        'textDocument/didChange',
+    await client.did_change(
+        URI,
+        2,
+        'abc\n',
         {
-            'textDocument': {'uri': URI, 'version': 2},
-            'contentChanges': [
-                {'text': 'abc\n'},
-                {
-                    'range': {
-                        'start': {'line': 0, 'character': 0},
-                        'end': {'line': 0, 'character': 0},
-                    },
-                    'text': 'X',
-                },
-            ],
+            'range': {
+                'start': {'line': 0, 'character': 0},
+                'end': {'line': 0, 'character': 0},
+            },
+            'text': 'X',
         },
     )
     await client.notify('textDocument/didSave', {'textDocument': {'uri': URI}})

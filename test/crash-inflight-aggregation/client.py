@@ -15,8 +15,7 @@ URI = 'file:///tmp/crash.py'
 
 async def main():
     client = await LspTestEndpoint.start()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     pos = {'line': 0, 'character': 0}
     start = time.monotonic()
     req_id = await client.request(

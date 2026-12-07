@@ -19,13 +19,7 @@ async def main():
         pull = await client.request(
             'textDocument/diagnostic', {'textDocument': {'uri': URI}}
         )
-        await client.notify(
-            'textDocument/didChange',
-            {
-                'textDocument': {'uri': URI, 'version': 1},
-                'contentChanges': [{'text': 'x'}],
-            },
-        )
+        await client.did_change(URI, 1, 'x')
         await asyncio.wait_for(client.read_response(pull), 30)
     await asyncio.sleep(int(os.environ['WAIT_MS']) / 1000)
     req = await client.request(

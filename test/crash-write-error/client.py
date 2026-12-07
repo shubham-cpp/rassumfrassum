@@ -12,20 +12,13 @@ URI = 'file:///tmp/crash.py'
 
 async def main():
     client = await LspTestEndpoint.start()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     await client.notify('textDocument/didSave', {'textDocument': {'uri': URI}})
     pos = at(URI)
     # Once s2 has closed its stdin, the next write to it fails
     await asyncio.sleep(0.5)
     for version in (2, 3):
-        await client.notify(
-            'textDocument/didChange',
-            {
-                'textDocument': {'uri': URI, 'version': version},
-                'contentChanges': [{'text': f'x{version}\n'}],
-            },
-        )
+        await client.did_change(URI, version, f'x{version}\n')
     shown = await asyncio.wait_for(
         client.read_notification('window/showMessage'), timeout=10
     )

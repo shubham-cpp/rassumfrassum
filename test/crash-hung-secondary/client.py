@@ -22,20 +22,13 @@ REAP_WAIT = 1.5 * SCALE
 async def flood(client):
     with contextlib.suppress(OSError, ConnectionError):
         for v in range(2, 2 + TOTAL // len(CHUNK)):
-            await client.notify(
-                'textDocument/didChange',
-                {
-                    'textDocument': {'uri': URI, 'version': v},
-                    'contentChanges': [{'text': CHUNK}],
-                },
-            )
+            await client.did_change(URI, v, CHUNK)
     log('client', 'flood done')
 
 
 async def main():
     client = await LspTestEndpoint.start()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': ''}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI)
     task = asyncio.create_task(flood(client))
     shown = await asyncio.wait_for(
         client.read_notification('window/showMessage'), timeout=TIMEOUT

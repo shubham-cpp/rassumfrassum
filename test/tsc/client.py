@@ -57,13 +57,7 @@ async def main():
     assert diagnostics[0]['severity'] == 1, diagnostics
 
     # Fix the error in memory and check that subsequent pulls still work.
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': uri, 'version': 2},
-            'contentChanges': [{'text': 'const value: number = 42;\n'}],
-        },
-    )
+    await client.did_change(uri, 2, 'const value: number = 42;\n')
     updated = await asyncio.wait_for(
         read_report(client, uri), scaled_timeout(10)
     )

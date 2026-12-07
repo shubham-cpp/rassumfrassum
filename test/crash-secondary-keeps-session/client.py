@@ -17,15 +17,8 @@ async def ask(client, method, params):
 
 async def main():
     client = await LspTestEndpoint.start()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': URI, 'version': 2},
-            'contentChanges': [{'text': 'y\n'}],
-        },
-    )
+    await client.did_open(URI, 'x\n')
+    await client.did_change(URI, 2, 'y\n')
     pos = at(URI)
     hover = await ask(client, 'textDocument/hover', pos)
     assert hover.get('result'), hover

@@ -77,16 +77,10 @@ async def main():
     b_before = diagnostics_by_uri[B]
 
     # Now change fileA
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': 'file:///tmp/fileA.py', 'version': 1},
-            'contentChanges': [
-                {
-                    'text': '# changed comment, still has typo: speling\nBLA=str;\n'
-                }
-            ],
-        },
+    await client.did_change(
+        'file:///tmp/fileA.py',
+        1,
+        '# changed comment, still has typo: speling\nBLA=str;\n',
     )
     await client.notify(
         'workspace/didChangeWatchedFiles',

@@ -25,8 +25,7 @@ async def main():
     assert caps['documentRangeFormattingProvider'] == {'rangesSupport': True}, (
         caps
     )
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     td = {
         'textDocument': {'uri': URI},
         'options': {'tabSize': 4, 'insertSpaces': True},
