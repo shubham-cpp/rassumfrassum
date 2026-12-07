@@ -35,8 +35,7 @@ async def hover_phase(client):
     await asyncio.wait_for(client.initialize(), timeout=TIMEOUT)
     await client.did_open(URI)
     pos = at(URI)
-    req_id = await client.request('textDocument/hover', pos)
-    resp = await asyncio.wait_for(client.read_response(req_id), TIMEOUT)
+    resp = await client.ask('textDocument/hover', pos, timeout=TIMEOUT)
     value = resp['result']['contents']['value']
     assert 'from s1' in value and 'from s2' not in value, resp
     log('client', f'hover: {value!r}')

@@ -38,8 +38,7 @@ async def main():
     assert msg.startswith('[rass] s2 stopped (hung'), shown
     await asyncio.wait_for(task, timeout=TIMEOUT)
     pos = at(URI)
-    req_id = await client.request('textDocument/hover', pos)
-    hover = await asyncio.wait_for(client.read_response(req_id), timeout=10)
+    hover = await client.ask('textDocument/hover', pos, timeout=10)
     assert hover.get('result'), hover
     await asyncio.sleep(REAP_WAIT)
     d = os.environ['RASS_TEST_DIR']

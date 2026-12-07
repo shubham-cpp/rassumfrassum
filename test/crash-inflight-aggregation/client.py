@@ -4,7 +4,6 @@ s2 crashes on codeAction; s1 answers after a delay.  The reply holds
 only s1's action, well before codeAction's 3 s aggregation timer.
 """
 
-import asyncio
 import os
 import time
 
@@ -18,15 +17,15 @@ async def main():
     await client.did_open(URI, 'x\n')
     pos = {'line': 0, 'character': 0}
     start = time.monotonic()
-    req_id = await client.request(
+    resp = await client.ask(
         'textDocument/codeAction',
         {
             'textDocument': {'uri': URI},
             'range': {'start': pos, 'end': pos},
             'context': {'diagnostics': []},
         },
+        timeout=10,
     )
-    resp = await asyncio.wait_for(client.read_response(req_id), timeout=10)
     took_ms = (time.monotonic() - start) * 1000
     titles = [a['title'] for a in resp['result']]
     assert titles == ['s1 fix'], resp

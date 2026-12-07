@@ -32,15 +32,15 @@ async def main():
         if k in f401
     }
     kate['code'] = str(f401['code'])
-    req_id = await client.request(
+    resp = await client.ask(
         'textDocument/codeAction',
         {
             'textDocument': {'uri': URI},
             'range': f401['range'],
             'context': {'diagnostics': [kate]},
         },
+        timeout=20,
     )
-    resp = await asyncio.wait_for(client.read_response(req_id), 20)
     titles = [a.get('title') for a in resp['result'] or []]
     log(client.name, f'offered {titles}')
     fix = 'Ruff (F401): Remove unused import'

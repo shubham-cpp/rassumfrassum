@@ -61,8 +61,7 @@ async def main():
     )
 
     # 'shutdown' reaches every server after the notifications above
-    req = await client.request('shutdown')
-    await asyncio.wait_for(client.read_response(req), 30)
+    await client.ask('shutdown', timeout=30)
     want = {
         's1': [[ch('src/a/c.py', CREATED)]],
         's2': [[ch('x.toml', CHANGED)], [ch('y.toml', DELETED)]],

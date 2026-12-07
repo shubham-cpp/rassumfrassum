@@ -24,13 +24,9 @@ def pos(name='a.py'):
     return {**doc(name), 'position': {'line': 0, 'character': 0}}
 
 
-async def ask(client, method, params):
-    return await client.ask(method, params)
-
-
 async def who_renames(client, name):
-    a = await ask(client, 'textDocument/prepareRename', pos(name))
-    b = await ask(client, 'textDocument/rename', {**pos(name), 'newName': 'y'})
+    a = await client.ask('textDocument/prepareRename', pos(name))
+    b = await client.ask('textDocument/rename', {**pos(name), 'newName': 'y'})
     return a['result']['placeholder'], b['result']['changes']['who']
 
 
@@ -48,21 +44,19 @@ async def main():
             'rangesSupport': True
         }, caps
         assert await who_renames(client, 'a.py') == ('s2', 's2')
-        got = await ask(
-            client, 'textDocument/willSaveWaitUntil', {**doc(), 'reason': 1}
+        got = await client.ask(
+            'textDocument/willSaveWaitUntil', {**doc(), 'reason': 1}
         )
         assert got['result'][0]['newText'] == 's2', got
-        got = await ask(
-            client,
-            'textDocument/rangesFormatting',
-            {**doc(), 'ranges': [RANGE]},
+        got = await client.ask(
+            'textDocument/rangesFormatting', {**doc(), 'ranges': [RANGE]}
         )
         assert got['result'][0]['newText'] == 's2', got
-        got = await ask(client, 'codeLens/resolve', {'range': RANGE})
+        got = await client.ask('codeLens/resolve', {'range': RANGE})
         assert got['result']['command']['title'] == 's2', got
     elif MODE == 'noprepare':
         assert caps['renameProvider'] is True, caps
-        got = await ask(client, 'textDocument/prepareRename', pos())
+        got = await client.ask('textDocument/prepareRename', pos())
         assert 'error' not in got and got['result'] is None, got
     else:
         assert await who_renames(client, 'a.py') == ('s1', 's1')

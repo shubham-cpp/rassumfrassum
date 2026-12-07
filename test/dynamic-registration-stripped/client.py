@@ -5,7 +5,6 @@ capabilities are untouched (SPEC-core-protocol §6).
 
 argv[1] is the directory holding the server's --record file."""
 
-import asyncio
 import sys
 
 from test2 import LspTestEndpoint, log, read_record, run_client
@@ -44,8 +43,7 @@ def dyn_flags(node, path=()):
 async def main():
     rec_dir = sys.argv[1]
     client = await LspTestEndpoint.start(capabilities=CAPS)
-    req = await client.request('shutdown')
-    await asyncio.wait_for(client.read_response(req), 30)
+    await client.ask('shutdown', timeout=30)
 
     init = next(
         r

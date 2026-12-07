@@ -3,7 +3,6 @@
 'no-id' sent raw as Kate does): nothing reaches the client but the
 'shutdown' reply (SPEC-crash-isolation §1)."""
 
-import asyncio
 import os
 
 from test2 import LspTestEndpoint, log, run_client
@@ -12,8 +11,7 @@ from test2 import LspTestEndpoint, log, run_client
 async def main():
     client = await LspTestEndpoint.start()
     if os.environ['MODE'] == 'id':
-        req_id = await client.request('shutdown')
-        reply = await asyncio.wait_for(client.read_response(req_id), 10)
+        reply = await client.ask('shutdown', timeout=10)
         assert reply.get('result', 0) is None, reply
     else:
         await client.send_raw({'jsonrpc': '2.0', 'method': 'shutdown'})

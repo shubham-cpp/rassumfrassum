@@ -13,11 +13,9 @@ async def main():
     client = await LspTestEndpoint.start()
     # Let s2's crash land before asking
     await asyncio.sleep(0.5)
-    req_id = await client.request(
-        'textDocument/hover',
-        at('file:///tmp/x.py'),
+    hover = await client.ask(
+        'textDocument/hover', at('file:///tmp/x.py'), timeout=10
     )
-    hover = await asyncio.wait_for(client.read_response(req_id), timeout=10)
     assert hover.get('result'), hover
     log('client', 'hover answered after s2 crashed')
     shown = await asyncio.wait_for(

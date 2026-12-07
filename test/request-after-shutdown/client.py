@@ -26,8 +26,7 @@ async def main():
     assert 'result' in resp and resp['result'] is None, resp
     log('client', 'definition cancelled after shutdown; shutdown answered')
 
-    hover = await client.request('textDocument/hover', POS)
-    resp = await asyncio.wait_for(client.read_response(hover), 10)
+    resp = await client.ask('textDocument/hover', POS, timeout=10)
     err = resp.get('error') or {}
     assert err.get('code') == -32600, resp
     assert err.get('message') == '[rass] request after shutdown', resp

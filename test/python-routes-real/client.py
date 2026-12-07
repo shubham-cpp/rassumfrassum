@@ -16,8 +16,7 @@ URI = DOC.as_uri()
 
 
 async def ask(client, method, params):
-    req_id = await client.request(method, params)
-    resp = await asyncio.wait_for(client.read_response(req_id), 30)
+    resp = await client.ask(method, params, timeout=30)
     assert 'error' not in resp, resp
     return resp['result']
 

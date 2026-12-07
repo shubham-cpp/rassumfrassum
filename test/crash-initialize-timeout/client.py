@@ -29,8 +29,7 @@ async def main():
     assert msg.startswith('[rass] s2 stopped (initialize timed out)'), shown
     await client.did_open(URI)
     pos = at(URI)
-    req_id = await client.request('textDocument/hover', pos)
-    hover = await asyncio.wait_for(client.read_response(req_id), TIMEOUT)
+    hover = await client.ask('textDocument/hover', pos, timeout=TIMEOUT)
     assert hover.get('result'), hover
     await asyncio.sleep(REAP_WAIT)
     d = os.environ['RASS_TEST_DIR']

@@ -165,9 +165,18 @@ class LspTestEndpoint:
         await write_message(self.writer, msg)
         return req_id
 
-    async def ask(self, method: str, params: JSON | None = None) -> JSON:
-        """Send a request and return its response (the whole message)."""
-        return await self.read_response(await self.request(method, params))
+    async def ask(
+        self,
+        method: str,
+        params: JSON | None = None,
+        timeout: float | None = None,
+    ) -> JSON:
+        """Send a request and return its response (the whole message),
+        waiting at most TIMEOUT seconds for it when TIMEOUT is given."""
+        reply = self.read_response(await self.request(method, params))
+        if timeout is None:
+            return await reply
+        return await asyncio.wait_for(reply, timeout)
 
     async def did_open(
         self,

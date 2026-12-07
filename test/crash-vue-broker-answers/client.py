@@ -14,8 +14,7 @@ async def main():
     client = await LspTestEndpoint.start()
     # Run 1's second round-trip starts after s2 is dead
     for _ in range(int(os.environ.get('ROUNDS', '1'))):
-        req_id = await client.request('test/broker', {})
-        await asyncio.wait_for(client.read_response(req_id), timeout=10)
+        await client.ask('test/broker', {}, timeout=10)
         params = await asyncio.wait_for(
             client.read_notification('test/brokered'), timeout=within
         )

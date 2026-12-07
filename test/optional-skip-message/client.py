@@ -27,11 +27,9 @@ async def main():
     ), text
     # Not the whole PATH value: too long for a popup
     assert text.endswith("'no-such-rass-linter' not found in PATH"), text
-    req_id = await client.request(
-        'textDocument/hover',
-        at('file:///tmp/opt.py'),
+    resp = await client.ask(
+        'textDocument/hover', at('file:///tmp/opt.py'), timeout=10
     )
-    resp = await asyncio.wait_for(client.read_response(req_id), 10)
     assert 's1' in json.dumps(resp.get('result')), resp
     # Once
     more = [

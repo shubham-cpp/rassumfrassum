@@ -15,8 +15,7 @@ RANGE = {
 
 
 async def ask(client, method, params):
-    req_id = await client.request(method, params)
-    resp = await asyncio.wait_for(client.read_response(req_id), 5)
+    resp = await client.ask(method, params, timeout=5)
     assert 'error' not in resp, resp
     return resp['result']
 

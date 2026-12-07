@@ -16,10 +16,11 @@ async def main():
     await asyncio.wait_for(
         client.read_notification('window/logMessage'), timeout=10
     )
-    req = await client.request(
-        'workspace/executeCommand', {'command': 'x.fix', 'arguments': []}
+    got = await client.ask(
+        'workspace/executeCommand',
+        {'command': 'x.fix', 'arguments': []},
+        timeout=10,
     )
-    got = await asyncio.wait_for(client.read_response(req), timeout=10)
     err = got.get('error') or {}
     assert err.get('code') == -32803, got
     assert 's2' in err.get('message', ''), got

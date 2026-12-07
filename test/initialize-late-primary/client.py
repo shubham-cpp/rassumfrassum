@@ -21,9 +21,8 @@ async def late(client):
     assert 's1' in info.get('name', ''), info
     await client.did_open(URI)
     pos = at(URI)
-    req_id = await client.request('textDocument/hover', pos)
     # Any showMessage before the reply fails here
-    hover = await asyncio.wait_for(client.read_response(req_id), TIMEOUT)
+    hover = await client.ask('textDocument/hover', pos, timeout=TIMEOUT)
     assert hover.get('result'), hover
     await client.assert_no_message_pending(timeout_sec=0.5 * SCALE)
     log('client', f'initialize from {info.get("name")}; hover ok')
@@ -31,11 +30,11 @@ async def late(client):
 
 
 async def deadline(client):
-    req = await client.request(
+    resp = await client.ask(
         'initialize',
         {'processId': None, 'rootUri': None, 'capabilities': {}},
+        timeout=TIMEOUT,
     )
-    resp = await asyncio.wait_for(client.read_response(req), TIMEOUT)
     err = resp.get('error') or {}
     assert err.get('code') == -32803, resp
     assert err.get('message') == '[rass] no reply from s1', resp

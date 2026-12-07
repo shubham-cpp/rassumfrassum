@@ -22,11 +22,7 @@ async def main():
         await client.did_change(URI, 1, 'x')
         await asyncio.wait_for(client.read_response(pull), 30)
     await asyncio.sleep(int(os.environ['WAIT_MS']) / 1000)
-    req = await client.request(
-        'textDocument/hover',
-        at(URI),
-    )
-    resp = await asyncio.wait_for(client.read_response(req), 30)
+    resp = await client.ask('textDocument/hover', at(URI), timeout=30)
     assert resp.get('result'), resp
     client.drain_inbox()
     log('client', 'ok')

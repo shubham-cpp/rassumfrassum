@@ -12,8 +12,7 @@ POS = at('file:///tmp/rass-deadline/a.py')
 
 
 async def hover_answered(client):
-    req = await client.request('textDocument/hover', POS)
-    resp = await asyncio.wait_for(client.read_response(req), 30)
+    resp = await client.ask('textDocument/hover', POS, timeout=30)
     assert 'result' in resp and resp['result'] is None, resp
 
 

@@ -20,15 +20,15 @@ async def main():
     client = await LspTestEndpoint.start()
 
     # A client-supplied workDoneToken passes unchanged (checked in s1.rec)
-    req = await client.request(
+    await client.ask(
         'textDocument/hover',
         {
             'textDocument': {'uri': 'file:///tmp/rass-prog/a.py'},
             'position': {'line': 0, 'character': 0},
             'workDoneToken': 1,
         },
+        timeout=30,
     )
-    await asyncio.wait_for(client.read_response(req), 30)
 
     await client.notify('test/progressBegin', {})
     created, begun = [], {}
@@ -85,8 +85,9 @@ async def main():
             )
         else:
             await client.respond(msg['id'], None)
-    req = await client.request('$/test/progressTokens', {})
-    tokens = (await asyncio.wait_for(client.read_response(req), 30))['result']
+    tokens = (await client.ask('$/test/progressTokens', {}, timeout=30))[
+        'result'
+    ]
     assert tokens == {'s1': [], 's2': ['1:1']}, tokens
     await client.notify('test/progressRaw', {})
     raw = {}

@@ -31,11 +31,7 @@ async def main():
     want = f'[rass] s2 stopped (exit code {os.environ["WANT_RC"]})'
     assert shown['message'].startswith(want), shown
     await client.did_open(URI, 'x\n')
-    req_id = await client.request(
-        'textDocument/hover',
-        at(URI),
-    )
-    hover = await asyncio.wait_for(client.read_response(req_id), timeout=10)
+    hover = await client.ask('textDocument/hover', at(URI), timeout=10)
     assert hover.get('result'), hover
     log('client', 'initialize and hover from s1 alone')
     await client.byebye()

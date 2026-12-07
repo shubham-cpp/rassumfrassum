@@ -12,8 +12,7 @@ URI = 'file:///tmp/crash.py'
 
 
 async def hover(client, pos):
-    req_id = await client.request('textDocument/hover', pos)
-    resp = await asyncio.wait_for(client.read_response(req_id), timeout=10)
+    resp = await client.ask('textDocument/hover', pos, timeout=10)
     assert resp.get('result'), resp
     return resp['result']
 

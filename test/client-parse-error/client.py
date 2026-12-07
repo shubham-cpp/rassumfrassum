@@ -12,8 +12,7 @@ HOVER = at('file:///tmp/rass-parse/a.py')
 
 
 async def hover_ok(client):
-    req = await client.request('textDocument/hover', HOVER)
-    resp = await asyncio.wait_for(client.read_response(req), 30)
+    resp = await client.ask('textDocument/hover', HOVER, timeout=30)
     assert 'result' in resp, resp
 
 

@@ -6,7 +6,6 @@ with its original data, before and after didChange; garbage data
 gets exactly one reply (SPEC-RA §7).
 """
 
-import asyncio
 import os
 
 from test2 import LspTestEndpoint, at, log, run_client
@@ -49,11 +48,6 @@ FAMILIES = {
 ORIG = {'int': 7, 'str': 'x', 'dict': None, 'none': 'ABSENT'}
 
 
-async def ask(client, method, params):
-    req_id = await client.request(method, params)
-    return await asyncio.wait_for(client.read_response(req_id), timeout=10)
-
-
 def kate(item, key='label'):
     """What Kate sends back: a few fields, never sortText."""
     return {key: item[key], 'data': item['data']}
@@ -70,8 +64,8 @@ async def check_commands(client, items):
         bare = items.pop(f'{server} bare')
         assert 'data' not in bare, bare
         for cmd in (f'{server}.cmd', f'{server}.bare'):
-            got = await ask(
-                client, 'workspace/executeCommand', {'command': cmd}
+            got = await client.ask(
+                'workspace/executeCommand', {'command': cmd}, timeout=10
             )
             assert got['result'] == f'{server} ran {cmd}', got
     log('client', 'codeAction: commands reach their emitter')
@@ -81,7 +75,7 @@ async def check_family(client, family):
     """FAMILY's items carry distinct tokens; each resolve reaches the
     origin, or is echoed; garbage data gets one reply."""
     parent, params, resolve, key = FAMILIES[family]
-    got = await ask(client, parent, params)
+    got = await client.ask(parent, params, timeout=10)
     items = {i[key]: i for i in items_of(got['result'])}
     if family == 'codeAction':
         await check_commands(client, items)
@@ -94,7 +88,7 @@ async def check_family(client, family):
     resolvers = ('s1', 's2') if MODE == 'both' else ('s1',)
     for name, item in items.items():
         server, kind = name.split('-')
-        res = (await ask(client, resolve, kate(item, key)))['result']
+        res = (await client.ask(resolve, kate(item, key), timeout=10))['result']
         if server in resolvers:
             assert res['detail'] == want(server, kind), (name, res)
             # Re-wrapped under the same token
@@ -105,14 +99,18 @@ async def check_family(client, family):
     # The commands of resolved items reach their emitter too
     for server in resolvers:
         cmd = f'{server}.resolved'
-        got = await ask(client, 'workspace/executeCommand', {'command': cmd})
+        got = await client.ask(
+            'workspace/executeCommand', {'command': cmd}, timeout=10
+        )
         assert got['result'] == f'{server} ran {cmd}', got
     log('client', f'{family}: resolves reached their origins')
 
     # Garbage: exactly one reply.  With two resolvers, an echo; with
     # one, that resolver, a foreign token removed
     for data in ([], 'junk', {'$rass': 10**9}):
-        res = (await ask(client, resolve, {key: 'g', 'data': data}))['result']
+        res = (await client.ask(resolve, {key: 'g', 'data': data}, timeout=10))[
+            'result'
+        ]
         if MODE == 'both':
             assert res == {key: 'g', 'data': data}, (data, res)
         else:
@@ -141,18 +139,22 @@ async def main():
     # didChange keeps the stash: still the origin
     await client.did_change(URI, 2, 'xy\n')
     item = items['s1-dict']
-    res = (await ask(client, 'completionItem/resolve', kate(item)))['result']
+    res = (await client.ask('completionItem/resolve', kate(item), timeout=10))[
+        'result'
+    ]
     assert res['detail'] == want('s1', 'dict'), res
     # A resolve of the resolved item reaches the origin again
-    res2 = await ask(client, 'completionItem/resolve', kate(res))
+    res2 = await client.ask('completionItem/resolve', kate(res), timeout=10)
     assert res2['result']['detail'] == want('s1', 'dict'), res2
     assert res2['result']['data'] == item['data'], res2
     log('client', 'after didChange and a second resolve: still the origin')
 
     # Completion keeps 5 generations: the first one's tokens then miss
     for _ in range(5):
-        await ask(client, 'textDocument/completion', COMPLETE)
-    res = (await ask(client, 'completionItem/resolve', kate(item)))['result']
+        await client.ask('textDocument/completion', COMPLETE, timeout=10)
+    res = (await client.ask('completionItem/resolve', kate(item), timeout=10))[
+        'result'
+    ]
     if MODE == 'both':
         assert res == kate(item), res
     else:
@@ -160,10 +162,12 @@ async def main():
     log('client', 'an evicted token follows the miss rule')
 
     # A token from a closed document misses too
-    got = await ask(client, 'textDocument/completion', COMPLETE)
+    got = await client.ask('textDocument/completion', COMPLETE, timeout=10)
     item = {i['label']: i for i in got['result']['items']}['s1-dict']
     await client.notify('textDocument/didClose', {'textDocument': {'uri': URI}})
-    res = (await ask(client, 'completionItem/resolve', kate(item)))['result']
+    res = (await client.ask('completionItem/resolve', kate(item), timeout=10))[
+        'result'
+    ]
     if MODE == 'both':
         assert res == kate(item), res
     else:

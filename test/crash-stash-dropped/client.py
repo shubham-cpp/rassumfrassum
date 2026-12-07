@@ -12,11 +12,7 @@ URI = 'file:///tmp/stash.py'
 async def main():
     client = await LspTestEndpoint.start()
     await client.did_open(URI, 'x\n')
-    req = await client.request(
-        'textDocument/completion',
-        at(URI),
-    )
-    got = await asyncio.wait_for(client.read_response(req), timeout=10)
+    got = await client.ask('textDocument/completion', at(URI), timeout=10)
     result = got['result']
     items = result['items'] if isinstance(result, dict) else result
     item = next(i for i in items if i['label'] == 's2 item')
@@ -25,8 +21,7 @@ async def main():
         client.read_notification('window/logMessage'), timeout=10
     )
     client.drain_inbox()
-    req = await client.request('completionItem/resolve', item)
-    got = await asyncio.wait_for(client.read_response(req), timeout=10)
+    got = await client.ask('completionItem/resolve', item, timeout=10)
     assert 'result' in got, got
     await client.assert_no_message_pending(0.5)
     log('client', f"resolve of s2's item answered once: {got['result']}")

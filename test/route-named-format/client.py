@@ -2,8 +2,6 @@
 """formatting and rangeFormatting come from s3; the advertised
 documentFormattingProvider is s3's object."""
 
-import asyncio
-
 from test2 import LspTestEndpoint, run_client
 
 URI = 'file:///tmp/route-named-format.py'
@@ -11,8 +9,7 @@ R0 = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 1}}
 
 
 async def ask(client, method, params):
-    req_id = await client.request(method, params)
-    resp = await asyncio.wait_for(client.read_response(req_id), 5)
+    resp = await client.ask(method, params, timeout=5)
     assert 'error' not in resp, resp
     return resp['result']
 

@@ -6,7 +6,6 @@ Every field of ClientCapabilities is optional, but rass read
 capabilities.textDocument unconditionally and never answered.
 """
 
-import asyncio
 import os
 
 from test2 import LspTestEndpoint, log, run_client
@@ -15,15 +14,15 @@ from test2 import LspTestEndpoint, log, run_client
 async def main():
     client = await LspTestEndpoint.create()
 
-    req_id = await client.request(
+    response = await client.ask(
         'initialize',
         {
             'processId': None,
             'rootUri': f'file://{os.getcwd()}',
             'capabilities': {},
         },
+        timeout=5,
     )
-    response = await asyncio.wait_for(client.read_response(req_id), timeout=5)
     assert 'result' in response, f"Expected a result, got: {response}"
     await client.notify('initialized', {})
 

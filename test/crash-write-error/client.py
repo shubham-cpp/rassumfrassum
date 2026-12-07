@@ -25,8 +25,7 @@ async def main():
     assert shown['type'] == 2, shown
     want = '[rass] s2 stopped (write failed: '
     assert shown['message'].startswith(want), shown
-    req_id = await client.request('textDocument/hover', pos)
-    hover = await asyncio.wait_for(client.read_response(req_id), timeout=10)
+    hover = await client.ask('textDocument/hover', pos, timeout=10)
     assert hover.get('result'), hover
     log('client', f'Warning: {shown["message"]}')
     await client.byebye()

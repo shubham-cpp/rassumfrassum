@@ -2,17 +2,15 @@
 """When every target of a fan-out request errors, the client gets one
 error by precedence (SPEC-core-protocol §3.5)."""
 
-import asyncio
-
 from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def definition_error(client, line):
-    req = await client.request(
+    resp = await client.ask(
         'textDocument/definition',
         at('file:///tmp/rass-prec/a.py', line),
+        timeout=30,
     )
-    resp = await asyncio.wait_for(client.read_response(req), 30)
     assert 'error' in resp, resp
     return resp['error']
 

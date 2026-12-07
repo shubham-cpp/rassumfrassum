@@ -49,8 +49,7 @@ async def main():
     await client.assert_no_message_pending(1.0)
 
     # rass still serves: an uncancelled resolve is echoed
-    req = await client.request('completionItem/resolve', item)
-    resp = await asyncio.wait_for(client.read_response(req), timeout=5)
+    resp = await client.ask('completionItem/resolve', item, timeout=5)
     assert resp.get('result', {}).get('detail') == 'from s1', resp
     log('client', 'second resolve echoed')
     await client.byebye()
