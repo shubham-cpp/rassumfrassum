@@ -159,7 +159,7 @@ class Server:
 
 @dataclass
 class LspDocument:
-    """Represents an LSP document."""
+    """A document the client opened (or rass first saw), as tracked."""
 
     uri: str
     docver: int
@@ -181,7 +181,7 @@ class LspDocument:
 
 @dataclass
 class PayloadItem:
-    """A payload item for aggregation."""
+    """One server's reply to an aggregated request."""
 
     payload: JSON | list
     server: Server
@@ -190,7 +190,7 @@ class PayloadItem:
 
 @dataclass
 class DirectResponse:
-    """A direct response payload to send immediately without forwarding."""
+    """A hook's answer to a message, sent instead of forwarding it."""
 
     payload: Any  # a result may be null
     is_error: bool = False
@@ -353,7 +353,6 @@ class LspLogic:
         notify_server: Callable[[Server, str, JSON], Awaitable[None]],
         opts,
     ):
-        """Initialize with all servers, notification and request senders, and options."""
         self.primary = servers[0]
         # Launch order, primary first: rank for routing and merges
         self.ordered: list[Server] = list(servers)
@@ -373,9 +372,9 @@ class LspLogic:
         self.request_server = request_server
         self.notify_server = notify_server
         self.opts = opts
-        # Track document state: URI -> LspDocument
+        # URI -> LspDocument
         self.documents: dict[str, LspDocument] = {}
-        # Map server ID to server object for data recovery
+        # id(Server) -> Server
         self.servers: dict[int, Server] = {id(s): s for s in servers}
         self.by_label: dict[str, Server] = {s.label: s for s in servers}
         # (route key, label) pairs already logged as absent
@@ -407,8 +406,6 @@ class LspLogic:
         # command -> label of its dead owner (SPEC-RA §9, D-23);
         # crash-isolation fills it
         self.command_tombstones: dict[str, str] = {}
-        # Track file watchers: registration_id -> (server, list of expanded glob patterns)
-        # (server, registration id) -> its watchers
         # ns registration id -> (server, original id, method, options)
         self.registrations: dict[str, tuple[Server, object, str, object]] = {}
         # ns registration id -> its watchers
@@ -563,18 +560,8 @@ class LspLogic:
     async def on_client_request(
         self, method: str, params: JSON, servers: list[Server]
     ) -> list[Server] | DirectResponse:
-        """
-        Handle client requests and determine who receives it
-
-        Args:
-            method: LSP method name
-            params: Request parameters
-            servers: List of available servers (primary first)
-
-        Returns:
-            List of servers that should receive the request, or
-            DirectResponse to send immediately without forwarding
-        """
+        """The SERVERS (primary first) METHOD goes to, or a
+        DirectResponse answering it here."""
         spec = self.method_spec(method)
         if spec.strategy is Strategy.ORIGIN and _token_routed(method, params):
             return self._route_resolve(method, spec, params)
@@ -641,7 +628,6 @@ class LspLogic:
         params['processId'] = os.getpid()
         caps = params.setdefault('capabilities', {})
         doc_caps = caps.setdefault('textDocument', {})
-        # Check for client $streamingDiagnostics capability
         if doc_caps.pop('$streamingDiagnostics', None):
             self.opts.stream_diagnostics = True
 
@@ -654,7 +640,6 @@ class LspLogic:
         if g := caps.get('general'):
             g['positionEncodings'] = ['utf-16']
 
-        # In streaming mode, add diagnostic capability to client
         if self.opts.stream_diagnostics:
             # TODO: also force versionSupport in the
             # publishDiagnostics cap.
@@ -1410,9 +1395,7 @@ class LspLogic:
             caps.pop('diagnosticProvider', None)
 
     def get_aggregation_timeout_ms(self, method: str | None) -> int:
-        """
-        Get timeout in milliseconds for this aggregation.
-        """
+        """How long an aggregation of METHOD waits, in ms."""
         if method == 'textDocument/publishDiagnostics':
             return 1000
         # Servers can take long to start; a secondary that misses
@@ -1811,12 +1794,11 @@ class LspLogic:
         return params
 
     def _pushdiags_complete(self, state: LspDocument) -> bool:
-        """Check if diagnostic aggregation is complete for a document."""
-        # Don't send empty aggregations - need at least one push diagnostic
+        """Whether STATE's push aggregation is ready: some server
+        pushed, and pushes and in-flight pulls cover its live servers
+        (SPEC-doc-filters §5)."""
         if not state.inflight_pushes:
             return False
-        # Complete when pushes and inflight pulls cover the document's
-        # live servers (SPEC-doc-filters §5)
         live = {
             k
             for k in state.servers
@@ -1846,9 +1828,9 @@ class LspLogic:
         )
 
     async def _pull_and_stream_diags(self, orig_uri, state, include_neighbours):
-        """Pull from diagnosticProvider servers and push to client.
-        uri is the URI that motivated this.
-        """
+        """Pull from diagnosticProvider servers and stream the reports
+        to the client, for ORIG_URI's change (and its neighbours',
+        INCLUDE_NEIGHBOURS)."""
 
         async def doit(server: Server, uri: str, state: LspDocument):
             docver = state.docver
@@ -1901,7 +1883,6 @@ class LspLogic:
                     diagnostics = pull_response.get('items', [])
                     self._wrap_diagnostics(diagnostics, server, uri)
                 add_source_attribution(diagnostics, server)
-                # Send as streamDiagnostics notification
                 params = {
                     'uri': uri,
                     'version': state.docver,
@@ -1921,8 +1902,8 @@ class LspLogic:
         for server in self.servers.values():
             if not server.supports('diagnosticProvider'):
                 continue
-            # Use as background task to avoid blocking other
-            # servers.  Only for URIs in the server's set (§5).
+            # A task each, so no server waits on another.  Only for
+            # URIs in the server's set (§5).
             if id(server) in state.servers:
                 asyncio.create_task(doit(server, orig_uri, state))
             # Neighbours can only change if the server's diagnostics
