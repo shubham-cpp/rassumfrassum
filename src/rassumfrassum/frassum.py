@@ -1135,7 +1135,8 @@ class LspLogic:
         ):
             diagnostics = params.get('diagnostics', [])
             # Check version - drop stale diagnostics
-            if (version := params.get('version')) and version != state.docver:
+            version = params.get('version')
+            if version is not None and version != state.docver:
                 return
             self._wrap_diagnostics(diagnostics, source, uri)
             _add_source_attribution(diagnostics, source)
