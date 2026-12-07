@@ -229,7 +229,7 @@ Principles: values failing `supports()` are omitted, never sent as `false`; `wor
 | chosen verbatim | every ONE/single-family cap (rename, formatting family, onType, documentSymbol, semanticTokens, codeLens, documentLink, foldingRange, colorProvider, linkedEditing, hierarchies, inlineCompletion) | `choose_server(CAP_METHODS[K])`'s value minus `workDoneProgress`. A secondary-only `colorProvider` is now advertised and routed to that secondary (03 §1.4 bug 1). |
 | existing | `textDocumentSync` | #55 change-kind logic (`frassum.py:701-715`); `save.includeText`, `willSave` any; `willSaveWaitUntil` iff an owner |
 | fixed | `positionEncoding` | `"utf-16"` |
-| existing | `diagnosticProvider` | kept incl. streaming pop (`frassum.py:597-598`); `workspaceDiagnostics` false |
+| per-field | `diagnosticProvider` | `interFileDependencies` any; `identifier` only if every target has the same one; `workspaceDiagnostics` false; streaming mode still pops it (`frassum.py:597-598`) (amended 2026-12-07, B-7) |
 | any / union | `workspace.workspaceFolders`, `workspace.fileOperations.*` | any; union of `filters` |
 | rank-dmerge | `experimental` | primary wins |
 

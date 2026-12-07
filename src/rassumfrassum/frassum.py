@@ -1634,8 +1634,6 @@ class LspLogic:
                 v = rule(vals, self.routes)
             else:
                 v = _merge_by_rank([v for _, v in vals])
-            if key == 'diagnosticProvider' and isinstance(v, dict):
-                v = {**v, 'workspaceDiagnostics': False}
             if v is not None:
                 out[key] = v
         out['positionEncoding'] = 'utf-16'

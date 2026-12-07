@@ -1,8 +1,12 @@
 """Pure asserts over merges and rows added after merge-unit."""
 
+from types import SimpleNamespace
+
 from rassumfrassum import test2  # noqa: F401 (the scenarios' harness)
+from rassumfrassum.frassum import LspLogic, PayloadItem, Server
 from rassumfrassum.merge import MERGES, MergeCtx
 from rassumfrassum.routing import parse_routes, validate_routes
+from rassumfrassum.serverspec import ServerSpec
 from rassumfrassum.strategy import Strategy, method_spec
 
 
@@ -56,5 +60,40 @@ for m in ('textDocument/moniker', 'workspace/willRenameFiles'):
     parsed = parse_routes({m: 's1'}, source='t')
     w = validate_routes(parsed, ['s1'], frozenset(), cls_name='L', source='t')
     assert w == [], (m, w)
+
+
+# diagnosticProvider: interFileDependencies any; identifier only if
+# every target agrees; never workspaceDiagnostics
+async def _noop(*_args):
+    return None
+
+
+def advertised(*caps):
+    servers = [
+        Server(spec=ServerSpec(label=f's{i}', cmd=(f's{i}',)), caps=c)
+        for i, c in enumerate(caps)
+    ]
+    opts = SimpleNamespace(stream_diagnostics=False, drop_tardy=True)
+    lg = LspLogic(servers, _noop, _noop, _noop, _noop, opts)
+    items = [PayloadItem({'capabilities': s.caps}, s, False) for s in servers]
+    return lg.merge_capabilities(items).get('diagnosticProvider')
+
+
+def dp(**kw):
+    return {'diagnosticProvider': kw}
+
+
+D = {'interFileDependencies': False, 'workspaceDiagnostics': False}
+got = advertised(
+    dp(interFileDependencies=False, workspaceDiagnostics=True, identifier='a'),
+    dp(interFileDependencies=True, workDoneProgress=True, identifier='b'),
+)
+assert got == {**D, 'interFileDependencies': True}, got
+got = advertised(dp(interFileDependencies=False, identifier='a'), {})
+assert got == {**D, 'identifier': 'a'}, got
+got = advertised(dp(identifier='a', x=1), dp(identifier='a', id='r'))
+assert got == {**D, 'identifier': 'a', 'x': 1}, got
+assert advertised(dp(identifier='a'), dp()) == D
+assert advertised({}, {'diagnosticProvider': False}) is None
 
 print('merge-unit-more: ok')

@@ -703,6 +703,25 @@ def cap_workspace(vals: Cap, routes: Routes) -> Any:
     return out or None
 
 
+def cap_diagnostic(vals: Cap, routes: Routes) -> Any:
+    """interFileDependencies any; identifier only if every target
+    has the same; workspaceDiagnostics false (rass does not merge
+    workspace/diagnostic)."""
+    opts = _opts(vals)
+    if not opts:
+        return None
+    known = ('identifier', 'interFileDependencies', 'workspaceDiagnostics')
+    out = _rest(opts, known)
+    out['interFileDependencies'] = any(
+        o.get('interFileDependencies') for _, o in opts
+    )
+    out['workspaceDiagnostics'] = False
+    ids = {_canon(o.get('identifier')) for _, o in opts}
+    if len(ids) == 1:
+        out['identifier'] = opts[0][1].get('identifier')
+    return _finish(out)
+
+
 def cap_experimental(vals: Cap, routes: Routes) -> Any:
     """dmerged by rank, the primary winning."""
     acc: dict = {}
@@ -754,6 +773,7 @@ CAP_MERGES: dict[str, Callable[[Cap, Routes], Any]] = {
     'workspaceSymbolProvider': cap_resolve,
     'signatureHelpProvider': cap_signature_help,
     'executeCommandProvider': cap_execute_command,
+    'diagnosticProvider': cap_diagnostic,
     'workspace': cap_workspace,
     'experimental': cap_experimental,
     'positionEncoding': cap_position_encoding,

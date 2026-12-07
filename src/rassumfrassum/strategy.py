@@ -336,4 +336,5 @@ CAP_METHODS: dict[str, str] = {
     'inlineCompletionProvider': TD + 'inlineCompletion',
     'monikerProvider': TD + 'moniker',
     'inlineValueProvider': TD + 'inlineValue',
+    'diagnosticProvider': TD + 'diagnostic',
 }
