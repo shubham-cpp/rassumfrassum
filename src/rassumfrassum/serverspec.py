@@ -26,9 +26,6 @@ ALLOWED_KEYS = frozenset(
     {'cmd', 'name', 'env', 'cwd', 'optional'}
     | {'languages', 'documents', 'exclude', 'diagnostics'}  # doc-filters
 )
-# Error text only, not a registry.  A module that lands adds its key to
-# ALLOWED_KEYS and its validation to normalize_servers, and deletes its row.
-FUTURE_KEY_OWNER: dict[str, str] = {}
 RESERVED_LABELS = frozenset({'primary', 'first', 'all', 'none'})  # route words
 LABEL_RE = re.compile(r'[A-Za-z0-9_.@/+-]+')  # explicit names
 
@@ -50,9 +47,8 @@ class ServerSpec:
     label: str
     cmd: tuple[str, ...]
     name: str | None = None  # the explicit name, if any
-    env: Mapping[str, str | None] = field(
-        default_factory=dict
-    )  # overlay; None unsets
+    # an overlay on os.environ; None unsets
+    env: Mapping[str, str | None] = field(default_factory=dict)
     cwd: str | None = None  # absolute
     optional: bool = False
     origin: str = field(default='', compare=False)  # error-message prefix
@@ -180,30 +176,14 @@ def _check_argv(argv, origin: str) -> tuple[str, ...]:
 
 def _check_keys(entry: Mapping, origin: str) -> None:
     for key in entry:
-        if key in ALLOWED_KEYS:
-            continue
-        if key in FUTURE_KEY_OWNER:
-            cmd = entry.get('cmd')
-            who = entry.get('name')
-            if not isinstance(who, str):
-                who = '?'
-                if (
-                    isinstance(cmd, (list, tuple))
-                    and cmd
-                    and isinstance(cmd[0], str)
-                ):
-                    who = default_label(cmd[0])
-            raise SpecError(
-                f"{origin}: server '{who}': key '{key}' is provided by "
-                f'{FUTURE_KEY_OWNER[key]}, not available yet'
-            )
-        allowed = ', '.join(sorted(ALLOWED_KEYS))
-        msg = f'{origin}: unknown key {key!r} (allowed: {allowed})'
-        if isinstance(key, str) and (
-            hint := difflib.get_close_matches(key, ALLOWED_KEYS, 1, 0.5)
-        ):
-            msg += f'; did you mean {hint[0]!r}?'
-        raise SpecError(msg)
+        if key not in ALLOWED_KEYS:
+            allowed = ', '.join(sorted(ALLOWED_KEYS))
+            msg = f'{origin}: unknown key {key!r} (allowed: {allowed})'
+            if isinstance(key, str) and (
+                hint := difflib.get_close_matches(key, ALLOWED_KEYS, 1, 0.5)
+            ):
+                msg += f'; did you mean {hint[0]!r}?'
+            raise SpecError(msg)
 
 
 def _check_env(env, origin: str) -> dict[str, str | None]:

@@ -39,11 +39,8 @@ Give every server a stable identity and a precise launch description, which late
 `ServerSpec` fields and the label format: CONVENTIONS. `env` is an overlay on `os.environ` (`None` = unset), `cwd` is expanded and made absolute at normalise time, and `origin` is the message prefix.
 
 ```python
-ALLOWED_KEYS = frozenset({'cmd', 'name', 'env', 'cwd', 'optional'})
-# Error text only, not a registry. A module that lands adds its key to
-# ALLOWED_KEYS and its validation to normalize_servers, and deletes its row.
-FUTURE_KEY_OWNER = {'languages': 'doc-filters', 'documents': 'doc-filters',
-                    'exclude': 'doc-filters', 'diagnostics': 'doc-filters'}
+ALLOWED_KEYS = frozenset({'cmd', 'name', 'env', 'cwd', 'optional',
+                          'languages', 'documents', 'exclude', 'diagnostics'})
 RESERVED_LABELS = frozenset({'primary', 'first', 'all', 'none'})  # route words
 LABEL_RE = re.compile(r'[A-Za-z0-9_.@/+-]+')                      # explicit names
 
@@ -56,9 +53,7 @@ def default_label(argv0: str, *, windows: bool = os.name == 'nt') -> str: ...
 Rules (violations are `SpecError` naming the origin):
 
 1. A list/tuple of `str` with length ≥ 1 means `{'cmd': entry}`. A bare `str` entry is an error ("argv must be a list, got 'ruff server'"); today it is exec'd character by character.
-2. `cmd` is required. There is no `command` alias (D9, B-n3). Any key not in `ALLOWED_KEYS` is an error:
-   - in `FUTURE_KEY_OWNER`: "`server 'ruff': key 'languages' is provided by doc-filters, not available yet`";
-   - otherwise: the allowed keys plus a `difflib.get_close_matches` hint (`command` → "did you mean 'cmd'").
+2. `cmd` is required. There is no `command` alias (D9, B-n3). Any key not in `ALLOWED_KEYS` is an error naming the allowed keys, plus a `difflib.get_close_matches` hint (`command` → "did you mean 'cmd'"). The doc-filters keys are validated by doc-filters (`parse_selector`).
 3. `name` fully matches `LABEL_RE`, is not in `RESERVED_LABELS` (case-insensitive), and is unique among explicit names (the error names both origins).
 4. `env`: mapping `str -> str | None`. `cwd`: `str`/`PathLike`, `expanduser`'d and absolute; existence is checked at launch. `optional`: `bool`.
 5. The **first entry (the primary) may not be `optional`**. The primary is `servers[0]` for every logic class (`presets/vue.py:163-164`), and letting it shift silently is worse than an error.
@@ -211,7 +206,7 @@ Labels in scenarios (G4): scenarios that assert labels use `python`/`python#1` u
 
 | Scenario | Asserts |
 |---|---|
-| `test/server-spec-normalize/` (pure) | Argv and dict entries give the expected `ServerSpec`s; rule 6 gives exactly its examples. Each of these raises `SpecError` naming the origin: duplicate explicit name, reserved name `All`, invalid char `a b`, bare-string entry, empty `cmd`, non-str env value, `optional=True` on the first entry. `command` → "did you mean 'cmd'". `languages` → "provided by doc-filters, not available yet". `default_label('C:\\x\\Ruff.EXE', windows=True) == 'Ruff'`. |
+| `test/server-spec-normalize/` (pure) | Argv and dict entries give the expected `ServerSpec`s; rule 6 gives exactly its examples. Each of these raises `SpecError` naming the origin: duplicate explicit name, reserved name `All`, invalid char `a b`, bare-string entry, empty `cmd`, non-str env value, `optional=True` on the first entry. `command` → "did you mean 'cmd'". `default_label('C:\\x\\Ruff.EXE', windows=True) == 'Ruff'`. |
 | `test/server-identity/` (pure) | `supports('workspace.workspaceFolders.supported')` walks dicts; a missing intermediate is False. Before `server_info` is set, `name == label`; after, `name == serverInfo.name`. `name = 'x'` raises `AttributeError`. A server labelled `vscode-eslint-language-server` (no serverInfo) and one with explicit name `eslint` both get `TypeScriptLogic`'s ESLint enrichment (`tslint.py:67`); one labelled `vtsls` does not (B-m12). |
 | ~~`test/supported-false-not-routed/`~~ | Dropped (SS-0, E-7): upstream-fixes' `capability-false` (U5) already proves that `false` is not routed and `{}` is. `server-identity` adds a unit assert on the `vue.py` path instead (SS-5). |
 | `test/server-label-dict-entries/` | Preset returns `[{'name': 'alpha', 'cmd': [...'--name', 's1']}, [... '--name', 's2']]`. initializationOptions, `workspace/configuration` and `didChangeConfiguration` overlays keyed `^alpha$` reach s1 only, including after s1 reports `serverInfo.name='s1'`. Key `^s2$` also matches (serverInfo alias). |

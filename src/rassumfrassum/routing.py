@@ -15,6 +15,7 @@ from .serverspec import SpecError
 from .strategy import (
     METHODS,
     NO_ROUTES,
+    SINGLE_FAMILIES,
     MethodSpec,
     Routes,
     Strategy,
@@ -151,10 +152,6 @@ LSP_NAMESPACES = (
     '$/',
 )
 
-SINGLE: frozenset[str] = frozenset(
-    s.family for s in METHODS.values() if s.family is not None and s.single
-)
-
 
 def _labels_ok(
     where: str, value: Value, labels: list[str], warns: list[str], source: str
@@ -200,7 +197,7 @@ def validate_routes(
                 f'{source}: {key!r} is handled by {cls_name} (intercepts); '
                 'remove the route'
             )
-        if key in SINGLE and value == 'all':
+        if key in SINGLE_FAMILIES and value == 'all':
             raise SpecError(
                 f'{source}: {key!r} cannot fan out; choose one server'
             )
