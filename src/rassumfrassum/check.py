@@ -666,8 +666,6 @@ async def run(report: Report, commands: list[list[str]]) -> int:
         )
         report.exit_code = 2
         return 0
-    if config.ignored:
-        report.add('warn', 'GLOBAL_CONFIG_IGNORED', None, config.ignored)
     report.env['path_added_by_config'] = apply_global_config(config)
     path_before = _path_dirs()
     report.env['path_before_preset'] = path_before

@@ -161,23 +161,3 @@ text = check('--', 'gc-lsp', want_rc=1, json_out=False)
 assert '  config: none\n' in text, text
 (TMP / 'moved.toml').rename(looked_up)
 print('ok disabled, none')
-
-# Python 3.10 (real or simulated): a warning finding, nothing applied
-no_toml = None
-if TOML_OK:
-    no_toml = [
-        sys.executable,
-        '-c',
-        (
-            'import sys; sys.modules["tomllib"] = None\n'
-            'from rassumfrassum.main import main\n'
-            'sys.argv[0] = "rass"; main()'
-        ),
-    ]
-doc = check('--', 'gc-lsp', want_rc=1, argv0=no_toml)
-f = [f for f in doc['findings'] if f['code'] == 'GLOBAL_CONFIG_IGNORED']
-assert len(f) == 1 and f[0]['level'] == 'warn', doc['findings']
-assert f[0]['message'] == f'{looked_up} ignored: TOML needs Python 3.11+', f
-assert doc['env']['config'] == {'path': str(looked_up), 'source': 'lookup'}
-assert doc['env']['path_added_by_config'] == {'prepend': [], 'append': []}
-print('ok ignored')

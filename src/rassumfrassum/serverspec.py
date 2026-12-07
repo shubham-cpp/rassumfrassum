@@ -429,19 +429,10 @@ def _pdeathsig_hook() -> Callable[[], None] | None:
 
 def _process_group_kwargs() -> dict[str, Any]:
     """Popen keyword arguments for a new process group (POSIX)."""
-    pdeathsig = _pdeathsig_hook()
-    if sys.version_info >= (3, 11):
-        kwargs: dict[str, Any] = {'process_group': 0}
-        if pdeathsig is not None:
-            kwargs['preexec_fn'] = pdeathsig
-        return kwargs
-
-    def setpgrp_then_pdeathsig() -> None:
-        os.setpgrp()
-        if pdeathsig is not None:
-            pdeathsig()
-
-    return {'preexec_fn': setpgrp_then_pdeathsig}
+    kwargs: dict[str, Any] = {'process_group': 0}
+    if (pdeathsig := _pdeathsig_hook()) is not None:
+        kwargs['preexec_fn'] = pdeathsig
+    return kwargs
 
 
 async def launch(

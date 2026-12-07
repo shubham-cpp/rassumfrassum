@@ -121,9 +121,9 @@ Signature: CONVENTIONS (`launch(spec, *, new_process_group=...)`).
 2. `cwd` must exist (else reason `bad-cwd`).
 3. `create_subprocess_exec(resolved, *cmd[1:], env=..., cwd=..., ...)`, with `executable=` where needed so the child's `argv[0]` stays `cmd[0]`. `OSError` → `ServerLaunchError` reason `os-error`.
 4. **Process group** (D3; POSIX default on, no-op on Windows):
-   - Python ≥ 3.11: `process_group=0`. Python 3.10: `preexec_fn=os.setpgrp`.
+   - `process_group=0` (Python ≥ 3.11 is the floor).
    - It is a new process **group, not a session**: the controlling terminal is kept, so SIGHUP still reaches children and their stderr may still write to the terminal.
-   - Linux only, best effort: the pre-exec hook also calls `prctl(PR_SET_PDEATHSIG, SIGTERM)` through a `ctypes` function resolved **in the parent** before spawning, then checks `os.getppid()` against rass's pid and sends itself SIGTERM if rass already died. Any `ctypes` failure skips this silently. On ≥ 3.11 Linux uses `process_group=0` plus a `preexec_fn` that only calls `prctl`.
+   - Linux only, best effort: the pre-exec hook also calls `prctl(PR_SET_PDEATHSIG, SIGTERM)` through a `ctypes` function resolved **in the parent** before spawning, then checks `os.getppid()` against rass's pid and sends itself SIGTERM if rass already died. Any `ctypes` failure skips this silently. The group comes from `process_group=0`; the `preexec_fn` only calls `prctl`.
    - The fork happens on the event-loop thread, so PDEATHSIG fires on rass's exit, including SIGKILL. PDEATHSIG is tied to the thread that forked, not the process: if `launch` ever ran in an executor thread, children would get SIGTERM when that thread ends. `launch` therefore stays on the loop thread (Boundaries), and a comment at the `prctl` call says why (R12, C Q8). On macOS a child that never reads EOF on stdin survives a SIGKILLed rass; this is documented in `editor-docs`.
    - Terminal Ctrl-C now reaches only rass. Reaping the groups (`killpg`) is core-protocol's (D3). Until it lands, children end on stdin EOF (and PDEATHSIG on Linux).
 5. Logs `Launching {label}: {shlex.join(cmd)}`; cwd and env **keys** at debug, never values.

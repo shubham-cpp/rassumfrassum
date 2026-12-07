@@ -5,7 +5,6 @@ first config directory that has one, holds `version` and
 `[env] PATH.prepend` / `PATH.append`.  It is applied before any preset
 loads, so a preset's own `path_prepend` still ends up first."""
 
-import importlib.util
 import os
 from dataclasses import dataclass, field
 from typing import Any
@@ -45,8 +44,6 @@ class GlobalConfig:
     source: str
     prepend: list[str] = field(default_factory=list)
     append: list[str] = field(default_factory=list)
-    # Why a file that exists was not read (Python 3.10), else None
-    ignored: str | None = None
 
 
 def find_config(no_config: bool = False) -> tuple[str | None, str]:
@@ -108,18 +105,10 @@ def _check(data: dict[str, Any]) -> tuple[list[str], list[str]]:
 def load_global_config(no_config: bool = False) -> GlobalConfig:
     """Find and read the global config; nothing is applied yet.
 
-    Raise `GlobalConfigError` (`FILE: key.path: message`) for a bad file.  On a
-    Python without tomllib a file that exists is skipped, with a reason
-    in `ignored` (§4)."""
+    Raise `GlobalConfigError` (`FILE: key.path: message`) for a bad file."""
     path, source = find_config(no_config)
     if path is None:
         return GlobalConfig(None, source)
-    if importlib.util.find_spec('tomllib') is None:
-        return GlobalConfig(
-            path,
-            source,
-            ignored=f'{path} ignored: TOML needs Python 3.11+',
-        )
     try:
         data = _parse(path)  # its errors carry the PATH: prefix
         try:

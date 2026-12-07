@@ -11,13 +11,13 @@ Research: `spec/research/06-editor-integration-logging-toml.md` part (c).
 
 1. `server-spec` has landed: `ServerSpec`, `Preset` (incl. `path_prepend`), `resolve_logic_class(dotted)`, `cmd` only, unknown keys are errors naming the owning module (D9), `optional` (D7). Keys of owners not yet landed are rejected by server-spec ("provided by doc-filters, not available yet").
 2. The loader builds the same Python dict a `.py` preset would and runs the same validators. There is no TOML-only path after parsing.
-3. `tomllib` exists on Python ≥ 3.11 only; `requires-python` stays `>=3.10`. `logging` protects stdout before presets load.
+3. `requires-python` is `>=3.11` (raised 2026-12-07), so `tomllib` is always there. `logging` protects stdout before presets load.
 
 ## Objective
 
 Let users write the common preset (servers, PATH, routes, filters, a bundled logic class) as data. The motivating user has `~/.config/rassumfrassum/kate-*.py` files that are mostly boilerplate: `sys.path.insert` + `import _mason`, a PATH prepend, a list of argv, and a `hover_to_all` class factory.
 
-User stories: **US1** `kate-python.toml` runs the same argv and PATH head as the `.py` file; `hover_to_all` needs no replacement, because response-aggregation merges hover by default from step 3 (R9, R14), and a preset that wants primary-only hover writes `[routes] hover = "primary"`; **US2** a typo gives one line with file, key path and suggestion (a syntax error also gives the line); **US3** on Python 3.10 a TOML preset fails clearly while `.py` presets keep working.
+User stories: **US1** `kate-python.toml` runs the same argv and PATH head as the `.py` file; `hover_to_all` needs no replacement, because response-aggregation merges hover by default from step 3 (R9, R14), and a preset that wants primary-only hover writes `[routes] hover = "primary"`; **US2** a typo gives one line with file, key path and suggestion (a syntax error also gives the line). (US3, a clear TOML failure on Python 3.10, retired with the 3.11 floor.)
 
 `kate-vue` stays Python (A-Q8): its tsdk lookup (`presets/vue.py:92-131`) is code, and `Vue3Logic` intercepts hover/signature-help.
 
@@ -25,7 +25,7 @@ This is step 6 of the user's preset migration (`capability-map.md` "Preset migra
 
 ## Tech Stack (delta)
 
-`tomllib` (3.11+), `difflib`, `re`. No dependency added.
+`tomllib`, `difflib`, `re`. No dependency added.
 
 ## Commands (delta)
 
@@ -114,7 +114,7 @@ A TOML preset is self-contained: no `extends`, no Python layers, no user code ru
 
 ### 6. Python 3.10
 
-If `import tomllib` fails and a `.toml` is resolved: `SpecError` `FILE: TOML presets need Python >= 3.11 (running 3.10.N); use a .py preset`, exit 2. `.py` presets are unaffected, and no `.toml` is opened unless resolved.
+Retired: rass needs Python ≥ 3.11 (2026-12-07), so there is no `tomllib`-less path and no `toml-py310` scenario.
 
 ### 7. Examples
 
@@ -163,7 +163,6 @@ signature-help = "all"
 - `rass NAME` and `rass check NAME` also find `NAME.toml` in the config dirs; `rass ./x.toml` loads a file. Bundled presets stay `.py`.
 - **New error:** `NAME.toml` and `NAME.py` in the same config dir → `SpecError` `ambiguous preset 'NAME': both .toml and .py in DIR; trash one`, exit 2. Today the `.toml` file is ignored.
 - A user `NAME.toml` shadows a bundled `NAME.py` preset, as a user `NAME.py` already does.
-- On Python 3.10, resolving a `.toml` preset fails with the §6 message, exit 2; `.py` presets are unaffected.
 
 **(b) Existing scenarios whose expectations change at this step**
 
@@ -171,7 +170,7 @@ None. `python-preset`, `vue`, `tslint` and every scenario from earlier modules s
 
 ## Testing Strategy
 
-Loader scenarios are `run.sh` + a Python script with plain asserts, with `XDG_CONFIG_HOME` and `HOME` set to temp dirs so real presets are never read. On 3.10 every TOML scenario except `toml-py310` exits 77.
+Loader scenarios are `run.sh` + a Python script with plain asserts, with `XDG_CONFIG_HOME` and `HOME` set to temp dirs so real presets are never read.
 
 | Scenario | Asserts |
 |---|---|
@@ -181,7 +180,6 @@ Loader scenarios are `run.sh` + a Python script with plain asserts, with `XDG_CO
 | `toml-expand` | `~` and `~/x` expanded, `--tsdk=~/x` not; `${env:FOO}` substituted; unset var and `${foo}` errors; patterns untouched. |
 | `toml-discovery` | XDG dir beats `~/.config`; `.toml` + `.py` in one dir → ambiguity error; user `.toml` beats bundled `.py`; `./y.toml` is a path. |
 | `toml-path-prepend` | A server whose `cmd[0]` exists only in the prepended dir launches; prepending an entry already on PATH leaves PATH unchanged. |
-| `toml-py310` | `sys.modules['tomllib'] = None`: exact §6 message, exit 2; a `.py` preset still loads. Runs on every CI Python. |
 
 Existing scenarios (`python-preset`, `vue`, `tslint`) stay green unedited.
 
@@ -200,7 +198,7 @@ Existing scenarios (`python-preset`, `vue`, `tslint`) stay green unedited.
 5. Config errors exit 2 before any child starts and are visible at every log level.
 6. `~` and `${env:NAME}` are the only expansions (`toml-expand`).
 7. `PATH.prepend` behaves as server-spec's `path_prepend`, including no-op for an existing entry (`toml-path-prepend`).
-8. Without `tomllib`, the §6 message and exit 2; `.py` presets unaffected (`toml-py310`, CI 3.10).
+8. Retired with §6 (Python ≥ 3.11).
 9. Manual: the §7 files, copied to the config dir after trashing the `.py`, launch the same argv and PATH head as today's `kate-python.py`/`kate-ts.py` (`spec/research/lspprobe.py`, then Kate).
 10. ruff, basedpyright and `test/run-all.sh` green on all CI platforms; no existing scenario edited.
 
@@ -214,7 +212,6 @@ Existing scenarios (`python-preset`, `vue`, `tslint`) stay green unedited.
 - `[options]`: no 1:1 mapping decided; log level and log file use CLI flags or `RASS_LOG_*` env vars.
 - Semantic-error line locator: key paths are reliable; raw-text scans are not (dotted keys).
 - `description`, `${preset_dir}`, a `$${` escape, bundled `.toml`, JSON Schema: no consumer in V1.
-- `tomli` fallback on 3.10: an extra untested path; 3.10 users keep `.py` presets.
 
 ## Open Questions
 

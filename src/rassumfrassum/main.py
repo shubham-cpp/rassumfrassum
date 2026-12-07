@@ -265,8 +265,6 @@ def main(argv=None) -> None:
     except SpecError as e:
         fatal(f"config error: {e}")
         sys.exit(2)
-    if global_config.ignored:
-        warn(global_config.ignored)
     apply_global_config(global_config)
 
     # Load preset if specified
