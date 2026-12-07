@@ -19,5 +19,5 @@ rass check --json "$PWD/bad_preset.py" >"$dir/bad.out" 2>"$dir/bad.err" || rc=$?
 [ $rc = 1 ] || { echo "FAIL: bad preset: exit $rc, want 1" >&2; cat "$dir"/bad.* >&2; exit 1; }
 rc=0
 "$PYTHON" assert.py "$dir/ok.out" "$dir/bad.out" || rc=1
-[ $rc = 0 ] && { command -v gio >/dev/null && gio trash "$dir" 2>/dev/null; }
+[ $rc = 0 ] && cleanup "$dir"
 exit $rc

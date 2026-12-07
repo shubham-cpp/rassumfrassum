@@ -25,5 +25,5 @@ n=$(grep -o 'y' "$err" | wc -l)
     echo "long line lost: $n of $((200 * 1024)) bytes forwarded" >&2
     fail=1
 }
-[ $fail = 0 ] && command -v gio >/dev/null && gio trash "$err" 2>/dev/null || true
+[ $fail = 0 ] && cleanup "$err"
 exit $fail

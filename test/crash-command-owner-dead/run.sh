@@ -12,4 +12,4 @@ if grep -n "executeCommand" "$dir/s1.jsonl"; then
     echo "FAIL: s1 received x.fix"
     exit 1
 fi
-gio trash "$dir" 2>/dev/null || true
+cleanup "$dir"

@@ -16,4 +16,4 @@ grep -q "reply to workspace/configuration for dead s2 dropped" "$dir/out" ||
     fail "no debug line for the dropped reply"
 ! grep -n "\[s2\] s->\|Unknown request\|Traceback\|never retrieved" \
     "$dir/out" || fail "the late reply went somewhere"
-gio trash "$dir" 2>/dev/null || true
+cleanup "$dir"

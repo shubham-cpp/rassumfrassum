@@ -40,7 +40,7 @@ run_mode() {
         return 1
     fi
     echo "mode $mode: ok"
-    command -v gio >/dev/null && gio trash "$dir" 2>/dev/null
+    cleanup "$dir"
     return 0
 }
 

@@ -27,16 +27,5 @@ RASS_TEST_DIR=$dir RASS_TEST_CASE=$case RASS_TEST_DELAY_MS=600000 \
     --initialize-timeout-ms "$(scaled_ms 500)" \
     --request-timeout-ms "$(scaled_ms 2000)" \
     --log-level warn ./toys.py 2>"$dir/stderr" || fail "session"
-"$PYTHON" - "$(scaled_ms 8000)" "$dir"/*.pid <<'PY' || fail "a server is still alive"
-import sys, time
-from test2 import pid_alive
-bound = int(sys.argv[1]) / 1000
-pids = [int(open(f).readline()) for f in sys.argv[2:]]
-end = time.monotonic() + bound
-while any(pid_alive(p) for p in pids):
-    if time.monotonic() > end:
-        print('alive:', [p for p in pids if pid_alive(p)])
-        sys.exit(1)
-    time.sleep(0.05)
-PY
+wait_dead 8000 $(awk 'FNR == 1' "$dir"/*.pid) || fail "a server is still alive"
 echo "initialize-late-primary: $case ok"

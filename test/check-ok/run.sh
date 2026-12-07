@@ -80,5 +80,5 @@ else
     echo "note: script(1) unavailable; colour check skipped" >&2
 fi
 
-command -v gio >/dev/null && gio trash "$dir" 2>/dev/null || true
+cleanup "$dir"
 echo ok

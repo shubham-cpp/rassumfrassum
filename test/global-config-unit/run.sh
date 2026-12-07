@@ -8,5 +8,5 @@ cd "$(dirname "$0")"
     echo "SKIP: TOML needs Python >= 3.11 (3.10 path: global-config-errors)"; exit 77; }
 tmp=$(mk_tmp)
 HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg" "$PYTHON" unit.py "$tmp" || exit 1
-command -v gio >/dev/null && gio trash "$tmp" 2>/dev/null
+cleanup "$tmp"
 exit 0

@@ -6,7 +6,6 @@ cd "$(dirname "$0")"
 PY="${PYTHON:-python}"
 
 TMP=$(mk_tmp)
-fail() { echo "FAIL: $*"; exit 1; }
 
 "$PY" ./check.py 2>"$TMP/err" || fail "session: $(tail -c 3000 "$TMP/err")"
 for m in PRESET-IMPORT PRESET-SERVERS PRESET-CHILD; do

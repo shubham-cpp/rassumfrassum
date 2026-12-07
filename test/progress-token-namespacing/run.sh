@@ -4,7 +4,6 @@
 cd "$(dirname "$0")"
 . ../env.sh
 dir=$(mk_tmp)
-fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; }
 
 PYTHONPATH="$(pwd)${PYTHONPATH:+:$PYTHONPATH}" RASS_TEST_DIR=$dir \
     "$PYTHON" ../yoyo.py --expect-rass-rc 0 ./client.py --rass-- \

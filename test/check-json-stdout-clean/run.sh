@@ -50,5 +50,5 @@ expect 3 internal-human --logic-class bad_logic.BadLogic "$PWD/preset.py"
 grep -q 'Traceback' "$dir/internal-human.out" && { echo "FAIL: traceback on stdout" >&2; exit 1; }
 grep -q 'CHECK-INTERNAL-BOOM' "$dir/internal-human.err" || { echo "FAIL: no error" >&2; exit 1; }
 
-command -v gio >/dev/null && gio trash "$dir" 2>/dev/null
+cleanup "$dir"
 echo ok

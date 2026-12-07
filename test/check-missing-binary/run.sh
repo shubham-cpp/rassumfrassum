@@ -25,4 +25,4 @@ for run in 1 2 3 4; do
         exit 1
     }
 done
-command -v gio >/dev/null && gio trash "$dir" 2>/dev/null || true
+cleanup "$dir"

@@ -21,4 +21,4 @@ res = [r for r in recs
 assert len(res) == 1, f"s1 got {len(res)} resolves (miss rule: 1)"
 assert 's2-secret' not in json.dumps(res), res
 PY
-gio trash "$dir" 2>/dev/null || true
+cleanup "$dir"

@@ -11,5 +11,5 @@ then
     echo "FAIL (outputs in $dir)"
     exit 1
 fi
-command -v gio >/dev/null && gio trash "$dir" 2>/dev/null
+cleanup "$dir"
 exit 0

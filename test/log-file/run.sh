@@ -7,7 +7,6 @@ cd "$(dirname "$0")"
 PY="${PYTHON:-python}"
 
 TMP=$(mk_tmp)
-fail() { echo "FAIL: $*"; exit 1; }
 
 # drive NAME RASS_ARGS...: one session, rass's stderr in $TMP/err-NAME
 drive() {

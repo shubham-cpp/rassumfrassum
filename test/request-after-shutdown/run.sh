@@ -3,7 +3,6 @@
 cd "$(dirname "$0")"
 . ../env.sh
 dir=$(mk_tmp)
-fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; }
 
 "$PYTHON" ../yoyo.py --expect-rass-rc 0 ./client.py --rass-- \
     -- "$PYTHON" ../pipelined-hover-didchange/server.py --name s1 \

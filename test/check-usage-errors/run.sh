@@ -55,5 +55,5 @@ grep -q "check.py.*shadowed\|shadowed.*check.py" "$dir/err" ||
     { echo "FAIL: no info line about the shadowed check preset" >&2
       sed 's/^/  err: /' "$dir/err" >&2; fail=1; }
 
-[ $fail = 0 ] && gio trash "$dir" 2>/dev/null
+[ $fail = 0 ] && cleanup "$dir"
 exit $fail

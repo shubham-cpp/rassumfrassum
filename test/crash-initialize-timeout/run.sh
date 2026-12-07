@@ -4,7 +4,6 @@
 cd "$(dirname "$0")"
 . ../env.sh
 dir=$(mk_tmp)
-fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; }
 
 RASS_TEST_DIR=$dir RASS_TEST_DELAY_MS=$(scaled_ms 2000) \
     timeout "$(scaled_ms 60000 | awk '{print $1/1000}')" \

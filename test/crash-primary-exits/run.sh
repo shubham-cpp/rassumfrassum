@@ -5,7 +5,6 @@
 cd "$(dirname "$0")"
 . ../env.sh
 dir=$(mk_tmp)
-fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; }
 
 if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
     echo "Windows, skipping test" >&2
@@ -27,14 +26,5 @@ grep -q "server 's1' (.*) exited with code 3 after .*stderr lines:" \
 
 pid=$(head -1 "$dir/s2.pid")
 # 3x TERM_GRACE_S, plus slack
-"$PYTHON" - "$pid" "$(scaled_ms 3000)" <<'PY' || fail "s2 (pid $pid) still alive"
-import sys, time
-from test2 import pid_alive
-pid, bound = int(sys.argv[1]), int(sys.argv[2]) / 1000
-end = time.monotonic() + bound
-while pid_alive(pid):
-    if time.monotonic() > end:
-        sys.exit(1)
-    time.sleep(0.05)
-PY
+wait_dead 3000 "$pid" || fail "s2 (pid $pid) still alive"
 echo "crash-primary-exits: ok"

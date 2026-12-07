@@ -6,7 +6,6 @@
 cd "$(dirname "$0")"
 . ../env.sh
 dir=$(mk_tmp)
-fail() { tail -c 3000 "$dir/stderr"; echo "FAIL: $* (outputs in $dir)"; exit 1; }
 
 "$PYTHON" ../yoyo.py ./client.py --rass-- \
     -- "$PYTHON" ./server.py --name s1 --record "$dir/s1.rec" \

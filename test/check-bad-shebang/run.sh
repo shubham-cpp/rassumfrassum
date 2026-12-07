@@ -35,5 +35,5 @@ run_bs() {
 rc=0
 run_bs 1 rass-check-no-such-interp || rc=1
 run_bs 2 python3 --path "$PWD/empty" || rc=1
-command -v gio >/dev/null && gio trash "$dir" 2>/dev/null
+cleanup "$dir"
 exit $rc

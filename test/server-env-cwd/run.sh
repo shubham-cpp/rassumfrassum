@@ -12,5 +12,5 @@ mkdir "$RASS_TEST_TMP/work"
     2>"$RASS_TEST_TMP/rass.err" ||
     { cat "$RASS_TEST_TMP/rass.err" >&2; echo "FAIL: session"; exit 1; }
 "$PY" ./check.py || { echo "FAIL: server-env-cwd"; exit 1; }
-command -v gio >/dev/null && gio trash "$RASS_TEST_TMP" 2>/dev/null || true
+cleanup "$RASS_TEST_TMP"
 echo "server-env-cwd: ok"
