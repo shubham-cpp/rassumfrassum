@@ -5,7 +5,7 @@ from datetime import datetime
 
 from . import logsetup
 
-# Type aliases for presets
+# Type aliases for presets (SPEC-server-spec keeps them)
 ServerCommand = list[str]
 ServerCommands = list[ServerCommand]
 
@@ -23,33 +23,24 @@ _max_log_length = 4000
 
 
 def set_log_level(level: int) -> None:
-    """Set the global log level."""
     global _current_log_level
     _current_log_level = level
 
 
-def get_log_level() -> int:
-    """Get the current log level."""
-    return _current_log_level
-
-
 def set_max_log_length(max_len: int) -> None:
-    """Set the maximum log message length (0 = unlimited)."""
+    """0 = unlimited."""
     global _max_log_length
     _max_log_length = max_len
 
 
 def _truncate(s: str) -> str:
-    """Internal: truncate string if needed."""
     if _max_log_length <= 0 or len(s) <= _max_log_length:
         return s
     return f"{s[:_max_log_length]}... (truncated, {len(s)} characters total)"
 
 
 def _log(prefix: str, s: str, min_level: int) -> None:
-    """Internal: common logging implementation.
-
-    Fans out to stderr (at the stderr level) and to the log-file sink
+    """Fan out to stderr (at the stderr level) and to the log-file sink
     (at event, or the stderr level if more verbose).  warn+ records are
     flushed to the file before returning."""
     to_stderr = _current_log_level >= min_level
@@ -82,38 +73,23 @@ def open_log_file(path: str) -> bool:
     return True
 
 
-def flush_logs() -> None:
-    """Flush the log-file sink (signal callbacks, atexit)."""
-    logsetup.flush_logs()
-
-
 def info(s: str):
-    """Log info-level message (high-level events, lifecycle)."""
     _log("i", s, LOG_INFO)
 
 
 def debug(s: str):
-    """Log debug-level message (method names, routing decisions)."""
     _log("d", s, LOG_DEBUG)
 
 
-def trace(s: str):
-    """Log trace-level message (full protocol details)."""
-    _log("t", s, LOG_TRACE)
-
-
 def warn(s: str):
-    """Log warning message."""
     _log("W", "WARN: " + s, LOG_WARN)
 
 
 def error(s: str):
-    """Log error message."""
     _log("E", "ERROR: " + s, LOG_WARN)
 
 
 def event(s: str):
-    """Log JSONRPC protocol event."""
     _log("e", s, LOG_EVENT)
 
 
@@ -136,8 +112,8 @@ def is_scalar(v):
 
 
 def dmerge(d1: dict, d2: dict):
-    """Merge d2 into d1 destructively.
-    Non-scalars win over scalars; d1 wins on scalar conflicts."""
+    """Merge D2 into a copy of D1: dicts merge, lists concatenate,
+    non-scalars win over scalars, D1 wins on scalar conflicts."""
 
     result = d1.copy()
     for key, value in d2.items():
@@ -158,33 +134,6 @@ def dmerge(d1: dict, d2: dict):
         else:
             result[key] = value
     return result
-
-
-def expand_braces(pattern: str) -> list[str]:
-    """Expand {a,b,c} brace groups in glob pattern.
-
-    Examples:
-        "**/*.{ts,js}" -> ["**/*.ts", "**/*.js"]
-        "*.{a,b}.{x,y}" -> ["*.a.x", "*.a.y", "*.b.x", "*.b.y"]
-        "no-braces" -> ["no-braces"]
-    """
-    import re
-
-    # Find first brace group
-    match = re.search(r'\{([^}]+)\}', pattern)
-    if not match:
-        return [pattern]
-
-    # Split alternatives by comma
-    alternatives = match.group(1).split(',')
-    prefix = pattern[: match.start()]
-    suffix = pattern[match.end() :]
-
-    # Recursively expand remaining braces
-    results = []
-    for alt in alternatives:
-        results.extend(expand_braces(prefix + alt + suffix))
-    return results
 
 
 def _glob_regex(pat: str, i: int, in_brace: bool) -> tuple[str, int]:
