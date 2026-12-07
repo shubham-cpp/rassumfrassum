@@ -74,18 +74,12 @@ def encode_message(message: JSON) -> bytes:
 
 
 async def write_message(writer: asyncio.StreamWriter, message: JSON) -> None:
-    """
-    Write a single JSONRPC message to an async stream.
-    """
     writer.write(encode_message(message))
     await writer.drain()
 
 
 def read_message_sync(stream: BinaryIO | None = None) -> JSON | None:
-    """
-    Read a single JSONRPC message from stdin (or provided stream) synchronously.
-    Returns None on EOF.
-    """
+    """Read one message from STREAM (default stdin); None on EOF."""
     if stream is None:
         stream = cast(BinaryIO, sys.stdin.buffer)
     headers: dict[str, str] = {}
@@ -107,14 +101,8 @@ def read_message_sync(stream: BinaryIO | None = None) -> JSON | None:
 
 
 def write_message_sync(message: JSON, stream: BinaryIO | None = None) -> None:
-    """
-    Write a single JSONRPC message to stdout (or provided stream) synchronously.
-    """
+    """Write MESSAGE to STREAM (default stdout) synchronously."""
     if stream is None:
         stream = cast(BinaryIO, sys.stdout.buffer)
-    content = json.dumps(message, ensure_ascii=False)
-    content_bytes = content.encode('utf-8')
-    header = f"Content-Length: {len(content_bytes)}\r\n\r\n"
-    _ = stream.write(header.encode('utf-8'))
-    _ = stream.write(content_bytes)
+    _ = stream.write(encode_message(message))
     _ = stream.flush()
