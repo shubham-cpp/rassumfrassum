@@ -1474,8 +1474,6 @@ class LspLogic:
 
         if method == 'initialize':
             return (self._initialize_result(ok), False)
-        if method == 'shutdown':
-            return ({}, False)
         # All empty: EMPTY[method] (§6 step 6).  Extension methods
         # (no row) keep what their server said.
         if known(method) and all(is_empty(i.payload) for i in ok):
