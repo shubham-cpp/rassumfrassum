@@ -3,13 +3,9 @@
 Server that sends duplicate responses to test response handling.
 """
 
-import argparse
+from test2 import log, run_toy_server, toy_args
 
-from test2 import log, run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 
 
 def handle_custom_request(msg_id, params, send_message):

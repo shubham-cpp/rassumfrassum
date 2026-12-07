@@ -5,16 +5,12 @@
 2: s1 after 500 ms, s2 null at once; 3: s1 null at once, s2 after
 500 ms (scaled_ms values in $D500, $D600)."""
 
-import argparse
 import asyncio
 import os
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args()
 NAME = args.name
 D500, D600 = int(os.environ['D500']), int(os.environ['D600'])
 # line -> (s1's delay ms, s1 null?, s2's delay ms, s2 null?)

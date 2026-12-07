@@ -1,13 +1,9 @@
 #!/usr/bin/env python
 """Server for class-fanout-admits: records the hovers it receives."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 
 seen: list[str] = []
 

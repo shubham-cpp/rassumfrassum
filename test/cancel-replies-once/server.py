@@ -6,25 +6,23 @@ after the server receives a $/cancelRequest, or, if NAME ends in
 '.never', only after 5 s, cancel or not.
 """
 
-import argparse
 import asyncio
 
-from test2 import log, run_toy_server, toy_options
+from test2 import log, run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-parser.add_argument(
-    '--delay',
-    metavar='MS',
-    type=int,
-    default=0,
-    help='answer textDocument/definition after MS ms',
+args = toy_args(
+    's1',
+    delay={
+        'metavar': 'MS',
+        'type': int,
+        'default': 0,
+        'help': 'answer textDocument/definition after MS ms',
+    },
+    command={
+        'metavar': 'NAME',
+        'help': 'provide workspace/executeCommand NAME',
+    },
 )
-parser.add_argument(
-    '--command', metavar='NAME', help='provide workspace/executeCommand NAME'
-)
-toy_options(parser)
-args = parser.parse_args()
 
 
 async def handle_definition(msg_id, params):

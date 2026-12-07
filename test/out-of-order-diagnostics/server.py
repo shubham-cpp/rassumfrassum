@@ -4,20 +4,16 @@ Server that sends out-of-order diagnostics to test version staleness detection.
 After sending v2 diagnostics, s1 will send a stale v1 diagnostic.
 """
 
-import argparse
 import threading
 import time
 
-from test2 import log, make_diagnostic, run_toy_server
+from test2 import log, make_diagnostic, run_toy_server, toy_args
 
 from rassumfrassum.json import write_message_sync
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument(
-    '--send-stale-v1', action='store_true', help='Send stale v1 after v2'
+args = toy_args(
+    send_stale_v1={'action': 'store_true', 'help': 'Send stale v1 after v2'}
 )
-args = parser.parse_args()
 
 
 def send_diagnostics(uri, version):

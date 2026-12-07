@@ -2,16 +2,11 @@
 """Server for aggregation-timeout-cancels-stragglers: definition
 answers one location, or never with --never-answer."""
 
-import argparse
 import asyncio
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-parser.add_argument('--never-answer', action='store_true')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1', never_answer=True)
 
 
 async def definition(_id, params):

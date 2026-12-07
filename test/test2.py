@@ -805,6 +805,30 @@ def toy_options(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     return parser
 
 
+def toy_args(name: str | None = None, **flags: Any) -> argparse.Namespace:
+    """
+    Parse a toy server's command line: --name (required, unless NAME
+    is its default), the toy_options() flags, and FLAGS.  Each FLAGS
+    keyword foo_bar is a --foo-bar option: None makes it a plain one,
+    True a switch, a list a repeatable one (that list its default), any
+    other non-dict value its default and type; a dict is add_argument's
+    keywords.
+    """
+    parser = toy_options(argparse.ArgumentParser())
+    parser.add_argument('--name', required=name is None, default=name)
+    for key, spec in flags.items():
+        if spec is None:
+            spec = {}
+        elif spec is True:
+            spec = {'action': 'store_true'}
+        elif isinstance(spec, list):
+            spec = {'action': 'append', 'default': spec}
+        elif not isinstance(spec, dict):
+            spec = {'type': type(spec), 'default': spec}
+        parser.add_argument('--' + key.replace('_', '-'), **spec)
+    return parser.parse_args()
+
+
 class _ToyOpts:
     """
     What run_toy_server needs from a toy_options() namespace: one

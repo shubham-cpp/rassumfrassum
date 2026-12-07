@@ -1,14 +1,11 @@
 #!/usr/bin/env python
 """Server for list-fanout-no-crash: list results and errors."""
 
-import argparse
 import asyncio
 
-from test2 import run_toy_server
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 first = args.name == 's1'
 
 ERROR = {'code': -32001, 'message': 'boom', 'data': {'k': [1, None]}}

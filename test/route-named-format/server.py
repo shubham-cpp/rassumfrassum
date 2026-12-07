@@ -4,16 +4,11 @@ over {'hoverProvider': True}; every answer names the server, so a
 client can tell who replied.  --kinds JSON lists the code-action kinds
 it offers (null = a kind-less action)."""
 
-import argparse
 import json
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = toy_options(argparse.ArgumentParser())
-parser.add_argument('--name', required=True)
-parser.add_argument('--caps', default='{}')
-parser.add_argument('--kinds', default='[]')
-args = parser.parse_args()
+args = toy_args(caps='{}', kinds='[]')
 NAME = args.name
 R0 = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 1}}
 

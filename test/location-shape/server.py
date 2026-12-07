@@ -5,13 +5,9 @@
 range; 1: s1 a Location to a.py, s2 a LocationLink to a.py with the
 same selection range."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 S1 = args.name == 's1'
 SEL = {'start': {'line': 3, 'character': 4}, 'end': {'line': 3, 'character': 7}}
 FULL = {

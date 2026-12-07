@@ -7,17 +7,13 @@
 - on 'test/sendBadJson', it sends a frame whose body is '{bad';
 - it answers 'textDocument/definition' with one location."""
 
-import argparse
 import sys
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
 from rassumfrassum.json import write_message_sync
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1')
 
 LOC = {
     'uri': 'file:///tmp/rass-boom/a.py',

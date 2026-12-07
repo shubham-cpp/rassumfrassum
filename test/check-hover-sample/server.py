@@ -3,18 +3,16 @@
 capabilities (the toys advertise hover by default); --hover-error
 answers hover with an error, --hover-null with null."""
 
-import argparse
 import json
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-toy_options(parser)
-parser.add_argument('--name', default='toy')
-parser.add_argument('--caps', type=json.loads, default=None)
-parser.add_argument('--hover-error', action='store_true')
-parser.add_argument('--hover-null', action='store_true')
-opts = parser.parse_args()
+opts = toy_args(
+    'toy',
+    caps={'type': json.loads, 'default': None},
+    hover_error=True,
+    hover_null=True,
+)
 handlers = {}
 if opts.hover_null:
     handlers['textDocument/hover'] = lambda msg_id, params: None

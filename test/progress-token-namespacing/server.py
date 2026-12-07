@@ -8,16 +8,11 @@ test/progressRaw    ->  $/progress {token: 1, report}, never created
 test/progressCreate ->  window/workDoneProgress/create {token: 2},
                         never begun"""
 
-import argparse
-
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
 from rassumfrassum.json import write_message_sync
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1')
 
 
 def send(msg):

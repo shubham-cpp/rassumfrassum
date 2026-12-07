@@ -2,16 +2,12 @@
 """Toy server for crash-report-at-warn: with --panic, print a fake Rust
 panic and exit 101 when 'initialized' arrives."""
 
-import argparse
 import os
 import sys
 
-from test2 import run_toy_server
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--panic', action='store_true')
-args = parser.parse_args()
+args = toy_args(panic=True)
 
 
 def handle_initialized(_params) -> None:

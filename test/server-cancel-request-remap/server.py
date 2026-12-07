@@ -4,16 +4,11 @@ sends workspace/configuration with id 42, then cancels id 42, then
 cancels id 77, which it never sent.  On 'test/cancelAgain' it cancels
 id 42 again (already answered)."""
 
-import argparse
-
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
 from rassumfrassum.json import write_message_sync
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1')
 
 
 def ask_then_cancel(_params):

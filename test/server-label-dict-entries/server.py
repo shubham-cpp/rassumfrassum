@@ -7,17 +7,14 @@ workspace/configuration, whose result it notifies as 'test/config'.
 didChangeConfiguration settings are notified as 'test/didChange'.
 """
 
-import argparse
 import asyncio
 
-from test2 import log
+from test2 import log, toy_args
 
 from rassumfrassum.json import read_message, write_message
 from rassumfrassum.stdio import create_stdin_reader, create_stdout_writer
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 
 CONFIG_REQ_ID = 999
 

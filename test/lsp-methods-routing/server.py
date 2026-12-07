@@ -1,15 +1,9 @@
 #!/usr/bin/env python
 """Server for lsp-methods-routing: answers each method with its name."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--all', action='store_true')
-parser.add_argument('--will-rename', action='store_true')
-args = parser.parse_args()
+args = toy_args(all=True, will_rename=True)
 NAME = args.name
 FILTER = {'filters': [{'pattern': {'glob': '**/*.py'}}]}
 

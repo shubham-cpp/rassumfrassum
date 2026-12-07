@@ -1,13 +1,9 @@
 #!/usr/bin/env python
 """Server for pull-diagnostics-data-stash test."""
 
-import argparse
+from test2 import make_diagnostic, run_toy_server, toy_args
 
-from test2 import make_diagnostic, run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 
 
 def handle_diagnostic(msg_id, params):

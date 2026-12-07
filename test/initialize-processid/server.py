@@ -2,15 +2,11 @@
 """Server for initialize-processid: reports, in its capabilities,
 whether 'processId' in initialize is its parent's pid (rass's)."""
 
-import argparse
 import os
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1')
 
 
 def initialize(_msg_id, params):

@@ -3,15 +3,9 @@
 at line N with the error code CODES[N] (-32802 carries data), and the
 message '<name> failed'."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server, toy_options
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-parser.add_argument('--codes', required=True, help='comma-separated codes')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1', codes={'required': True, 'help': 'comma-separated codes'})
 CODES = [int(c) for c in args.codes.split(',')]
 
 

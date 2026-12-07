@@ -1,38 +1,20 @@
 #!/usr/bin/env python
 """
-Server that can delay its initialize response and provide definitions.
+Server that can delay its initialize response (toy --initialize-delay)
+and provide definitions.
 """
 
-import argparse
-import time
+from test2 import run_toy_server, toy_args
 
-from test2 import log, run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument(
-    '--initialize-delay',
-    type=int,
-    default=0,
-    help='Delay in milliseconds before responding to initialize',
+args = toy_args(
+    definition={
+        'action': 'store_true',
+        'help': 'Advertise and answer textDocument/definition',
+    },
 )
-parser.add_argument(
-    '--definition',
-    action='store_true',
-    help='Advertise and answer textDocument/definition',
-)
-args = parser.parse_args()
 
 
 def handle_initialize(msg_id, params):
-    """Handle initialize with optional delay."""
-    if args.initialize_delay > 0:
-        log(
-            args.name,
-            f"Delaying initialize response by {args.initialize_delay}ms",
-        )
-        time.sleep(args.initialize_delay / 1000.0)
-
     capabilities = {'textDocumentSync': 2}
     if args.definition:
         capabilities['definitionProvider'] = True
@@ -60,4 +42,5 @@ run_toy_server(
         'initialize': handle_initialize,
         'textDocument/definition': handle_definition,
     },
+    opts=args,
 )

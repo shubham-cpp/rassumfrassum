@@ -3,7 +3,6 @@
 didSave it writes STDERR_LINE (if any) and a blank line there, then
 exits 3."""
 
-import argparse
 import os
 import sys
 
@@ -20,10 +19,7 @@ def die(_params):
     os._exit(3)
 
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--die-on-save', action='store_true')
-args = parser.parse_args()
+args = test2.toy_args(die_on_save=True)
 
 test2.run_toy_server(
     name=args.name,

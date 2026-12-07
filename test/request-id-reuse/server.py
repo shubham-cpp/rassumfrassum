@@ -3,34 +3,28 @@
 Server that provides definitionProvider capability.
 """
 
-import argparse
 import random
 
-from test2 import run_toy_server
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument(
-    '--has-definition',
-    action='store_true',
-    help='Whether this server provides definitions',
+args = toy_args(
+    has_definition={
+        'action': 'store_true',
+        'help': 'Whether this server provides definitions',
+    },
+    in_dict={
+        'action': 'store_true',
+        'help': 'Whether the definition location provided is contained in a dictionary',
+    },
+    as_link={
+        'action': 'store_true',
+        'help': 'Whether the definition location returned provided is a link',
+    },
+    const={
+        'action': 'store_true',
+        'help': 'Whether the definition location returned contains always the same range',
+    },
 )
-parser.add_argument(
-    '--in-dict',
-    action='store_true',
-    help='Whether the definition location provided is contained in a dictionary',
-)
-parser.add_argument(
-    '--as-link',
-    action='store_true',
-    help='Whether the definition location returned provided is a link',
-)
-parser.add_argument(
-    '--const',
-    action='store_true',
-    help='Whether the definition location returned contains always the same range',
-)
-args = parser.parse_args()
 
 capabilities = {}
 if args.has_definition:

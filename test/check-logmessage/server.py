@@ -3,18 +3,11 @@
 logMessage types 1, 2 and 3, a showMessage type 1, then 250 type-4
 logMessages.  --diags: on didOpen, publish the same two diagnostics twice."""
 
-import argparse
-
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
 from rassumfrassum.json import write_message_sync
 
-parser = argparse.ArgumentParser()
-toy_options(parser)
-parser.add_argument('--name', default='toy')
-parser.add_argument('--log', action='store_true')
-parser.add_argument('--diags', action='store_true')
-opts = parser.parse_args()
+opts = toy_args('toy', log=True, diags=True)
 
 
 def note(method, params):

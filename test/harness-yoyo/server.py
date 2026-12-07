@@ -1,15 +1,11 @@
 #!/usr/bin/env python
 """Server for harness-yoyo: crashes after initialized if asked."""
 
-import argparse
 import os
 
-from test2 import log, run_toy_server
+from test2 import log, run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--crash-after-init', action='store_true')
-args = parser.parse_args()
+args = toy_args(crash_after_init=True)
 
 
 def handle_initialized(params):

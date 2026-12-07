@@ -2,14 +2,9 @@
 """Server for empty-list-replies: --colors advertises colorProvider
 and answers with nothing."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--colors', action='store_true')
-args = parser.parse_args()
+args = toy_args(colors=True)
 
 run_toy_server(
     name=args.name,

@@ -1,18 +1,11 @@
 #!/usr/bin/env python
 """Server for paired-routing: answers every request with its name."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--rename', action='store_true')
-parser.add_argument('--prepare', action='store_true')
-parser.add_argument('--will-save', action='store_true')
-parser.add_argument('--ranges', action='store_true')
-parser.add_argument('--code-lens', action='store_true')
-args = parser.parse_args()
+args = toy_args(
+    rename=True, prepare=True, will_save=True, ranges=True, code_lens=True
+)
 
 caps: dict = {'textDocumentSync': {'openClose': True, 'change': 1}}
 if args.rename:

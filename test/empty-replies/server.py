@@ -1,15 +1,9 @@
 #!/usr/bin/env python
 """Server for empty-replies: with --caps, advertises and answers empty."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--caps', action='store_true')
-parser.add_argument('--no-hover', action='store_true')
-args = parser.parse_args()
+args = toy_args(caps=True, no_hover=True)
 
 CAPS = {
     'completionProvider': {},

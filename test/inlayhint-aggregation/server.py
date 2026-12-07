@@ -2,14 +2,9 @@
 """Server for inlayhint-aggregation: a few hints each, some at the
 same position; s2's 'a' duplicates s1's as label parts."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--no-resolve', action='store_true')
-args = parser.parse_args()
+args = toy_args(no_resolve=True)
 NAME = args.name
 
 
