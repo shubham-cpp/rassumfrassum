@@ -129,7 +129,7 @@ Keep `primary`, advertise per pipeline. RA §2 defines `primary` as `cands[:1]`,
 
 ### 7. Labels without the static capability (B-M7)
 
-The round-1 rationale for "forced" label routes (dynamically registered formatting for ESLint and vscode-css) is deleted. With `dynamicRegistration` stripped, a label route needs the static capability like any other: a server without it is not a candidate, so the request gets `EMPTY` and the capability is not advertised. rass warns once per such route at advertisement (the `initialize` step that calls `select_targets(…, params=None)`), not from `LspLogic.ready()`. Whether vscode-eslint then answers formatting at all is Open Question 1.
+The round-1 rationale for "forced" label routes (dynamically registered formatting for ESLint and vscode-css) is deleted. With `dynamicRegistration` stripped, a label route needs the static capability like any other: a server without it is not a candidate, so the request gets `EMPTY` and the capability is not advertised. rass warns once per such route at advertisement (the `initialize` step that calls `select_targets(…, params=None)`), not from `LspLogic.ready()`. The capability checked is the one routing reads: every row of a family, or a raw method key's own row, written or derived from `lspspec` (`textDocument/moniker` → `monikerProvider`, `workspace/willRenameFiles` → `workspace.fileOperations.willRename`); an extension method has none and is not checked (`routes-missing-caps-derived`). Whether vscode-eslint then answers formatting at all is Open Question 1.
 
 ### 8. CLI
 
