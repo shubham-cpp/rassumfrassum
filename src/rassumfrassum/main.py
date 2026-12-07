@@ -8,7 +8,6 @@ import signal
 import sys
 from collections.abc import Callable
 
-from . import __version__
 from .cli import ServerSetup, add_option, parse_server_commands
 from .globalconfig import apply_global_config, load_global_config
 from .logsetup import protect_stdout
@@ -85,6 +84,17 @@ async def _serve_stdio(specs, logic_class, opts, proto=None) -> int:
     return 128 + signums[0] if signums else rc
 
 
+class _VersionAction(argparse._VersionAction):
+    """argparse's version action, reading `__version__` (importlib.metadata,
+    ~30 ms) only when --version is given, not on every start."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        from . import __version__
+
+        self.version = f'%(prog)s {__version__}'
+        super().__call__(parser, namespace, values, option_string)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """The parser for rass options (everything before the first '--')."""
     parser = argparse.ArgumentParser(
@@ -93,9 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
         add_help=True,
     )
 
-    parser.add_argument(
-        '--version', action='version', version=f'%(prog)s {__version__}'
-    )
+    parser.add_argument('--version', action=_VersionAction)
     parser.add_argument(
         'preset', nargs='?', help='Preset name or path to preset file'
     )
