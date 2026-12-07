@@ -107,10 +107,10 @@ Asserts:
 
 Upstream chose today's behaviour on purpose (commit 0fecdf8: "prevent any responses to the cancelled request from making it to the client"). The fork keeps the D6 policy for Kate, but U2 is **never proposed upstream as a bug fix** (R11, D-04b).
 
-**Today.** `$/cancelRequest` pops `inflight_requests` and forwards the cancel (`rassum.py:487-500`). Later replies are dropped (`:655-658`), so a single-target request is never answered. A fan-out whose aggregation has started is answered at 3 s by the still-armed timer (`:355-361`).
+**Today.** `$/cancelRequest` pops the request from `Session.inflight` and forwards the cancel (`rassum.py:487-500`). Later replies are dropped (`:655-658`), so a single-target request is never answered. A fan-out whose aggregation has started is answered at 3 s by the still-armed timer (`:355-361`).
 
 **Change** (`rassum.py`). Add `_NON_IDEMPOTENT = frozenset({...})` with exactly the D6 list. When the cancelled id is inflight, forward the cancel as today, then:
-- **Read-only method:** cancel and pop `response_aggregations[id]`'s timer, and reply `{"code": -32800, "message": "[rass] request cancelled"}` through `_respond_to_client`, which pops `inflight_requests`. A late server reply is dropped as today.
+- **Read-only method:** cancel the timers of its `Req` record (`Session.inflight[id]`), and reply `{"code": -32800, "message": "[rass] request cancelled"}` through `Session.answer`, which pops it from `Session.inflight`. A late server reply is dropped as today.
 - **Non-idempotent method:** keep the id inflight, so the server's reply, whatever it is, is relayed. As the fallback, a task sleeps `logic.get_aggregation_timeout_ms(method)`; if the id is still inflight then, it replies `-32800`.
 
 **Scenario `cancel-replies-once`.**
@@ -252,7 +252,7 @@ Every scenario fails before its commit and passes after it (U10 has none). `test
 - Ordered dispatch, writer queues, hung servers: core-protocol (D4).
 - Process groups, `killpg`, SIGTERM/SIGINT handlers: core-protocol and server-spec (D3).
 - `-32600` for requests after `shutdown`: core-protocol §2 (not needed by any client flow).
-- `response_aggregations` leak: response-aggregation (D8).
+- `Req` records leaking from `Session.inflight` (the old `response_aggregations` leak): response-aggregation (D8).
 - Restart after a crash: crash-restart (D5).
 
 ## Open Questions

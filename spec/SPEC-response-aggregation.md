@@ -56,7 +56,7 @@ src/rassumfrassum/
                _merge_initialize_payloads, _merge_locations, _stash_data and
                the int lean-id path removed; on_server_response stashes nothing
   rassum.py    single responder sends process_responses' result; ready()/grace
-               hook; per-method timeout; response_aggregations always popped
+               hook; per-method timeout; the inflight `Req` always popped
 test/merge-unit/  run.sh + check.py (plain asserts, no processes)
 ```
 
@@ -286,7 +286,7 @@ Seeded at initialize from `executeCommandProvider.commands` **first by rank**; o
 
 ### 10. Aggregation timing and hygiene (`rassum.py`)
 
-- `response_aggregations[req_id]` is popped on every path: complete, timeout, early dispatch, cancel (today never, `rassum.py:156`).
+- `Session.inflight[req_id]`, the request's `Req` record, is popped on every path: complete, timeout, early dispatch, cancel. (Amended 2026-12-07, F-5: this was the separate `response_aggregations` table of `AggregationState`s, which was never popped; the client's, rass's own and a server's requests are now `Req` records in `Session.inflight`, `rass_reqs` and `server_reqs`.)
 - **Hook `logic.ready(method, items, outstanding) -> bool | float`**, called after each arrival. `True` = dispatch now; a float = shorten the remaining wait to that many seconds; `False` = keep waiting.
   - FIRST (and `all`/labels on FIRST/ONE families): `True` once some item is non-empty and every higher-ranked target has answered.
   - **hover, signatureHelp, documentHighlight, selectionRange (R8, D-03):** while the top-ranked target is outstanding the timeout is **3000 ms** (today's `hover_to_all` value; no 1000 ms value exists). Once the top-ranked target has answered non-empty, the others get `HOVER_GRACE_MS` (`ready()` returns `HOVER_GRACE_MS / 1000`; FIRST methods dispatch at once by the rule above). If it answered empty, the 3000 ms bound stands, so a slower secondary (Tailwind) can still supply the only result.
@@ -386,7 +386,7 @@ Toy servers (`test2.run_toy_server` plus the `upstream-fixes` harness: inbox, `s
 13. List fan-out never stops a reader, and class-made fan-outs follow the one merge rule (`list-fanout-no-crash`); class-made lists pass `admits()` (`class-fanout-admits`).
 14. Completion from several servers carries no `itemDefaults`; a single responder's `itemDefaults` pass through and resolve (`completion-merge-fixes`).
 15. A Kate-shaped code-action context gets the owner's original `data` restored per target (`codeaction-data-restore`), and real Ruff offers the F401 fix (`ruff-codeaction-kate-shape`).
-16. `response_aggregations` is empty after requests settle; tardy replies add no stash entries (`aggregation-hygiene`).
+16. `Session.inflight` is empty after requests settle; tardy replies add no stash entries (`aggregation-hygiene`).
 17. With `hover_to_all` removed, lspprobe and Kate show merged vtsls+Tailwind hovers, and Kate shows Ruff's per-diagnostic fixes.
 18. A sticky owner that is not a candidate gives `EMPTY`, PAIR targets use the request's params, and a dead LABEL target gives `-32803` while `primary` never does (`merge-unit`, `semantic-tokens-owner`, `paired-routing`; `dead-label-route` at preset-routing).
 

@@ -152,7 +152,7 @@ At startup, after routes are loaded and before servers launch (except the last r
 | `primary` or `first` inside `kinds` | error | `route 'code-action' kinds 'K' -> 'primary': only labels, 'none' or 'all' are allowed inside kinds` |
 | `routes` not a dict / `routes()` not returning one | error | `preset kate-python: routes must be a dict` |
 | `--route` without `=` or with an empty side | error | `--route expects FAMILY=TARGET` |
-| Raw method unknown to LSP: a key in a standard LSP namespace (`textDocument/`, `workspace/`, `window/`, `callHierarchy/`, `typeHierarchy/`, `notebookDocument/`, `$/`) that is not in `METHODS`; other namespaces (`tsserver/request`) route silently; a key with no `/` is the unknown-family error | warning | `route key 'textDocument/fooBar' is not a known method; routing it anyway` |
+| Raw method unknown to LSP: a key in a standard LSP namespace (`textDocument/`, `workspace/`, `window/`, `callHierarchy/`, `typeHierarchy/`, `notebookDocument/`, `$/`) that is not in `METHODS`; other namespaces (`tsserver/request`) route silently; a key with no `/` is the unknown-family error. A key in `lspspec.KNOWN` (any method of the LSP metaModel, e.g. `textDocument/moniker` or a server-to-client method) is known and not warned about (amended 2026-12-07, F-5) | warning | `route key 'textDocument/fooBar' is not a known method; routing it anyway` |
 | Label route to a server without the static capability | warning once, at advertisement | §7 |
 
 ## Acceptance examples (user presets, spec only)
