@@ -6,20 +6,16 @@ the user gets one Warning naming s2.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     # Let s2's crash land before asking
     await asyncio.sleep(0.5)
     req_id = await client.request(
         'textDocument/hover',
-        {
-            'textDocument': {'uri': 'file:///tmp/x.py'},
-            'position': {'line': 0, 'character': 0},
-        },
+        at('file:///tmp/x.py'),
     )
     hover = await asyncio.wait_for(client.read_response(req_id), timeout=10)
     assert hover.get('result'), hover
@@ -35,5 +31,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

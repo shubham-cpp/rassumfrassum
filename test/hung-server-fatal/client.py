@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/rass-hung/a.py'
 CHUNK = 'x' * (64 * 1024)
@@ -28,19 +28,8 @@ async def flood(client):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': '',
-            }
-        },
-    )
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI)
     task = asyncio.create_task(flood(client))
     # rass gives up on s1 and ends the session: we see EOF
     while True:
@@ -52,5 +41,4 @@ async def main():
     task.cancel()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

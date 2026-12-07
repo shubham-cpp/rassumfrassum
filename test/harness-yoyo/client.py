@@ -8,7 +8,7 @@ client blocked on a full pipe.
 import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, log, run_client, scaled_timeout
 
 from rassumfrassum.json import read_message
 
@@ -19,8 +19,7 @@ async def until_eof(client: LspTestEndpoint) -> None:
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await asyncio.wait_for(until_eof(client), scaled_timeout(10))
     log('client', 'rass is gone; writing 1 MiB anyway')
     filler = {'text': 'x' * 1024}
@@ -30,5 +29,4 @@ async def main():
     sys.exit(0)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

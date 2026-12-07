@@ -9,7 +9,7 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), '..', 'route-named-format')
 )
 from routekit import FMT, URI, ask, methods, open_doc
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 MODE = os.environ['ROUTE_MODE']
 F = 'textDocument/formatting'
@@ -25,8 +25,7 @@ def s2_exited():
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client)
     if MODE != 'absent':
         # s2 crashes on didSave; wait until rass has seen it exit
@@ -53,5 +52,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

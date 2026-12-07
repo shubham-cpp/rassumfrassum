@@ -1,26 +1,16 @@
 #!/usr/bin/env python
 """Client for optional-server-missing: hover reaches the primary."""
 
-import asyncio
 import json
 
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, at, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    req_id = await client.request(
-        'textDocument/hover',
-        {
-            'textDocument': {'uri': 'file:///tmp/opt.py'},
-            'position': {'line': 0, 'character': 0},
-        },
-    )
-    resp = await client.read_response(req_id)
+    client = await LspTestEndpoint.start()
+    resp = await client.ask('textDocument/hover', at('file:///tmp/opt.py'))
     assert 's1' in json.dumps(resp.get('result')), resp
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

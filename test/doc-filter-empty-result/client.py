@@ -3,7 +3,6 @@
 reply, never an error; the unknown-languageId warning is counted once
 per languageId (SPEC-doc-filters §3, §4, SC 5)."""
 
-import asyncio
 import os
 import sys
 
@@ -23,12 +22,11 @@ from dfkit import (
     shutdown,
     uri,
 )
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client, 'a.css', 'css')
     await open_doc(client, 'b.css', 'css')
     td = {'textDocument': {'uri': uri('a.css')}}
@@ -63,5 +61,4 @@ async def main():
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

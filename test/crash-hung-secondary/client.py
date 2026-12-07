@@ -8,7 +8,7 @@ import contextlib
 import os
 import pathlib
 
-from test2 import LspTestEndpoint, log, pid_alive
+from test2 import LspTestEndpoint, at, log, pid_alive, run_client
 
 URI = 'file:///tmp/rass-hung/a.py'
 CHUNK = 'x' * (64 * 1024)
@@ -33,8 +33,7 @@ async def flood(client):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': ''}
     await client.notify('textDocument/didOpen', {'textDocument': doc})
     task = asyncio.create_task(flood(client))
@@ -45,10 +44,7 @@ async def main():
     msg = shown['message']
     assert msg.startswith('[rass] s2 stopped (hung'), shown
     await asyncio.wait_for(task, timeout=TIMEOUT)
-    pos = {
-        'textDocument': {'uri': URI},
-        'position': {'line': 0, 'character': 0},
-    }
+    pos = at(URI)
     req_id = await client.request('textDocument/hover', pos)
     hover = await asyncio.wait_for(client.read_response(req_id), timeout=10)
     assert hover.get('result'), hover
@@ -60,5 +56,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

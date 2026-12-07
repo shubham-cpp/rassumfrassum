@@ -7,30 +7,16 @@ import asyncio
 import sys
 import time
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 BOUND_S = int(sys.argv[1]) / 1000
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     uri = 'file:///tmp/rass-silent/a.py'
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': uri,
-                'languageId': 'python',
-                'version': 1,
-                'text': 'x = 1\n',
-            }
-        },
-    )
-    pos = {
-        'textDocument': {'uri': uri},
-        'position': {'line': 0, 'character': 0},
-    }
+    await client.did_open(uri, 'x = 1\n')
+    pos = at(uri)
     start = time.monotonic()
     hover = await client.request('textDocument/hover', pos)
     definition = await client.request('textDocument/definition', pos)
@@ -59,5 +45,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

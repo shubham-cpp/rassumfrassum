@@ -7,7 +7,7 @@ previous resultId.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, log, run_client, scaled_timeout
 
 URI = 'file:///tmp/stream.py'
 
@@ -20,19 +20,8 @@ async def streamed(client: LspTestEndpoint) -> str:
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': 'x\n',
-            }
-        },
-    )
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI, 'x\n')
     first = await streamed(client)
     assert first == 'prev=absent', first
 
@@ -49,5 +38,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

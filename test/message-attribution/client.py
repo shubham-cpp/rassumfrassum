@@ -2,10 +2,9 @@
 """Client for message-attribution.  argv[1] is the comma-separated
 server names; argv[2] is 'prefixed' or 'plain'."""
 
-import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 NAMES = sys.argv[1].split(',')
 PREFIXED = sys.argv[2] == 'prefixed'
@@ -22,8 +21,7 @@ def want(name):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     seen: dict[str, list[str]] = {k: [] for k in KINDS}
     requests = []
     replies = {}
@@ -63,5 +61,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

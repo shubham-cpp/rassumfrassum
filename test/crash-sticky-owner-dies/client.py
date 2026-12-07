@@ -4,7 +4,7 @@ delta and range then answer null at once."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/sticky.py'
 DOC = {'textDocument': {'uri': URI}}
@@ -47,5 +47,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

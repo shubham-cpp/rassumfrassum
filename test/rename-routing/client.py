@@ -3,9 +3,7 @@
 Test that textDocument/rename routes to the first server with renameProvider.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
@@ -23,8 +21,9 @@ async def main():
         "Expected renameProvider to be present in merged capabilities"
     )
 
-    # Send textDocument/rename request
-    req_id = await client.request(
+    # Send textDocument/rename request.
+    # Expect rename response from ONLY s2 (first server with renameProvider)
+    response = await client.ask(
         'textDocument/rename',
         {
             'textDocument': {'uri': 'file:///test.py'},
@@ -32,9 +31,6 @@ async def main():
             'newName': 'newName',
         },
     )
-
-    # Expect rename response from ONLY s2 (first server with renameProvider)
-    response = await client.read_response(req_id)
     workspace_edit = response['result']
     log("client", f"Got rename response: {workspace_edit}")
 
@@ -60,5 +56,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

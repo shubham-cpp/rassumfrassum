@@ -6,12 +6,11 @@
 import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     if os.environ['MODE'] == 'id':
         req_id = await client.request('shutdown')
         reply = await asyncio.wait_for(client.read_response(req_id), 10)
@@ -25,5 +24,4 @@ async def main():
     log('client', f"quiet after shutdown ({os.environ['MODE']})")
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

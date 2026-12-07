@@ -7,9 +7,7 @@ the initialize timeout, so the client must see its capabilities and get
 requests routed to it.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def main():
@@ -19,14 +17,9 @@ async def main():
     assert caps.get('definitionProvider'), f"Expected s2's capabilities: {caps}"
 
     # Only s2 provides definitions
-    req_id = await client.request(
-        'textDocument/definition',
-        {
-            'textDocument': {'uri': 'file:///tmp/test.py'},
-            'position': {'line': 0, 'character': 0},
-        },
+    response = await client.ask(
+        'textDocument/definition', at('file:///tmp/test.py')
     )
-    response = await client.read_response(req_id)
     log("client", f"Got definition response: {response}")
     result = response.get('result')
     assert result and result[0]['uri'] == 'file:///tmp/s2.py', (
@@ -36,5 +29,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

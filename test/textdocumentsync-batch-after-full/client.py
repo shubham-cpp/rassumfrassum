@@ -10,7 +10,7 @@ and drop the rest.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/test.py'
 OPEN = 'old\n'
@@ -18,20 +18,9 @@ EXPECTED = 'Xabc\n'
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': OPEN,
-            }
-        },
-    )
+    await client.did_open(URI, OPEN)
     await client.notify(
         'textDocument/didChange',
         {
@@ -64,5 +53,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

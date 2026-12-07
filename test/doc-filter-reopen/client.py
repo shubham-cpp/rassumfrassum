@@ -3,7 +3,6 @@
 didClose (Eglot); Kate's didClose + didOpen gets a fresh set
 (SPEC-doc-filters §3, SC 3).  $REOPEN_MODE is eglot or kate."""
 
-import asyncio
 import os
 import sys
 
@@ -22,15 +21,14 @@ from dfkit import (
     shutdown,
     uri,
 )
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 X = uri('x')
 OPEN, CLOSE = 'textDocument/didOpen', 'textDocument/didClose'
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client, 'x', 'python')
     if os.environ['REOPEN_MODE'] == 'kate':
         await notify_doc(client, CLOSE, 'x')
@@ -53,5 +51,4 @@ async def main():
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

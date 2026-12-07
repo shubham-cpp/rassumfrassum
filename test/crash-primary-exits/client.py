@@ -4,7 +4,7 @@ it, then EOF (SPEC-crash-isolation §4, §5)."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/primary.py'
 WANT = (
@@ -14,14 +14,10 @@ WANT = (
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
     await client.notify('textDocument/didOpen', {'textDocument': doc})
-    pos = {
-        'textDocument': {'uri': URI},
-        'position': {'line': 0, 'character': 0},
-    }
+    pos = at(URI)
     await client.request('textDocument/hover', pos)
     shown = await asyncio.wait_for(
         client.read_notification('window/showMessage'), 10
@@ -32,5 +28,4 @@ async def main():
     log('client', 'Error shown, then EOF')
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

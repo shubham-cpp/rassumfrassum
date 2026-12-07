@@ -5,7 +5,7 @@ s2 crashes on didChange: the session goes on with s1 (SPEC-CI §1, §2).
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/crash.py'
 
@@ -16,8 +16,7 @@ async def ask(client, method, params):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
     await client.notify('textDocument/didOpen', {'textDocument': doc})
     await client.notify(
@@ -27,10 +26,7 @@ async def main():
             'contentChanges': [{'text': 'y\n'}],
         },
     )
-    pos = {
-        'textDocument': {'uri': URI},
-        'position': {'line': 0, 'character': 0},
-    }
+    pos = at(URI)
     hover = await ask(client, 'textDocument/hover', pos)
     assert hover.get('result'), hover
     rng = {'start': pos['position'], 'end': pos['position']}
@@ -49,5 +45,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -3,9 +3,7 @@
 Test client that sends a single request and checks response handling.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
@@ -22,10 +20,9 @@ async def main():
 
     # Send a custom request (not LSP-specific)
     log("client", "Sending custom/test request...")
-    req_id = await client.request('custom/test', {'data': 'test'})
 
     # Read the first response
-    msg = await client.read_response(req_id)
+    msg = await client.ask('custom/test', {'data': 'test'})
     log("client", f"Got first response: {msg}")
     assert msg.get('result', {}).get('response') == 1, "Expected first response"
 
@@ -37,5 +34,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

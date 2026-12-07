@@ -6,13 +6,12 @@ within $WITHIN_MS, $ROUNDS times (SPEC-crash-isolation §2 #4)."""
 import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
     within = int(os.environ['WITHIN_MS']) / 1000
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     # Run 1's second round-trip starts after s2 is dead
     for _ in range(int(os.environ.get('ROUNDS', '1'))):
         req_id = await client.request('test/broker', {})
@@ -25,5 +24,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -2,20 +2,14 @@
 """Client for cancel-ordered: a definition and its cancel, written back
 to back.  Exactly one reply: -32800."""
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     req = await client.request(
         'textDocument/definition',
-        {
-            'textDocument': {'uri': 'file:///tmp/rass-cancel/a.py'},
-            'position': {'line': 0, 'character': 0},
-        },
+        at('file:///tmp/rass-cancel/a.py'),
     )
     await client.notify('$/cancelRequest', {'id': req})
     msg = await client.read_message()
@@ -28,5 +22,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

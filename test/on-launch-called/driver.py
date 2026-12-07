@@ -41,8 +41,7 @@ async def session() -> list[str]:
     for p in rec:
         if not pid_alive(p.process.pid):
             failures.append(f'{p.name} (pid {p.process.pid}) not running')
-    req_id = await client.request('shutdown')
-    await client.read_response(req_id)
+    await client.ask('shutdown')
     await client.notify('exit', {})
     rc = await asyncio.wait_for(rass, 20)
     if rc != 0:

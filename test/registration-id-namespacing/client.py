@@ -10,7 +10,7 @@ argv[1] is the directory holding the servers' --record files."""
 import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log, read_record
+from test2 import LspTestEndpoint, log, read_record, run_client
 
 CHANGED = 2
 
@@ -44,8 +44,7 @@ def got(rec, name):
 
 async def main():
     rec_dir = sys.argv[1]
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # Both register "w"
     await client.notify(
@@ -106,5 +105,4 @@ async def main():
     await client.notify('exit', {})
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

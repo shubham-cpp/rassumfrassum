@@ -8,7 +8,7 @@ only, and the tardy reply is dropped."""
 import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/rass-tardy/a.py'
 SCALE = float(os.environ.get('TIMEOUT_SCALE') or 1)
@@ -35,10 +35,7 @@ async def hover_phase(client):
     await asyncio.wait_for(client.initialize(), timeout=TIMEOUT)
     doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': ''}
     await client.notify('textDocument/didOpen', {'textDocument': doc})
-    pos = {
-        'textDocument': {'uri': URI},
-        'position': {'line': 0, 'character': 0},
-    }
+    pos = at(URI)
     req_id = await client.request('textDocument/hover', pos)
     resp = await asyncio.wait_for(client.read_response(req_id), TIMEOUT)
     value = resp['result']['contents']['value']
@@ -56,5 +53,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

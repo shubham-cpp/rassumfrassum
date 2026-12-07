@@ -7,7 +7,7 @@ workspaceSymbol/resolve reaches the origin with no document open.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def ask(client, method, params):
@@ -16,8 +16,7 @@ async def ask(client, method, params):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     syms = (await ask(client, 'workspace/symbol', {'query': ''}))['result']
     assert [s['name'] for s in syms] == ['f', 'g', 'h'], syms
     for s in syms:
@@ -36,5 +35,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -36,32 +36,21 @@ async def main():
     )
 
     # Open the document before executing command on it
-    await client.notify(
-        "textDocument/didOpen",
-        {
-            "textDocument": {
-                "uri": file_uri,
-                "version": 1,
-                "languageId": "python",
-                "text": file_content,
-            }
-        },
-    )
+    await client.did_open(file_uri, file_content)
     log(client.name, "Opened document")
 
     log(
         client.name,
         "Sending workspace/executeCommand ruff.applyOrganizeImports",
     )
-    req_id = await client.request(
+
+    response = await client.ask(
         "workspace/executeCommand",
         {
             "command": "ruff.applyOrganizeImports",
             "arguments": [{"uri": file_uri, "version": 1}],
         },
     )
-
-    response = await client.read_response(req_id)
     log(client.name, f"Got executeCommand response: {response}")
 
     assert "result" in response, (

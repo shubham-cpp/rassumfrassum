@@ -3,7 +3,6 @@
 before the aggregation timer: s2 was never given a.py (SPEC-doc-filters
 §5, SC 4)."""
 
-import asyncio
 import os
 import sys
 
@@ -22,7 +21,7 @@ from dfkit import (
     shutdown,
     uri,
 )
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 A = uri("a.py")
 
@@ -32,8 +31,7 @@ def sources(p):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client, 'a.py', 'python')
     p, took = await next_publish(client, A)
     assert sources(p) == ['s1'], p
@@ -46,5 +44,4 @@ async def main():
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

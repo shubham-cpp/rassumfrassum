@@ -7,7 +7,7 @@ reported name ('^s2$') matches once the server has reported it.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 OVERLAY = {
     'common': 'c',
@@ -28,8 +28,7 @@ async def collect(client, kind):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize(initializationOptions=OVERLAY)
+    client = await LspTestEndpoint.start(initializationOptions=OVERLAY)
 
     # Before initialize, s2 is only 'python...': no '^s2$' match yet
     init_opts = await collect(client, 'initOpts')
@@ -54,5 +53,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

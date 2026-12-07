@@ -6,20 +6,17 @@ method (no row) the generic deduped concatenation.  A single
 target's error reaches the client byte-identical.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 DOC = {'textDocument': {'uri': 'file:///tmp/a.py'}}
 
 
 async def ask(client, method, params):
-    return await client.read_response(await client.request(method, params))
+    return await client.ask(method, params)
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     got = await ask(client, 'textDocument/foldingRange', DOC)
     assert got['result'] == [{'startLine': 0, 'endLine': 1}], got
@@ -47,5 +44,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

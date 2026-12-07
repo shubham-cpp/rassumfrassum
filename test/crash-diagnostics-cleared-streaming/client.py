@@ -7,7 +7,7 @@ version.  s1's token gets nothing (SPEC-crash-isolation §2 #12)."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 DIR = 'file:///tmp/sdiags'
 
@@ -27,8 +27,7 @@ async def settle(client):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize(
+    client = await LspTestEndpoint.start(
         capabilities={'textDocument': {'$streamingDiagnostics': True}}
     )
     a, b, d = f'{DIR}/a.py', f'{DIR}/b.py', f'{DIR}/d.py'
@@ -73,5 +72,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

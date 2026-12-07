@@ -12,7 +12,7 @@ import asyncio
 import os
 import time
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 DIR = 'file:///tmp/diags'
 
@@ -35,8 +35,7 @@ async def publishes(client, want, times=1):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     a, b = f'{DIR}/a.py', f'{DIR}/b.py'
     for uri in (a, b):
         doc = {'uri': uri, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
@@ -83,5 +82,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

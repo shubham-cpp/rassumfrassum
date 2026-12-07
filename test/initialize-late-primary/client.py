@@ -8,7 +8,7 @@ gets -32803 naming s1, and the client closes its end."""
 import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/rass-late-primary/a.py'
 SCALE = float(os.environ.get('TIMEOUT_SCALE') or 1)
@@ -21,10 +21,7 @@ async def late(client):
     assert 's1' in info.get('name', ''), info
     doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': ''}
     await client.notify('textDocument/didOpen', {'textDocument': doc})
-    pos = {
-        'textDocument': {'uri': URI},
-        'position': {'line': 0, 'character': 0},
-    }
+    pos = at(URI)
     req_id = await client.request('textDocument/hover', pos)
     # Any showMessage before the reply fails here
     hover = await asyncio.wait_for(client.read_response(req_id), TIMEOUT)
@@ -53,5 +50,4 @@ async def main():
     await (late if case == 'late' else deadline)(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

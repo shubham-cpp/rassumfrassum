@@ -50,6 +50,19 @@ def make_diagnostic(
     return diag
 
 
+def at(uri: str, line: int = 0, character: int = 0) -> JSON:
+    """TextDocumentPositionParams for URI at LINE:CHARACTER."""
+    return {
+        'textDocument': {'uri': uri},
+        'position': {'line': line, 'character': character},
+    }
+
+
+def run_client(main: Callable[[], Any]) -> None:
+    """A client script's entry point: run the coroutine function MAIN."""
+    asyncio.run(main())
+
+
 def _describe(msg: JSON) -> str:
     """MSG, briefly, for a log line."""
     if 'method' not in msg:
@@ -126,6 +139,15 @@ class LspTestEndpoint:
         writer = await create_stdout_writer()
         return LspTestEndpoint(reader=reader, writer=writer, name=name)
 
+    @staticmethod
+    async def start(
+        capabilities: JSON | None = None, **init_kw: Any
+    ) -> 'LspTestEndpoint':
+        """create() and initialize(CAPABILITIES, **INIT_KW)."""
+        client = await LspTestEndpoint.create()
+        await client.initialize(capabilities, **init_kw)
+        return client
+
     async def notify(self, method: str, params: JSON) -> None:
         """Send a notification (no response expected)."""
         await write_message(
@@ -142,6 +164,21 @@ class LspTestEndpoint:
             msg['params'] = params
         await write_message(self.writer, msg)
         return req_id
+
+    async def ask(self, method: str, params: JSON | None = None) -> JSON:
+        """Send a request and return its response (the whole message)."""
+        return await self.read_response(await self.request(method, params))
+
+    async def did_open(
+        self,
+        uri: str,
+        text: str = '',
+        lang: str = 'python',
+        version: int = 1,
+    ) -> None:
+        """Send textDocument/didOpen for URI."""
+        doc = {'uri': uri, 'languageId': lang, 'version': version, 'text': text}
+        await self.notify('textDocument/didOpen', {'textDocument': doc})
 
     async def respond(self, req_id: int, result: JSON | None) -> None:
         """Send a response to a server request."""

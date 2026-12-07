@@ -3,9 +3,7 @@
 A more complete test client that exercises various LSP messages.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def main():
@@ -24,31 +22,16 @@ async def main():
     )
     log("client", f"Verified merged server name: {server_info['name']}")
 
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': 'file:///tmp/test.py',
-                'languageId': 'python',
-                'version': 1,
-                'text': 'print("hello")\n',
-            }
-        },
-    )
+    await client.did_open('file:///tmp/test.py', 'print("hello")\n')
 
     payload = await client.read_notification('textDocument/publishDiagnostics')
     log("client", f"Got diagnostics {payload}")
 
     # Hover request
-    req_id = await client.request(
-        'textDocument/hover',
-        {
-            'textDocument': {'uri': 'file:///tmp/test.py'},
-            'position': {'line': 0, 'character': 0},
-        },
-    )
 
-    hover_response = await client.read_response(req_id)
+    hover_response = await client.ask(
+        'textDocument/hover', at('file:///tmp/test.py')
+    )
     assert 'result' in hover_response or 'error' in hover_response, (
         f"Expected 'result' or 'error' in hover response: {hover_response}"
     )
@@ -57,5 +40,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

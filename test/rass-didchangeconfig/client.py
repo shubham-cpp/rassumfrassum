@@ -5,14 +5,11 @@ The 'rass' key of workspace/didChangeConfiguration settings is
 stripped, and a matching server gets its overlay merged in.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await client.notify(
         'workspace/didChangeConfiguration',
         {'settings': {'x': 1, 'rass': {'s2': {'x': 2}}}},
@@ -30,5 +27,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

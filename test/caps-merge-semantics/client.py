@@ -7,12 +7,11 @@ no workDoneProgress anywhere; a shared command runs on the
 higher-ranked server.  The caps are written to $OUT.
 """
 
-import asyncio
 import json
 import os
 import pathlib
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 def walk(x):
@@ -53,16 +52,14 @@ async def main():
     assert 'workDoneProgress' not in set(walk(caps)), caps
     # Both offer 'b': the higher-ranked s1 runs it, even when s2's
     # initialize reply came first
-    req = await client.request('workspace/executeCommand', {'command': 'b'})
-    got = await client.read_response(req)
+    got = await client.ask('workspace/executeCommand', {'command': 'b'})
     assert got['result'] == 's1', got
     # A secondary-only colorProvider is advertised and routed there
     assert caps['colorProvider'] is True, caps
-    req = await client.request(
+    got = await client.ask(
         'textDocument/documentColor',
         {'textDocument': {'uri': 'file:///tmp/a.py'}},
     )
-    got = await client.read_response(req)
     assert got['result'] == ['s2'], got
     pathlib.Path(os.environ['OUT']).write_text(
         json.dumps(caps, sort_keys=True), encoding='utf-8'
@@ -71,5 +68,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -6,7 +6,7 @@ import asyncio
 import json
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def main():
@@ -29,10 +29,7 @@ async def main():
     assert text.endswith("'no-such-rass-linter' not found in PATH"), text
     req_id = await client.request(
         'textDocument/hover',
-        {
-            'textDocument': {'uri': 'file:///tmp/opt.py'},
-            'position': {'line': 0, 'character': 0},
-        },
+        at('file:///tmp/opt.py'),
     )
     resp = await asyncio.wait_for(client.read_response(req_id), 10)
     assert 's1' in json.dumps(resp.get('result')), resp
@@ -48,5 +45,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

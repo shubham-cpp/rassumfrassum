@@ -6,26 +6,15 @@ still handled, with exactly one reply."""
 import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/rass-after-shutdown/a.py'
-POS = {'textDocument': {'uri': URI}, 'position': {'line': 0, 'character': 0}}
+POS = at(URI)
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': '',
-            }
-        },
-    )
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI)
     # A slow definition, then shutdown, then its cancel
     definition = await client.request('textDocument/definition', POS)
     shutdown = await client.request('shutdown')
@@ -57,5 +46,4 @@ async def main():
     sys.exit(0)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

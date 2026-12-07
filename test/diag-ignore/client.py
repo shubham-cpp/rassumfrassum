@@ -14,7 +14,7 @@ sys.path.insert(
     ),
 )
 from dfkit import ask, change, finish, open_doc, shutdown, uri
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 A, U = uri('a.py'), uri('u.py')
 MODE = os.environ['DIAG_MODE']
@@ -51,8 +51,7 @@ async def pulled(client):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client, 'a.py', 'python')
     if MODE in ('pull', 'spull'):
         await pull_main(client)
@@ -91,5 +90,4 @@ async def pull_main(client):
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

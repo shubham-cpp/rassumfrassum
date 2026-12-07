@@ -6,10 +6,9 @@ $LINKS the client declares definition.linkSupport: definition is
 LocationLink[] (a Location up-converted), references stays
 Location[]."""
 
-import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 SEL = {'start': {'line': 3, 'character': 4}, 'end': {'line': 3, 'character': 7}}
 A = {'uri': 'file:///a.py', 'range': SEL}
@@ -39,13 +38,10 @@ def want(m, line):
 
 
 async def ask(client, method, line):
-    params = {
-        'textDocument': {'uri': 'file:///x.py'},
-        'position': {'line': line, 'character': 0},
-    }
+    params = at('file:///x.py', line)
     if method == 'textDocument/references':
         params['context'] = {'includeDeclaration': True}
-    resp = await client.read_response(await client.request(method, params))
+    resp = await client.ask(method, params)
     return resp['result']
 
 
@@ -62,5 +58,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

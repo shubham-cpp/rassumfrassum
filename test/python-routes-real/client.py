@@ -7,7 +7,7 @@ import asyncio
 import os
 from pathlib import Path
 
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 PROJECT = Path(os.environ['PROJECT'])
 TEXT = 'import sys\nimport os\n\n\ndef greet(  name ):\n    return os.sep+name+sys.platform\n\n\ngreet("x")\n'
@@ -92,5 +92,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

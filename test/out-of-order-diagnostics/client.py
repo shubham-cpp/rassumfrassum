@@ -4,29 +4,16 @@ Test client for out-of-order diagnostic versions.
 Verifies that stale diagnostics are dropped.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
     """Test that stale diagnostics are dropped."""
 
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # Send didOpen with version 1
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': 'file:///tmp/test.py',
-                'languageId': 'python',
-                'version': 1,
-                'text': 'print("hello")\n',
-            }
-        },
-    )
+    await client.did_open('file:///tmp/test.py', 'print("hello")\n')
 
     # Expect diagnostics for version 1
     payload = await client.read_notification('textDocument/publishDiagnostics')
@@ -60,5 +47,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

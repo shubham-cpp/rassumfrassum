@@ -5,7 +5,7 @@ s2, the only definition server, crashes on definition.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/crash.py'
 
@@ -16,14 +16,10 @@ async def ask(client, method, params):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
     await client.notify('textDocument/didOpen', {'textDocument': doc})
-    pos = {
-        'textDocument': {'uri': URI},
-        'position': {'line': 0, 'character': 0},
-    }
+    pos = at(URI)
     first = await ask(client, 'textDocument/definition', pos)
     err = first.get('error')
     assert err and err['code'] == -32803, first
@@ -37,5 +33,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

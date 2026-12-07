@@ -3,18 +3,15 @@
 servers errors, no previousResultId reaches the servers, and a server
 answering 'unchanged' keeps its last diagnostics in the merge."""
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/a.py'
 
 
 async def pull(client, **extra):
-    req = await client.request(
+    msg = await client.ask(
         'textDocument/diagnostic', {'textDocument': {'uri': URI}, **extra}
     )
-    msg = await client.read_response(req)
     assert 'error' not in msg, msg
     return msg['result']
 
@@ -24,19 +21,8 @@ def messages(report):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': 'x = 1\n',
-            }
-        },
-    )
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI, 'x = 1\n')
 
     # s2 errors: s1's answer alone, but not its resultId
     got = await pull(client)
@@ -63,5 +49,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

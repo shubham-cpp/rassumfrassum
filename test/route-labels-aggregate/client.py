@@ -13,8 +13,7 @@ MODE = os.environ.get("ROUTE_MODE")
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client)
     got = str(await ask(client, 'textDocument/hover', POS))
     assert 's1' in got and 's2' in got, got

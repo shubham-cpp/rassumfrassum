@@ -6,7 +6,7 @@ Tests multi-server completion support.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, log, run_client, scaled_timeout
 
 
 async def main():
@@ -50,16 +50,8 @@ async def main():
     )
 
     # Open a test document
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': 'file:///tmp/test.py',
-                'version': 0,
-                'languageId': 'python',
-                'text': 'import sys\n\nsys.',
-            }
-        },
+    await client.did_open(
+        'file:///tmp/test.py', 'import sys\n\nsys.', version=0
     )
 
     # Request completions at position after "sys.".  A cold
@@ -69,7 +61,8 @@ async def main():
     deadline = loop.time() + scaled_timeout(20)
     probe = None
     while probe is None:
-        req_id = await client.request(
+        # Read completion response
+        comp_response = await client.ask(
             'textDocument/completion',
             {
                 'textDocument': {'uri': 'file:///tmp/test.py'},
@@ -77,9 +70,6 @@ async def main():
                 'context': {'triggerKind': 2, 'triggerCharacter': '.'},
             },
         )
-
-        # Read completion response
-        comp_response = await client.read_response(req_id)
         result = comp_response['result']
         items = result.get('items', [])
 
@@ -103,10 +93,7 @@ async def main():
     log("client", f"Found item to resolve: {probe['label']}")
 
     # Send completionItem/resolve request
-    resolve_id = await client.request('completionItem/resolve', probe)
-
-    # Read resolve response
-    resolve_response = await client.read_response(resolve_id)
+    resolve_response = await client.ask('completionItem/resolve', probe)
     resolved_item = resolve_response['result']
 
     log("client", f"Resolved item: {resolved_item['label']}")
@@ -118,20 +105,12 @@ async def main():
     log("client", "Successfully resolved item with additional info")
 
     # Test '[' trigger character (only basedpyright supports this)
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': 'file:///tmp/test2.py',
-                'version': 0,
-                'languageId': 'python',
-                'text': 'x = {"result" = 42}\nx[\n',
-            }
-        },
+    await client.did_open(
+        'file:///tmp/test2.py', 'x = {"result" = 42}\nx[\n', version=0
     )
 
     # Request completions with '[' trigger
-    bracket_id = await client.request(
+    bracket_response = await client.ask(
         'textDocument/completion',
         {
             'textDocument': {'uri': 'file:///tmp/test2.py'},
@@ -139,9 +118,6 @@ async def main():
             'context': {'triggerKind': 2, 'triggerCharacter': '['},
         },
     )
-
-    # Read response
-    bracket_response = await client.read_response(bracket_id)
     bracket_items = bracket_response['result'].get('items', [])
 
     log("client", f"Got {len(bracket_items)} items for '[' trigger")
@@ -156,5 +132,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

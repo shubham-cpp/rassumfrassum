@@ -5,25 +5,14 @@ then check hover is still answered."""
 import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/rass-retrigger/a.py'
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 0,
-                'text': '',
-            }
-        },
-    )
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI, '', version=0)
     if os.environ.get('MODE') == 'sentinel':
         # A client pull in flight, then an edit: rass's own pull must
         # not send the in-flight marker as previousResultId
@@ -41,7 +30,7 @@ async def main():
     await asyncio.sleep(int(os.environ['WAIT_MS']) / 1000)
     req = await client.request(
         'textDocument/hover',
-        {'textDocument': {'uri': URI}, 'position': {'line': 0, 'character': 0}},
+        at(URI),
     )
     resp = await asyncio.wait_for(client.read_response(req), 30)
     assert resp.get('result'), resp
@@ -50,5 +39,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

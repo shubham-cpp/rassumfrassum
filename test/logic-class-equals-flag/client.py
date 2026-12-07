@@ -1,28 +1,18 @@
 #!/usr/bin/env python
 """Client for logic-class-equals-flag test: hover's answer is the first argument."""
 
-import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def main():
     expected = sys.argv[1]
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    req_id = await client.request(
-        'textDocument/hover',
-        {
-            'textDocument': {'uri': 'file:///tmp/dyn.py'},
-            'position': {'line': 0, 'character': 0},
-        },
-    )
-    resp = await client.read_response(req_id)
+    client = await LspTestEndpoint.start()
+    resp = await client.ask('textDocument/hover', at('file:///tmp/dyn.py'))
     assert resp.get('result', {}).get('contents') == expected, resp
     log('client', f'hover answered {expected!r}')
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

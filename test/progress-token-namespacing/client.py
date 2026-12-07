@@ -5,7 +5,7 @@ reaches only the owner, with its original token."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def read(client, pred, what):
@@ -17,8 +17,7 @@ async def read(client, pred, what):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # A client-supplied workDoneToken passes unchanged (checked in s1.rec)
     req = await client.request(
@@ -101,5 +100,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

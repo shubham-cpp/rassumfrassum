@@ -2,23 +2,17 @@
 """Client for request-no-params: a request without params is forwarded
 without params, and an empty object stays an empty object."""
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    req_id = await client.request('custom/echo')
-    resp = await client.read_response(req_id)
+    client = await LspTestEndpoint.start()
+    resp = await client.ask('custom/echo')
     assert resp.get('result', {}).get('absent') is True, resp
-    req_id = await client.request('custom/echo', {'k': 1})
-    resp = await client.read_response(req_id)
+    resp = await client.ask('custom/echo', {'k': 1})
     assert resp.get('result', {}).get('params') == {'k': 1}, resp
     log('client', 'absent params stay absent')
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

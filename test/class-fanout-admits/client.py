@@ -4,25 +4,19 @@ A logic class's own server list passes admits() before dispatch
 (SPEC-RA §1, F-14); with nothing left the reply is EMPTY[method].
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def ask(client, method, params):
-    return await client.read_response(await client.request(method, params))
+    return await client.ask(method, params)
 
 
 def hover(name, line=0):
-    return {
-        'textDocument': {'uri': f'file:///tmp/{name}'},
-        'position': {'line': line, 'character': 0},
-    }
+    return at(f'file:///tmp/{name}', line)
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     got = await ask(client, 'textDocument/hover', hover('a.py'))
     merged = 's1 hover\n\n---\n\ns2 hover'
@@ -41,5 +35,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

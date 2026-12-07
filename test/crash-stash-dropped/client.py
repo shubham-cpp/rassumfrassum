@@ -4,19 +4,18 @@ once, by the miss rule (SPEC-crash-isolation §2 #6, SPEC-RA §7)."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/stash.py'
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
     await client.notify('textDocument/didOpen', {'textDocument': doc})
     req = await client.request(
         'textDocument/completion',
-        {'textDocument': {'uri': URI}, 'position': {'line': 0, 'character': 0}},
+        at(URI),
     )
     got = await asyncio.wait_for(client.read_response(req), timeout=10)
     result = got['result']
@@ -35,5 +34,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -4,12 +4,11 @@ saw (SPEC-core-protocol §4.3); a cancel for an unknown id is dropped."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await client.notify('test/askThenCancel', {})
     seen, _ = await asyncio.wait_for(
         client.read_request('workspace/configuration'), 30
@@ -29,5 +28,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

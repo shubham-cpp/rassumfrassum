@@ -9,14 +9,11 @@ gets exactly one reply (SPEC-RA §7).
 import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 MODE = os.environ['MODE']
 URI = 'file:///tmp/a.py'
-COMPLETE = {
-    'textDocument': {'uri': URI},
-    'position': {'line': 0, 'character': 1},
-}
+COMPLETE = at(URI, 0, 1)
 RANGE = {'start': {'line': 0, 'character': 0}, 'end': COMPLETE['position']}
 # family: (parent method, its params, resolve method, the item's name)
 FAMILIES = {
@@ -133,19 +130,8 @@ def want(server, kind):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': 'x\n',
-            }
-        },
-    )
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI, 'x\n')
     for family in FAMILIES:
         items = await check_family(client, family)
         if family == 'completion':
@@ -193,5 +179,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

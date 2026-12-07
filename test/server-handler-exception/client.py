@@ -7,12 +7,9 @@ import asyncio
 import os
 import time
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
-POS = {
-    'textDocument': {'uri': 'file:///tmp/rass-boom/a.py'},
-    'position': {'line': 0, 'character': 0},
-}
+POS = at('file:///tmp/rass-boom/a.py')
 REPLY_S = int(os.environ['REPLY_MS']) / 1000
 
 
@@ -23,8 +20,7 @@ async def hover_answered(client):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # Notification case: s1 sends 'boom', the hook raises
     await client.notify('test/sendBoom', {})
@@ -53,5 +49,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

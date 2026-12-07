@@ -5,17 +5,15 @@ With MODE=single ([emacs]) one server answers a client that declares
 itemDefaults: the list passes through, itemDefaults.data is one
 token, and resolving a defaulted item gets the default's data."""
 
-import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 R = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 2}}
 
 
 async def single():
-    client = await LspTestEndpoint.create()
-    await client.initialize(
+    client = await LspTestEndpoint.start(
         {
             'textDocument': {
                 'completion': {
@@ -30,14 +28,11 @@ async def single():
             }
         }
     )
-    req = await client.request(
-        'textDocument/completion',
-        {
-            'textDocument': {'uri': 'file:///tmp/a.py'},
-            'position': {'line': 0, 'character': 2},
-        },
-    )
-    got = (await client.read_response(req))['result']
+    got = (
+        await client.ask(
+            'textDocument/completion', at('file:///tmp/a.py', 0, 2)
+        )
+    )['result']
     dflt = got['itemDefaults']
     token = dflt['data']
     assert list(token) == ['$rass'], dflt
@@ -54,8 +49,7 @@ async def single():
         (a3, 's1:{"own": 3}'),
     ):
         params = {**item, 'data': item.get('data', token)}
-        req = await client.request('completionItem/resolve', params)
-        res = (await client.read_response(req))['result']
+        res = (await client.ask('completionItem/resolve', params))['result']
         assert res['detail'] == want, res
         assert res['data'] == params['data'], res
         # The shared token's snapshot is not a1's resolved item
@@ -82,14 +76,11 @@ async def main():
     )
     cp = init['result']['capabilities']['completionProvider']
     assert cp['allCommitCharacters'] == ['.'], cp  # s1's, the top rank
-    req = await client.request(
-        'textDocument/completion',
-        {
-            'textDocument': {'uri': 'file:///tmp/a.py'},
-            'position': {'line': 0, 'character': 2},
-        },
-    )
-    got = (await client.read_response(req))['result']
+    got = (
+        await client.ask(
+            'textDocument/completion', at('file:///tmp/a.py', 0, 2)
+        )
+    )['result']
     assert isinstance(got, dict), got
     assert 'itemDefaults' not in got and 'applyKind' not in got, got
     assert got['isIncomplete'] is True, got
@@ -104,12 +95,10 @@ async def main():
     assert b1['commitCharacters'] == [';'], b1  # s2's allCommitCharacters
     # itemDefaults.data reached s1's items only
     for item, want in ((a1, 's1:{"d": 1}'), (b1, 's2:null')):
-        req = await client.request('completionItem/resolve', item)
-        res = (await client.read_response(req))['result']
+        res = (await client.ask('completionItem/resolve', item))['result']
         assert res['detail'] == want, res
     log('client', 'completion merged, defaults materialised per source')
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

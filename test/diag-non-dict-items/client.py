@@ -5,7 +5,7 @@ client, its diagnostics attributed (both modes)."""
 import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 STREAM = '--stream' in sys.argv
 A = 'file:///tmp/dndi/a.py'
@@ -29,5 +29,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -7,7 +7,7 @@ item carries shared.cmd it reaches s2; an unknown command is null.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/a.py'
 
@@ -32,17 +32,7 @@ async def main():
     assert await run(client, 'nobody.has') is None
     log('client', 'seeded by rank, deduped, unmapped is null')
 
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': 'g\n',
-            }
-        },
-    )
+    await client.did_open(URI, 'g\n')
     pos = {'line': 0, 'character': 1}
     got = await ask(
         client,
@@ -58,5 +48,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

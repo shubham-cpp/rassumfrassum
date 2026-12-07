@@ -5,10 +5,10 @@ alone, answered at once."""
 import asyncio
 import json
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/classlist.py'
-POS = {'textDocument': {'uri': URI}, 'position': {'line': 0, 'character': 0}}
+POS = at(URI)
 
 
 async def hover(client):
@@ -19,8 +19,7 @@ async def hover(client):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
     await client.notify('textDocument/didOpen', {'textDocument': doc})
     both = await hover(client)
@@ -36,5 +35,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

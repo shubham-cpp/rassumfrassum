@@ -7,14 +7,11 @@ afterwards rass holds no aggregation state.
 import asyncio
 import time
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 def hover_at(line):
-    return {
-        'textDocument': {'uri': 'file:///tmp/a.py'},
-        'position': {'line': line, 'character': 0},
-    }
+    return at('file:///tmp/a.py', line)
 
 
 def items(result):
@@ -22,11 +19,10 @@ def items(result):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     # A live aggregation is counted
     live = await client.request('textDocument/hover', hover_at(4))
-    stats = await client.read_response(await client.request('rass/stats'))
+    stats = await client.ask('rass/stats')
     assert stats['result']['aggregations'] == 1, stats
     await client.notify('$/cancelRequest', {'id': live})
     await client.read_response(live)
@@ -56,41 +52,27 @@ async def main():
             assert 0.9 <= took < 1.4, (line, took)
     # Stragglers' late replies arrive and are dropped
     await asyncio.sleep(2.0)
-    stats = await client.read_response(await client.request('rass/stats'))
+    stats = await client.ask('rass/stats')
     assert stats['result']['aggregations'] == 0, stats
     log('client', f"aggregations={stats['result']['aggregations']}")
     assert stats['result']['stash'] == 0, stats
 
     # The resolve stash: only answers that reach the client stash
     for name in ('a.py', 'b.py'):
-        await client.notify(
-            'textDocument/didOpen',
-            {
-                'textDocument': {
-                    'uri': f'file:///tmp/{name}',
-                    'languageId': 'python',
-                    'version': 1,
-                    'text': 'x\n',
-                }
-            },
-        )
+        await client.did_open(f'file:///tmp/{name}', 'x\n')
 
     async def stash():
-        got = await client.read_response(await client.request('rass/stats'))
+        got = await client.ask('rass/stats')
         return got['result']['stash']
 
     # s2 is late for a.py: its tardy reply stashes nothing
-    got = await client.read_response(
-        await client.request('textDocument/completion', hover_at(1))
-    )
+    got = await client.ask('textDocument/completion', hover_at(1))
     assert len(items(got['result'])) == 2, got
     assert await stash() == 2
     await asyncio.sleep(1.0)
     assert await stash() == 2
     params = {**hover_at(0), 'textDocument': {'uri': 'file:///tmp/b.py'}}
-    got = await client.read_response(
-        await client.request('textDocument/completion', params)
-    )
+    got = await client.ask('textDocument/completion', params)
     assert len(items(got['result'])) == 5, got
     assert await stash() == 7
     # didClose drops that document's entries only
@@ -102,5 +84,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

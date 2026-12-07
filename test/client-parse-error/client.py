@@ -6,12 +6,9 @@ nothing.  Each is followed by a hover that succeeds
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
-HOVER = {
-    'textDocument': {'uri': 'file:///tmp/rass-parse/a.py'},
-    'position': {'line': 0, 'character': 0},
-}
+HOVER = at('file:///tmp/rass-parse/a.py')
 
 
 async def hover_ok(client):
@@ -39,8 +36,7 @@ async def parse_error(client, body):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await parse_error(client, b'{bad')
     await parse_error(client, b'"\xff\xfe"')  # not UTF-8
     await invalid(client, [1])
@@ -57,5 +53,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

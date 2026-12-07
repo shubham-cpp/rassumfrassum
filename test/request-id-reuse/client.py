@@ -7,17 +7,13 @@ tardy replies to the first one.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
-PARAMS = {
-    'textDocument': {'uri': 'file:///test.py'},
-    'position': {'line': 101, 'character': 5},
-}
+PARAMS = at('file:///test.py', 101, 5)
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     for attempt in (1, 2, 3):
         await client.send_raw(
@@ -39,5 +35,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -5,10 +5,9 @@ parent's server with this request's params (SPEC-RA §3).  $MODE picks
 the case run.sh set up.
 """
 
-import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 MODE = os.environ['MODE']
 RANGE = {
@@ -26,7 +25,7 @@ def pos(name='a.py'):
 
 
 async def ask(client, method, params):
-    return await client.read_response(await client.request(method, params))
+    return await client.ask(method, params)
 
 
 async def who_renames(client, name):
@@ -72,5 +71,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

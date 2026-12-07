@@ -1,16 +1,12 @@
 #!/usr/bin/env python
 """Client for server-env-cwd: just a session."""
 
-import asyncio
-
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

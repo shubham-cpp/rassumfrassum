@@ -2,22 +2,17 @@
 """--stream-diagnostics: s1 streams for A, the client closes A and s1
 clears it.  Nothing is left to clear for A should s1 die."""
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 A = 'file:///tmp/lsh/a.py'
 
 
 async def stats(client):
-    return (await client.read_response(await client.request('rass/stats')))[
-        'result'
-    ]
+    return (await client.ask('rass/stats'))['result']
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize(
+    client = await LspTestEndpoint.start(
         capabilities={'textDocument': {'$streamingDiagnostics': True}}
     )
     doc = {'uri': A, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
@@ -35,5 +30,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

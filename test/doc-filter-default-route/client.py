@@ -3,7 +3,6 @@
 call-hierarchy follow-up is admitted by its item.uri
 (SPEC-doc-filters §4, SC 6)."""
 
-import asyncio
 import os
 import sys
 
@@ -23,14 +22,13 @@ from dfkit import (
     shutdown,
     uri,
 )
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 A, B = uri('a.py'), uri('b.ts')
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client, 'a.py', 'python')
     await open_doc(client, 'b.ts', 'typescript')
     pos = {'textDocument': {'uri': B}, 'position': R0['start']}
@@ -62,5 +60,4 @@ async def main():
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -10,7 +10,7 @@ The servers report their mirrors and objections on didSave.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/test.md'
 OPEN = 'line0\nline1\nline2\n'
@@ -46,17 +46,7 @@ async def main():
         f"Expected Incremental (change=2), got: {sync}"
     )
 
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'markdown',
-                'version': 1,
-                'text': OPEN,
-            }
-        },
-    )
+    await client.did_open(URI, OPEN, lang='markdown')
 
     # Two forward-sequential ranged changes (as an incremental client
     # would send)
@@ -115,5 +105,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

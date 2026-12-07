@@ -5,25 +5,14 @@ answered, even while rass's own pulls are in flight to the same server
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/rass-id/a.py'
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': 'x = 1\n',
-            }
-        },
-    )
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI, 'x = 1\n')
     # rass now has pulls in flight to s1, which never answers them
     await asyncio.sleep(0.5)
     for n in range(4):
@@ -33,10 +22,7 @@ async def main():
                 'jsonrpc': '2.0',
                 'id': req_id,
                 'method': 'textDocument/hover',
-                'params': {
-                    'textDocument': {'uri': URI},
-                    'position': {'line': 0, 'character': 0},
-                },
+                'params': at(URI),
             }
         )
         resp = await asyncio.wait_for(client.read_response(req_id), 10)
@@ -45,5 +31,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

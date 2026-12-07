@@ -3,12 +3,9 @@
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
-HOVER = {
-    'textDocument': {'uri': 'file:///tmp/inbox.py'},
-    'position': {'line': 0, 'character': 0},
-}
+HOVER = at('file:///tmp/inbox.py')
 
 
 class MemWriter:
@@ -25,8 +22,7 @@ class MemWriter:
 
 
 async def hover(client: LspTestEndpoint) -> None:
-    req_id = await client.request('textDocument/hover', HOVER)
-    await client.read_response(req_id)
+    await client.ask('textDocument/hover', HOVER)
 
 
 async def expect_assertion(coro) -> None:
@@ -67,8 +63,7 @@ async def unit_checks() -> None:
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # 1. A notification skipped by read_response is still readable
     await hover(client)
@@ -94,5 +89,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

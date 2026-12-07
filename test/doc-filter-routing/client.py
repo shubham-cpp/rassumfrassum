@@ -4,7 +4,6 @@ whose selector handles the document, the Ruby LSP reopen included; a
 first-sight didChange reaches every server not excluded
 (SPEC-doc-filters §3)."""
 
-import asyncio
 import os
 import sys
 
@@ -19,7 +18,7 @@ from dfkit import (
     shutdown,
     uri,
 )
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 A, B, C = uri('a.py'), uri('b.ts'), uri('c.py')
 OPEN, CHANGE, CLOSE = (
@@ -31,8 +30,7 @@ SAVES = ['textDocument/willSave', 'textDocument/didSave', CLOSE]
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client, 'a.py', 'python')
     await open_doc(client, 'b.ts', 'typescript')
     await change(client, 'a.py', 2)  # range-less: s1 reopens
@@ -64,5 +62,4 @@ async def main():
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -3,22 +3,12 @@
 exactly once, even when a target replies before rass has written the
 request to every target."""
 
-import asyncio
-
-from test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, at, log, run_client, scaled_timeout
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    req_id = await client.request(
-        'textDocument/hover',
-        {
-            'textDocument': {'uri': 'file:///tmp/race.py'},
-            'position': {'line': 0, 'character': 0},
-        },
-    )
-    resp = await client.read_response(req_id)
+    client = await LspTestEndpoint.start()
+    resp = await client.ask('textDocument/hover', at('file:///tmp/race.py'))
     assert 'result' in resp, resp
     log('client', f'hover answered: {resp}')
     # No second answer to the same id
@@ -27,5 +17,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

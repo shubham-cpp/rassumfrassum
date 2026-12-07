@@ -4,30 +4,16 @@ the client gets s1's result alone."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     uri = 'file:///tmp/rass-stragglers/a.py'
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': uri,
-                'languageId': 'python',
-                'version': 1,
-                'text': 'x\nfoo\n',
-            }
-        },
-    )
+    await client.did_open(uri, 'x\nfoo\n')
     req = await client.request(
         'textDocument/definition',
-        {
-            'textDocument': {'uri': uri},
-            'position': {'line': 0, 'character': 0},
-        },
+        at(uri),
     )
     resp = await asyncio.wait_for(client.read_response(req), timeout=20)
     result = resp.get('result')
@@ -36,5 +22,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

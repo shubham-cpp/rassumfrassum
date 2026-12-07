@@ -8,7 +8,7 @@ a hint from a server that cannot resolve is echoed.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/a.py'
 
@@ -29,17 +29,7 @@ async def main():
     init = await client.initialize()
     caps = init['result']['capabilities']
     assert caps['inlayHintProvider'] == {'resolveProvider': True}, caps
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': 'x = 1\ny\n',
-            }
-        },
-    )
+    await client.did_open(URI, 'x = 1\ny\n')
     end = {'line': 2, 'character': 0}
     got = await ask(
         client,
@@ -70,5 +60,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

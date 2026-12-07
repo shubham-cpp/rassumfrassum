@@ -1,33 +1,26 @@
 #!/usr/bin/env python
 """Hover grace: who is merged, and every reply well inside 3000 ms."""
 
-import asyncio
 import os
 import time
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 BOUND = int(os.environ['BOUND_MS']) / 1000
 RULE = '\n\n---\n\n'
 
 
 async def hover(client, line):
-    params = {
-        'textDocument': {'uri': 'file:///tmp/a.py'},
-        'position': {'line': line, 'character': 0},
-    }
+    params = at('file:///tmp/a.py', line)
     t0 = time.monotonic()
-    resp = await client.read_response(
-        await client.request('textDocument/hover', params)
-    )
+    resp = await client.ask('textDocument/hover', params)
     took = time.monotonic() - t0
     assert took < BOUND, (line, took)
     return resp['result']['contents']['value']
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     # s2's early answer opens no grace: s1 is waited for
     assert await hover(client, 0) == f's1{RULE}s2'
     # s1 answered: s2 gets the grace, then is cancelled
@@ -39,5 +32,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

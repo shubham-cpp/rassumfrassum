@@ -3,14 +3,9 @@
 servers advertising them, not to the primary; willRenameFiles from two
 servers is one WorkspaceEdit."""
 
-import asyncio
+from test2 import LspTestEndpoint, at, log, run_client
 
-from test2 import LspTestEndpoint, log
-
-POS = {
-    'textDocument': {'uri': 'file:///tmp/a.py'},
-    'position': {'line': 0, 'character': 0},
-}
+POS = at('file:///tmp/a.py')
 RANGE = {
     'start': {'line': 0, 'character': 0},
     'end': {'line': 0, 'character': 1},
@@ -22,14 +17,13 @@ RENAMES = {
 
 
 async def ask(client, method, params):
-    msg = await client.read_response(await client.request(method, params))
+    msg = await client.ask(method, params)
     assert 'error' not in msg, msg
     return msg['result']
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     got = await ask(client, 'textDocument/moniker', POS)
     assert got == [{'identifier': 's2'}], got
@@ -60,5 +54,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -6,7 +6,7 @@ closes its end."""
 import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 BOUND_S = int(sys.argv[1]) / 1000
 
@@ -25,5 +25,4 @@ async def main():
     client.writer.close()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

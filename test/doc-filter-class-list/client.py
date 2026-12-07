@@ -2,7 +2,6 @@
 """A class-made hover list reaches only the servers given the document;
 with none, the reply is null (SPEC-doc-filters §4, RA §1)."""
 
-import asyncio
 import os
 import sys
 
@@ -22,15 +21,14 @@ from dfkit import (
     shutdown,
     uri,
 )
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 B, C = uri('b.ts'), uri('c.css')
 HOVER = 'textDocument/hover'
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client, 'b.ts', 'typescript')
     await open_doc(client, 'c.css', 'css')
     got = await ask(
@@ -49,5 +47,4 @@ async def main():
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -6,57 +6,42 @@ Tests three-server diagnostic streaming (no aggregation).
 
 import asyncio
 
-from test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, log, run_client, scaled_timeout
 
 
 async def main():
     """Test three-server diagnostics with tardy updates."""
 
-    client = await LspTestEndpoint.create()
     # Pin Ruff's rules: its defaults change between releases (0.17
     # dropped E703, the unnecessary semicolons counted below)
-    await client.initialize(
+    client = await LspTestEndpoint.start(
         rootUri='file:///tmp',
         initializationOptions={'settings': {'lint': {'select': ['E703']}}},
     )
 
     # Open documents with errors
     log("client", "Opening test1.py")
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': 'file:///tmp/test1.py',
-                'version': 1,
-                'languageId': 'python',
-                'text': '''\
+    await client.did_open(
+        'file:///tmp/test1.py',
+        '''\
 # This is a tset comment
 def foo(x: int) -> int:
     return x;
 
 foo("wrong");  # Type error: passing str to int
 ''',
-            }
-        },
     )
 
     log("client", "Opening test2.py")
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': 'file:///tmp/test2.py',
-                'version': 1,
-                'languageId': 'python',
-                'text': '''\
+    await client.did_open(
+        'file:///tmp/test2.py',
+        '''\
 # Speling mistake here
 def bar(s: str) -> str:
     return s.upper();
 
 bar(42);  # Type error: passing int to str
 ''',
-            }
-        },
     )
 
     # Diagnostics sources each file settles on
@@ -130,5 +115,4 @@ bar(42);  # Type error: passing int to str
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

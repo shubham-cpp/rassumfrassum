@@ -7,7 +7,7 @@ none (SPEC-crash-isolation §2 #8)."""
 import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/unreg.py'
 UNREG = 'client/unregisterCapability'
@@ -50,5 +50,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

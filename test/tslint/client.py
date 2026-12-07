@@ -3,11 +3,10 @@
 Test client for TypeScript preset with ESLint.
 """
 
-import asyncio
 import os
 from pathlib import Path
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 from rassumfrassum.json import write_message
 
@@ -52,17 +51,7 @@ async def main():
     file_uri = f"file://{file_path}"
 
     log(client.name, f"Opening {file_uri}")
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': file_uri,
-                'languageId': 'typescript',
-                'version': 1,
-                'text': file_content,
-            }
-        },
-    )
+    await client.did_open(file_uri, file_content, lang='typescript')
 
     # Request diagnostics (pull model)
     log(client.name, "Requesting diagnostics...")
@@ -120,5 +109,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

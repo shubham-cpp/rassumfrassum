@@ -8,7 +8,7 @@ aggregations, causing other files' diagnostics to be reset to empty.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, log, run_client, scaled_timeout
 
 
 async def main():
@@ -31,29 +31,15 @@ async def main():
     )
 
     # Open file A with a typo
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': 'file:///tmp/fileA.py',
-                'version': 0,
-                'languageId': 'python',
-                'text': '# comment with typo: speling\nBLA=str;\n',
-            }
-        },
+    await client.did_open(
+        'file:///tmp/fileA.py',
+        '# comment with typo: speling\nBLA=str;\n',
+        version=0,
     )
 
     # Open file B with a typo
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': 'file:///tmp/fileB.py',
-                'version': 0,
-                'languageId': 'python',
-                'text': '# comment with typo: speling\n',
-            }
-        },
+    await client.did_open(
+        'file:///tmp/fileB.py', '# comment with typo: speling\n', version=0
     )
 
     A = 'file:///tmp/fileA.py'
@@ -134,5 +120,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

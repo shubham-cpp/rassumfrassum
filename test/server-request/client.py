@@ -3,16 +3,13 @@
 Test client that handles server requests.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
     """Send a sequence of LSP messages and handle server requests."""
 
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # After initialized, we expect server requests for workspace/configuration
     # First, read both request IDs
@@ -34,5 +31,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

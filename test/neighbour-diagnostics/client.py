@@ -1,9 +1,7 @@
 #!/usr/bin/env python
 """Test streamed diagnostics for a changed document and its neighbour."""
 
-import asyncio
-
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 A = 'file:///tmp/a.py'
 B = 'file:///tmp/b.py'
@@ -24,20 +22,9 @@ async def reports(client, n):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     for uri in (A, B):
-        await client.notify(
-            'textDocument/didOpen',
-            {
-                'textDocument': {
-                    'uri': uri,
-                    'languageId': 'python',
-                    'version': 0,
-                    'text': '',
-                }
-            },
-        )
+        await client.did_open(uri, '', version=0)
     await reports(client, 4)
 
     await client.notify(
@@ -75,5 +62,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)
