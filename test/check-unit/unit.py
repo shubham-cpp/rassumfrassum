@@ -1,6 +1,7 @@
 """Unit tests for rass check's pure helpers."""
 
 import argparse
+import asyncio
 import json
 import os
 import tempfile
@@ -396,14 +397,21 @@ assert '    (whole): object (2 keys)\n' in _text, _text
 assert _text.count('editor: null') == 1, _text
 print('config asks: ok')
 
-# A preset's language_aliases reach the multiplexer, as with plain rass
-_opts, _ = parse_args(['--', 'x'])
-_sess = Session(
-    Report(_opts),
-    [ServerSpec(cmd=['x'], label='s1')],
-    LspLogic,
-    language_aliases={'jsx': 'javascriptreact'},
-)
-assert _sess.rass_opts().language_aliases == {'jsx': 'javascriptreact'}
-assert Session(Report(_opts), [], LspLogic).rass_opts().language_aliases == {}
+
+# A preset's language_aliases reach the multiplexer, as with plain rass.
+# Session makes StreamReaders, so build it inside a running loop (3.14+)
+async def _aliases() -> None:
+    opts, _ = parse_args(['--', 'x'])
+    sess = Session(
+        Report(opts),
+        [ServerSpec(cmd=['x'], label='s1')],
+        LspLogic,
+        language_aliases={'jsx': 'javascriptreact'},
+    )
+    assert sess.rass_opts().language_aliases == {'jsx': 'javascriptreact'}
+    bare = Session(Report(opts), [], LspLogic).rass_opts()
+    assert bare.language_aliases == {}
+
+
+asyncio.run(_aliases())
 print('language_aliases: ok')
