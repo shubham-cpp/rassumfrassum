@@ -4,7 +4,7 @@ clears it.  Nothing is left to clear for A should s1 die."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 A = 'file:///tmp/lsh/a.py'
 

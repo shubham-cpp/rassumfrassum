@@ -5,7 +5,7 @@ client, its diagnostics attributed (both modes)."""
 import asyncio
 import sys
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 STREAM = '--stream' in sys.argv
 A = 'file:///tmp/dndi/a.py'

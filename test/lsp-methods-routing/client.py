@@ -5,7 +5,7 @@ servers is one WorkspaceEdit."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 POS = {
     'textDocument': {'uri': 'file:///tmp/a.py'},

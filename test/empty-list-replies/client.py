@@ -3,7 +3,7 @@
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 DOC = {'textDocument': {'uri': 'file:///tmp/a.py'}}
 RANGE = {

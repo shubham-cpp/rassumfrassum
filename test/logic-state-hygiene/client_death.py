@@ -4,7 +4,7 @@ rass kept for s2 goes with it (SPEC-crash-isolation §2 #6)."""
 
 import asyncio
 
-from rassumfrassum.test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log
 
 A = 'file:///tmp/lsh/a.py'
 

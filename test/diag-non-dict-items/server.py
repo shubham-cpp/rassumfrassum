@@ -4,8 +4,9 @@ holding a non-object next to a real diagnostic without a source."""
 
 import argparse
 
+from test2 import make_diagnostic, run_toy_server
+
 from rassumfrassum.json import write_message_sync
-from rassumfrassum.test2 import make_diagnostic, run_toy_server
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', required=True)

@@ -2,7 +2,8 @@
 
 from types import SimpleNamespace
 
-from rassumfrassum import test2  # noqa: F401 (the scenarios' harness)
+import test2  # noqa: F401 (the scenarios' harness)
+
 from rassumfrassum.frassum import LspLogic, PayloadItem, Server
 from rassumfrassum.merge import MERGES, MergeCtx
 from rassumfrassum.routing import parse_routes, validate_routes

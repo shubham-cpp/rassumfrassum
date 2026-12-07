@@ -5,7 +5,7 @@ with resolve.  A resolve a server cannot do is an error."""
 
 import argparse
 
-from rassumfrassum.test2 import run_toy_server
+from test2 import run_toy_server
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--name', required=True)
