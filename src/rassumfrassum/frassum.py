@@ -71,6 +71,9 @@ from .util import (
     warn,
 )
 
+# The pre-merge.py name, which test/server-identity imports
+_add_source_attribution = add_source_attribution
+
 # Delays before re-pulling diagnostics a server cancelled (§7.2)
 RETRIGGER_DELAYS_S = (0.1, 0.2, 0.4)
 
