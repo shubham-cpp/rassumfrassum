@@ -194,7 +194,7 @@ Other unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[
 | codeLens, documentLink, foldingRange, linkedEditingRange, inlineCompletion | code-lens, document-links, folding, linked-editing, inline-completion | ONE | Merges are V1.1 (Out of Scope). | chosen verbatim |
 | prepareCallHierarchy, prepareTypeHierarchy | call-hierarchy, type-hierarchy (single) | ONE | | chosen verbatim |
 | `codeLens/resolve`, `documentLink/resolve`, `callHierarchy/*Calls`, `typeHierarchy/super|subtypes`, colorPresentation | — | PAIR → parent | Follow-ups reach the server that produced the item. | — |
-| documentColor | — (not routable, B-B2) | ONE | | chosen verbatim (`colorProvider` fix) |
+| documentColor | — (not routable, B-B2) | ONE | `EMPTY` `[]`, as for colorPresentation: their results are arrays, never null (amended 2026-12-07, B-4) | chosen verbatim (`colorProvider` fix) |
 | `completionItem/resolve`, `codeAction/resolve`, `inlayHint/resolve`, `workspaceSymbol/resolve` | — | ORIGIN | §7 | — |
 | `workspace/executeCommand` | — | CMD | §9 | union |
 | initialize, shutdown | — | ALL | §5 caps merge; shutdown reply is core-protocol's | — |

@@ -198,7 +198,7 @@ METHODS: dict[str, MethodSpec] = {
     TD + 'rangesFormatting': _row(
         S.PAIR, 'format', pair=TD + 'rangeFormatting', sub=('rangesSupport',)
     ),
-    TD + 'colorPresentation': _row(S.PAIR, pair=TD + 'documentColor'),
+    TD + 'colorPresentation': _row(S.PAIR, pair=TD + 'documentColor', empty=[]),
     'codeLens/resolve': _row(S.PAIR, pair=TD + 'codeLens'),
     'documentLink/resolve': _row(S.PAIR, pair=TD + 'documentLink'),
     # Follow-ups reach the server that produced the item
@@ -258,7 +258,7 @@ METHODS: dict[str, MethodSpec] = {
         S.ONE, 'type-hierarchy', cap='typeHierarchyProvider'
     ),
     # Not routable (B-B2); colorProvider from the chosen server
-    TD + 'documentColor': _row(S.ONE, cap='colorProvider'),
+    TD + 'documentColor': _row(S.ONE, cap='colorProvider', empty=[]),
     # Resolves: the item's origin (§7); pair is the parent method
     'completionItem/resolve': _row(S.ORIGIN, pair=TD + 'completion'),
     'codeAction/resolve': _row(S.ORIGIN, pair=TD + 'codeAction'),

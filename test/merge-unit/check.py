@@ -37,6 +37,8 @@ LIST_EMPTY = {
     'textDocument/references',
     'textDocument/inlayHint',
     'workspace/symbol',
+    'textDocument/documentColor',
+    'textDocument/colorPresentation',
 }
 for m, spec in METHODS.items():
     if m in LIST_EMPTY:
@@ -1299,8 +1301,8 @@ SPEC3 = {
     'callHierarchy/outgoingCalls': follow(T + 'prepareCallHierarchy'),
     'typeHierarchy/supertypes': follow(T + 'prepareTypeHierarchy'),
     'typeHierarchy/subtypes': follow(T + 'prepareTypeHierarchy'),
-    T + 'colorPresentation': follow(T + 'documentColor'),
-    T + 'documentColor': ms(O, cap='colorProvider', merge='first'),
+    T + 'colorPresentation': follow(T + 'documentColor', empty=[]),
+    T + 'documentColor': ms(O, cap='colorProvider', merge='first', empty=[]),
     'completionItem/resolve': ms(Strategy.ORIGIN, pair=T + 'completion'),
     'codeAction/resolve': ms(Strategy.ORIGIN, pair=T + 'codeAction'),
     'inlayHint/resolve': ms(Strategy.ORIGIN, pair=T + 'inlayHint'),
