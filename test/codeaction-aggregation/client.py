@@ -4,9 +4,7 @@ Test that textDocument/codeAction aggregates results from all servers
 with codeActionProvider capability.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
@@ -27,8 +25,9 @@ async def main():
         "Expected codeActionProvider to be present in merged capabilities"
     )
 
-    # Send textDocument/codeAction request
-    req_id = await client.request(
+    # Send textDocument/codeAction request.
+    # Expect aggregated code action response
+    response = await client.ask(
         'textDocument/codeAction',
         {
             'textDocument': {'uri': 'file:///test.py'},
@@ -39,9 +38,6 @@ async def main():
             'context': {'diagnostics': []},
         },
     )
-
-    # Expect aggregated code action response
-    response = await client.read_response(req_id)
     actions = response['result']
     log("client", f"Got {len(actions)} code actions")
 
@@ -70,5 +66,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -6,27 +6,21 @@ the Warning naming s2; a later hover works.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/crash.py'
 
 
 async def hover(client, pos):
-    req_id = await client.request('textDocument/hover', pos)
-    resp = await asyncio.wait_for(client.read_response(req_id), timeout=10)
+    resp = await client.ask('textDocument/hover', pos, timeout=10)
     assert resp.get('result'), resp
     return resp['result']
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
-    pos = {
-        'textDocument': {'uri': URI},
-        'position': {'line': 0, 'character': 0},
-    }
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI, 'x\n')
+    pos = at(URI)
     # Only s1 can have answered it
     await hover(client, pos)
     shown = await asyncio.wait_for(
@@ -40,5 +34,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -6,17 +6,14 @@ cd "$(dirname "$0")"
 . ../env.sh
 dir=$(mk_tmp)
 
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2
-    exit 77
-fi
+skip_on_windows
 
 # Run 2: a leftover child holds s1's stdout; the exit watcher sees it
 S1_ARGS="--crash-on textDocument/hover --hold-stdout" \
-    "$PYTHON" ../yoyo.py --expect-rass-rc 1 ./client.py --rass-- ./toys.py \
+    "$PYTHON" ../yoyo.py --expect-rass-rc 1 ./client.py --rass-- ../crash-secondary-keeps-session/toys.py \
     2>"$dir/stderr" || fail "session (--hold-stdout)"
 S1_ARGS="--crash-on textDocument/hover" S2_ARGS="--pid-file $dir/s2.pid" \
-    "$PYTHON" ../yoyo.py --expect-rass-rc 1 ./client.py --rass-- ./toys.py \
+    "$PYTHON" ../yoyo.py --expect-rass-rc 1 ./client.py --rass-- ../crash-secondary-keeps-session/toys.py \
     2>"$dir/stderr" || fail "session"
 grep -q "^rass: fatal: server 's1' exited with code 3" "$dir/stderr" ||
     fail "no fatal line for s1"

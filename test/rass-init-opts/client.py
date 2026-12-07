@@ -6,16 +6,15 @@ before forwarding, and that server-specific overlays (keyed by regex
 matching the executable name) are merged in for matching servers only.
 """
 
-import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
     client = await LspTestEndpoint.create()
 
-    req_id = await client.request(
+    await client.ask(
         'initialize',
         {
             'rootUri': f'file://{os.getcwd()}',
@@ -33,7 +32,6 @@ async def main():
             },
         },
     )
-    await client.read_response(req_id)
     await client.notify('initialized', {})
 
     # Collect both reports (order may vary)
@@ -61,5 +59,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

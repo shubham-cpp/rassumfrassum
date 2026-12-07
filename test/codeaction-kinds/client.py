@@ -6,15 +6,10 @@ keeps its quickfix (also as the single responder); kept actions carry
 `$rass` tokens, dropped ones are never stashed, resolve reaches the
 originator; advertised codeActionKinds are filtered."""
 
-import asyncio
 import os
-import sys
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), '..', 'route-named-format')
-)
 from routekit import R0, URI, ask, methods, open_doc
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 CA = 'textDocument/codeAction'
 MODE = os.environ.get('ROUTE_MODE', 'full')
@@ -112,5 +107,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

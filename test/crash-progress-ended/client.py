@@ -5,7 +5,7 @@ token it saw in s2's begin (SPEC-crash-isolation §2 #9)."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/progress.py'
 
@@ -19,8 +19,7 @@ async def answer_creates(client, n):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await client.notify('test/progressBegin', {})
     await answer_creates(client, 2)
     begins = {}
@@ -31,8 +30,7 @@ async def main():
         begins[p['value']['title']] = p['token']
     await client.notify('test/progressCreate', {})
     await answer_creates(client, 2)
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     await client.notify('textDocument/didSave', {'textDocument': {'uri': URI}})
     end = await asyncio.wait_for(
         client.read_notification('$/progress'), timeout=10
@@ -51,5 +49,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

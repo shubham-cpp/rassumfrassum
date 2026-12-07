@@ -4,10 +4,9 @@ semanticTokens/* reach the owner fixed at initialize, whose legend is
 advertised; no owner among the candidates gives null (SPEC-RA §3).
 """
 
-import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 MODE = os.environ['MODE']
 TD = 'textDocument/semanticTokens/'
@@ -19,7 +18,7 @@ RANGE = {
 
 async def ask(client, method, name='a.py', **extra):
     params = {'textDocument': {'uri': f'file:///tmp/{name}'}, **extra}
-    got = await client.read_response(await client.request(method, params))
+    got = await client.ask(method, params)
     assert 'error' not in got, got
     return got['result']
 
@@ -47,5 +46,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

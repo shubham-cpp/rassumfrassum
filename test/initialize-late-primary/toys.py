@@ -5,13 +5,10 @@ where the servers write their pids."""
 import os
 import sys
 
+from presetkit import scenario_file
+
 PY = sys.executable
-SERVER = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    '..',
-    'hung-server-does-not-block',
-    'server.py',
-)
+SERVER = scenario_file('toy.py')
 
 
 def server(name, delay):

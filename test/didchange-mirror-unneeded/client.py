@@ -4,10 +4,9 @@ positions) is dropped with a warning when a server needs the mirror
 (--full s2 is full-sync), and goes through verbatim when none does:
 the mirror isn't kept then."""
 
-import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 FULL = '--full' in sys.argv
 A = 'file:///tmp/dcmu/a.py'
@@ -22,20 +21,12 @@ GOOD = {
 
 
 async def change(client, version, change):
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': A, 'version': version},
-            'contentChanges': [change],
-        },
-    )
+    await client.did_change(A, version, change)
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    doc = {'uri': A, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    client = await LspTestEndpoint.start()
+    await client.did_open(A, 'x\n')
     await change(client, 2, BAD)
     await change(client, 3, GOOD)
     got = {}
@@ -52,5 +43,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -10,7 +10,7 @@ The servers report their mirrors and objections on didSave.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/test.md'
 OPEN = 'line0\nline1\nline2\n'
@@ -46,40 +46,26 @@ async def main():
         f"Expected Incremental (change=2), got: {sync}"
     )
 
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'markdown',
-                'version': 1,
-                'text': OPEN,
-            }
-        },
-    )
+    await client.did_open(URI, OPEN, lang='markdown')
 
     # Two forward-sequential ranged changes (as an incremental client
     # would send)
-    await client.notify(
-        'textDocument/didChange',
+    await client.did_change(
+        URI,
+        2,
         {
-            'textDocument': {'uri': URI, 'version': 2},
-            'contentChanges': [
-                {
-                    'range': {
-                        'start': {'line': 1, 'character': 0},
-                        'end': {'line': 1, 'character': 5},
-                    },
-                    'text': 'line1X',
-                },
-                {
-                    'range': {
-                        'start': {'line': 2, 'character': 5},
-                        'end': {'line': 2, 'character': 5},
-                    },
-                    'text': '!',
-                },
-            ],
+            'range': {
+                'start': {'line': 1, 'character': 0},
+                'end': {'line': 1, 'character': 5},
+            },
+            'text': 'line1X',
+        },
+        {
+            'range': {
+                'start': {'line': 2, 'character': 5},
+                'end': {'line': 2, 'character': 5},
+            },
+            'text': '!',
         },
     )
     await client.notify(
@@ -93,13 +79,7 @@ async def main():
 
     # Range-less "resync" change: forwarded verbatim to s1, but rass
     # must reopen the document for 'Ruby LSP'
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': URI, 'version': 3},
-            'contentChanges': [{'text': RESYNC}],
-        },
-    )
+    await client.did_change(URI, 3, RESYNC)
     await client.notify(
         'textDocument/didSave',
         {
@@ -115,5 +95,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

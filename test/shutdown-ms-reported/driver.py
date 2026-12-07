@@ -24,7 +24,7 @@ class RecordingLogic(LspLogic):
 
 
 def spec(label: str, *extra: str) -> ServerSpec:
-    server = os.path.join(here, 'server.py')
+    server = os.path.join(here, '..', 'lifecycle-shutdown-exit', 'server.py')
     return ServerSpec(
         label=label, cmd=(sys.executable, server, '--name', label, *extra)
     )
@@ -42,8 +42,7 @@ async def session() -> tuple[int, dict]:
         )
     )
     await client.initialize()
-    req_id = await client.request('shutdown')
-    reply = await client.read_response(req_id)
+    reply = await client.ask('shutdown')
     await client.notify('exit', {})
     return await asyncio.wait_for(rass, 20), reply
 

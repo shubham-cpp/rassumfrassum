@@ -4,12 +4,6 @@ TypeScriptLogic.  The spec example's `eslint` is this preset's label
 for vscode-eslint-language-server (a list entry's label is its
 basename)."""
 
-import os
-import sys
-
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), '..', 'route-named-format')
-)
 from routekit import toy
 
 from rassumfrassum.presets import tslint

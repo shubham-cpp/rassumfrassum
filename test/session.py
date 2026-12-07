@@ -1,12 +1,10 @@
 #!/usr/bin/env python
-"""
-A stderr line longer than the asyncio reader limit does not stop rass
-forwarding (and draining) the rest of the server's stderr.
-"""
+"""A client session that only starts and ends: initialize (answered
+within 10 s), then shutdown and exit."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
@@ -16,5 +14,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

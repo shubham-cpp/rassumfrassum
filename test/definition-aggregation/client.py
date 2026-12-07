@@ -4,9 +4,7 @@ Test that textDocument/definition aggregates results from servers
 with definitionProvider capability.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def main():
@@ -27,15 +25,9 @@ async def main():
         "Expected definitionProvider to be present in merged capabilities"
     )
 
-    req_id = await client.request(
-        'textDocument/definition',
-        {
-            'textDocument': {'uri': 'file:///test.py'},
-            'position': {'line': 101, 'character': 5},
-        },
+    response = await client.ask(
+        'textDocument/definition', at('file:///test.py', 101, 5)
     )
-
-    response = await client.read_response(req_id)
     definitions = response['result']
     log("client", f"Got {len(definitions)} definitions")
 
@@ -71,5 +63,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

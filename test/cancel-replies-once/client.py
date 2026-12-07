@@ -21,8 +21,10 @@ import sys
 
 from test2 import (
     LspTestEndpoint,
+    at,
     log,
     read_record,
+    run_client,
     scaled_timeout,
 )
 
@@ -41,10 +43,7 @@ def saw_cancel(rec_path: str, req_id: int) -> bool:
 async def read_only_part(client: LspTestEndpoint, rec_dir: str) -> None:
     req_id = await client.request(
         'textDocument/definition',
-        {
-            'textDocument': {'uri': 'file:///tmp/x.py'},
-            'position': {'line': 0, 'character': 0},
-        },
+        at('file:///tmp/x.py'),
     )
     # s1 answers at once: let its reply reach rass
     await asyncio.sleep(scaled_timeout(0.3))
@@ -96,13 +95,11 @@ async def fallback_part(client: LspTestEndpoint) -> None:
 
 async def main() -> None:
     rec_dir = sys.argv[1]
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await read_only_part(client, rec_dir)
     await non_idempotent_part(client)
     await fallback_part(client)
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

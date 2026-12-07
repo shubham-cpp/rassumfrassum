@@ -1,14 +1,9 @@
 #!/usr/bin/env python
 """Toy server whose hover names it."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server, toy_options
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1')
 
 run_toy_server(
     name=args.name,

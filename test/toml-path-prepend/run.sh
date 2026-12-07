@@ -14,7 +14,7 @@ mkdir -p "$bin"
 # The toy server, under a name that exists only in $bin
 cat > "$bin/rass-prepend-toy" <<EOT
 #!/bin/sh
-exec "$PYTHON" "$PWD/server.py" "\$@"
+exec "$PYTHON" "$PWD/../toml-kate-shaped/server.py" "\$@"
 EOT
 chmod +x "$bin/rass-prepend-toy"
 command -v rass-prepend-toy && { echo "FAIL: toy already on PATH"; exit 1; }

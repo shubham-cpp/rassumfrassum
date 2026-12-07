@@ -2,28 +2,19 @@
 """Server for diag-non-dict-items: on didOpen it publishes a list
 holding a non-object next to a real diagnostic without a source."""
 
-import argparse
+from test2 import make_diagnostic, notify_sync, run_toy_server, toy_args
 
-from test2 import make_diagnostic, run_toy_server
-
-from rassumfrassum.json import write_message_sync
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 
 
 def did_open(params):
     diag = make_diagnostic(0, 0, 1, 1, 'real')
-    write_message_sync(
+    notify_sync(
+        'textDocument/publishDiagnostics',
         {
-            'jsonrpc': '2.0',
-            'method': 'textDocument/publishDiagnostics',
-            'params': {
-                'uri': params['textDocument']['uri'],
-                'diagnostics': ['junk', diag],
-            },
-        }
+            'uri': params['textDocument']['uri'],
+            'diagnostics': ['junk', diag],
+        },
     )
 
 

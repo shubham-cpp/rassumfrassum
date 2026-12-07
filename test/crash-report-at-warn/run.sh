@@ -2,19 +2,15 @@
 # A server death at --log-level warn shows an E line with the label,
 # exit code, uptime and stderr tail, then one fatal line (SPEC-logging §5).
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
 
 # Same limitation as server-crash
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2
-    exit 77
-fi
+skip_on_windows
 
 TMP=$(mk_tmp)
 fail() { echo "FAIL: $*"; cat "$TMP/err"; exit 1; }
 
-"$PY" ../yoyo.py --expect-rass-rc 1 ./client.py --rass-- ./toys.py \
+"$PYTHON" ../yoyo.py --expect-rass-rc 1 ../server-crash/client_eof.py --rass-- ./toys.py \
     --log-level warn 2>"$TMP/err" || fail "session"
 
 # The report: an E line naming s1 and 101, the panic in its tail

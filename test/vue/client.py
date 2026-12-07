@@ -9,12 +9,11 @@ notifications to a typescript-language-server: it blocks right after
 simply getting answers out of it is proof that the brokering works.
 """
 
-import asyncio
 import json
 import os
 from pathlib import Path
 
-from test2 import LspTestEndpoint, log, scaled_timeout
+from test2 import LspTestEndpoint, at, log, run_client, scaled_timeout
 
 
 async def pump_until_response(client: LspTestEndpoint, req_id: int):
@@ -85,17 +84,7 @@ async def main():
     file_uri = f"file://{file_path}"
 
     log(client.name, f"Opening {file_uri}")
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': file_uri,
-                'languageId': 'vue',
-                'version': 1,
-                'text': file_content,
-            }
-        },
-    )
+    await client.did_open(file_uri, file_content, lang='vue')
 
     # vue-language-server v3 won't answer this (or anything) unless
     # its tsserver/request dance succeeded.
@@ -116,10 +105,7 @@ async def main():
     log(client.name, "Requesting hover over 'greeting'...")
     req_id = await client.request(
         'textDocument/hover',
-        {
-            'textDocument': {'uri': file_uri},
-            'position': {'line': 1, 'character': 8},
-        },
+        at(file_uri, 1, 8),
     )
     response = await pump_until_response(client, req_id)
     contents = json.dumps(response.get('result') or {})
@@ -133,5 +119,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -3,14 +3,9 @@
 previousResultId it got.  --flaky: the first pull errors and the
 third says 'unchanged' whatever it was sent."""
 
-import argparse
+from test2 import make_diagnostic, run_toy_server, toy_args
 
-from test2 import make_diagnostic, run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--flaky', action='store_true')
-args = parser.parse_args()
+args = toy_args(flaky=True)
 pulls = 0
 
 

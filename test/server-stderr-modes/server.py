@@ -7,17 +7,11 @@
     undrained pipe blocks the server before it answers initialize.
 """
 
-import argparse
 import sys
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = toy_options(argparse.ArgumentParser())
-parser.add_argument('--name', required=True)
-parser.add_argument('--long', type=int, default=0)
-parser.add_argument('--mark', default=None)
-parser.add_argument('--spew', type=int, default=0)
-args = parser.parse_args()
+args = toy_args(long=0, mark={'default': None}, spew=0)
 
 if args.long:
     sys.stderr.write('LONG' + 'x' * (args.long - 4) + '\n')

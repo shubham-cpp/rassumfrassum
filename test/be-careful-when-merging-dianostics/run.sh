@@ -4,12 +4,7 @@ cd "$(dirname "$0")"
 . ../env.sh
 
 # Check if required servers are available
-if ! command -v basedpyright-langserver >/dev/null 2>&1 || \
-   ! command -v ruff >/dev/null 2>&1 || \
-   ! command -v codebook-lsp >/dev/null 2>&1; then
-    echo "Required LSP servers not found, skipping test" >&2
-    exit 77
-fi
+need basedpyright-langserver ruff codebook-lsp
 
 "$PYTHON" ../yoyo.py ./client.py --rass-- \
     -- basedpyright-langserver --stdio \

@@ -4,24 +4,23 @@ naming s2 (SPEC-crash-isolation §2 #7)."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/cmd.py'
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI, 'x\n')
     await client.notify('textDocument/didSave', {'textDocument': {'uri': URI}})
     await asyncio.wait_for(
         client.read_notification('window/logMessage'), timeout=10
     )
-    req = await client.request(
-        'workspace/executeCommand', {'command': 'x.fix', 'arguments': []}
+    got = await client.ask(
+        'workspace/executeCommand',
+        {'command': 'x.fix', 'arguments': []},
+        timeout=10,
     )
-    got = await asyncio.wait_for(client.read_response(req), timeout=10)
     err = got.get('error') or {}
     assert err.get('code') == -32803, got
     assert 's2' in err.get('message', ''), got
@@ -29,5 +28,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

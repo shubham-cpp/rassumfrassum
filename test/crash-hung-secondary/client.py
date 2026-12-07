@@ -8,7 +8,7 @@ import contextlib
 import os
 import pathlib
 
-from test2 import LspTestEndpoint, log, pid_alive
+from test2 import LspTestEndpoint, at, log, pid_alive, run_client
 
 URI = 'file:///tmp/rass-hung/a.py'
 CHUNK = 'x' * (64 * 1024)
@@ -22,21 +22,13 @@ REAP_WAIT = 1.5 * SCALE
 async def flood(client):
     with contextlib.suppress(OSError, ConnectionError):
         for v in range(2, 2 + TOTAL // len(CHUNK)):
-            await client.notify(
-                'textDocument/didChange',
-                {
-                    'textDocument': {'uri': URI, 'version': v},
-                    'contentChanges': [{'text': CHUNK}],
-                },
-            )
+            await client.did_change(URI, v, CHUNK)
     log('client', 'flood done')
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': ''}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI)
     task = asyncio.create_task(flood(client))
     shown = await asyncio.wait_for(
         client.read_notification('window/showMessage'), timeout=TIMEOUT
@@ -45,12 +37,8 @@ async def main():
     msg = shown['message']
     assert msg.startswith('[rass] s2 stopped (hung'), shown
     await asyncio.wait_for(task, timeout=TIMEOUT)
-    pos = {
-        'textDocument': {'uri': URI},
-        'position': {'line': 0, 'character': 0},
-    }
-    req_id = await client.request('textDocument/hover', pos)
-    hover = await asyncio.wait_for(client.read_response(req_id), timeout=10)
+    pos = at(URI)
+    hover = await client.ask('textDocument/hover', pos, timeout=10)
     assert hover.get('result'), hover
     await asyncio.sleep(REAP_WAIT)
     d = os.environ['RASS_TEST_DIR']
@@ -60,5 +48,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

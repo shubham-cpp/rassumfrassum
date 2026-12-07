@@ -2,14 +2,9 @@
 """Server for resolve-routing-generalized: completion items with every
 kind of `data`; resolve says who got what."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--no-resolve', action='store_true')
-args = parser.parse_args()
+args = toy_args(no_resolve=True)
 NAME = args.name
 ABSENT = 'ABSENT'
 DATAS = {'int': 7, 'str': 'x', 'dict': {'k': NAME}, 'none': ABSENT}

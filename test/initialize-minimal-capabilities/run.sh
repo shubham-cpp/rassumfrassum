@@ -4,4 +4,4 @@ cd "$(dirname "$0")"
 . ../env.sh
 
 "$PYTHON" ../yoyo.py ./client.py --rass-- \
-    -- "$PYTHON" ./server.py --name s1
+    -- "$PYTHON" ../toy.py --name s1

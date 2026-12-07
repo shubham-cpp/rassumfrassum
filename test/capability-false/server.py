@@ -5,14 +5,11 @@ s1 advertises renameProvider and definitionProvider as false; its
 handlers exit the process, so a misrouted request kills it.
 """
 
-import argparse
 import os
 
-from test2 import run_toy_server
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 
 URI = 'file:///tmp/capfalse.py'
 

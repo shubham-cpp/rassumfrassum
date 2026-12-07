@@ -1,9 +1,7 @@
 #!/usr/bin/env python
 """A resolve its owner cannot do, or answers null, echoes the item."""
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 RANGE = {
     'start': {'line': 0, 'character': 0},
@@ -12,14 +10,13 @@ RANGE = {
 
 
 async def ask(client, method, params):
-    msg = await client.read_response(await client.request(method, params))
+    msg = await client.ask(method, params)
     assert 'error' not in msg, msg
     return msg['result']
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # codeLens is s1's, which cannot resolve: the lens comes back
     lens = {'range': RANGE, 'data': 7}
@@ -39,5 +36,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

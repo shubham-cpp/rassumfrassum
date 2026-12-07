@@ -4,21 +4,15 @@ once, by the miss rule (SPEC-crash-isolation §2 #6, SPEC-RA §7)."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/stash.py'
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
-    req = await client.request(
-        'textDocument/completion',
-        {'textDocument': {'uri': URI}, 'position': {'line': 0, 'character': 0}},
-    )
-    got = await asyncio.wait_for(client.read_response(req), timeout=10)
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI, 'x\n')
+    got = await client.ask('textDocument/completion', at(URI), timeout=10)
     result = got['result']
     items = result['items'] if isinstance(result, dict) else result
     item = next(i for i in items if i['label'] == 's2 item')
@@ -27,13 +21,11 @@ async def main():
         client.read_notification('window/logMessage'), timeout=10
     )
     client.drain_inbox()
-    req = await client.request('completionItem/resolve', item)
-    got = await asyncio.wait_for(client.read_response(req), timeout=10)
+    got = await client.ask('completionItem/resolve', item, timeout=10)
     assert 'result' in got, got
     await client.assert_no_message_pending(0.5)
     log('client', f"resolve of s2's item answered once: {got['result']}")
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

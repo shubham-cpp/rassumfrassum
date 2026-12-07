@@ -3,21 +3,20 @@
 gets -32803 naming s1 at the request deadline.  The client then just
 closes its end."""
 
-import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 BOUND_S = int(sys.argv[1]) / 1000
 
 
 async def main():
     client = await LspTestEndpoint.create()
-    req = await client.request(
+    resp = await client.ask(
         'initialize',
         {'processId': None, 'rootUri': None, 'capabilities': {}},
+        timeout=BOUND_S,
     )
-    resp = await asyncio.wait_for(client.read_response(req), BOUND_S)
     err = resp.get('error') or {}
     assert err.get('code') == -32803, resp
     assert err.get('message') == '[rass] no reply from s1', resp
@@ -25,5 +24,4 @@ async def main():
     client.writer.close()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

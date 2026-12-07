@@ -11,7 +11,7 @@ keeps serving.
 import asyncio
 import json
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 def frame(obj) -> bytes:
@@ -20,25 +20,12 @@ def frame(obj) -> bytes:
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': 'file:///a.py',
-                'languageId': 'python',
-                'version': 1,
-                'text': '',
-            }
-        },
-    )
-    doc = {
-        'textDocument': {'uri': 'file:///a.py'},
-        'position': {'line': 0, 'character': 0},
-    }
-    req = await client.request('textDocument/completion', doc)
-    item = (await client.read_response(req))['result']['items'][0]
+    client = await LspTestEndpoint.start()
+    await client.did_open('file:///a.py')
+    doc = at('file:///a.py')
+    item = (await client.ask('textDocument/completion', doc))['result'][
+        'items'
+    ][0]
     assert item.get('data') == {'$rass': 1}, item  # rass wrapped it
 
     # The resolve and its cancel arrive in one write.
@@ -62,12 +49,10 @@ async def main():
     await client.assert_no_message_pending(1.0)
 
     # rass still serves: an uncancelled resolve is echoed
-    req = await client.request('completionItem/resolve', item)
-    resp = await asyncio.wait_for(client.read_response(req), timeout=5)
+    resp = await client.ask('completionItem/resolve', item, timeout=5)
     assert resp.get('result', {}).get('detail') == 'from s1', resp
     log('client', 'second resolve echoed')
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

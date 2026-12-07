@@ -3,7 +3,7 @@
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 from rassumfrassum.json import read_message
 
@@ -14,11 +14,9 @@ async def until_eof(client: LspTestEndpoint) -> None:
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await asyncio.wait_for(until_eof(client), timeout=10)
     log('client', 'Got EOF')
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

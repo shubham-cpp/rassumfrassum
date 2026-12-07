@@ -2,17 +2,14 @@
 """formatting and rangeFormatting come from s3; the advertised
 documentFormattingProvider is s3's object."""
 
-import asyncio
-
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 URI = 'file:///tmp/route-named-format.py'
 R0 = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 1}}
 
 
 async def ask(client, method, params):
-    req_id = await client.request(method, params)
-    resp = await asyncio.wait_for(client.read_response(req_id), 5)
+    resp = await client.ask(method, params, timeout=5)
     assert 'error' not in resp, resp
     return resp['result']
 
@@ -25,8 +22,7 @@ async def main():
     assert caps['documentRangeFormattingProvider'] == {'rangesSupport': True}, (
         caps
     )
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     td = {
         'textDocument': {'uri': URI},
         'options': {'tabSize': 4, 'insertSpaces': True},
@@ -38,5 +34,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -3,28 +3,22 @@
 stops that server's reader: the message is dropped, a reply's client
 request gets -32603 at once, and later requests are answered."""
 
-import asyncio
 import os
 import time
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
-POS = {
-    'textDocument': {'uri': 'file:///tmp/rass-boom/a.py'},
-    'position': {'line': 0, 'character': 0},
-}
+POS = at('file:///tmp/rass-boom/a.py')
 REPLY_S = int(os.environ['REPLY_MS']) / 1000
 
 
 async def hover_answered(client):
-    req = await client.request('textDocument/hover', POS)
-    resp = await asyncio.wait_for(client.read_response(req), 30)
+    resp = await client.ask('textDocument/hover', POS, timeout=30)
     assert resp.get('result', {}).get('contents'), resp
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # Notification case: s1 sends 'boom', the hook raises
     await client.notify('test/sendBoom', {})
@@ -43,8 +37,7 @@ async def main():
 
     # Response case (E-24): the hook raises on s1's definition reply
     t0 = time.monotonic()
-    req = await client.request('textDocument/definition', POS)
-    resp = await asyncio.wait_for(client.read_response(req), 30)
+    resp = await client.ask('textDocument/definition', POS, timeout=30)
     took = time.monotonic() - t0
     assert resp.get('error', {}).get('code') == -32603, resp
     assert took < REPLY_S, f'-32603 took {took:.2f}s'
@@ -53,5 +46,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

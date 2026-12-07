@@ -4,15 +4,11 @@
 incomplete list.  Resolve reports the data it got in `detail` and
 the keys it got in `seen`.  --own adds an item with its own data."""
 
-import argparse
 import json
 
-from test2 import run_toy_server
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--own', action='store_true')
-args = parser.parse_args()
+args = toy_args(own=True)
 S1 = args.name == 's1'
 R = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 2}}
 

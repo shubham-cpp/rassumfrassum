@@ -3,16 +3,6 @@
 an untracked node_modules URI skips the server excluding it; the
 forwarded languageId is never rewritten (SPEC-doc-filters §1, §2, §4)."""
 
-import asyncio
-import os
-import sys
-
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), '..', 'doc-filter-routing'
-    ),
-)
 from dfkit import (
     R0,
     ask,
@@ -23,7 +13,7 @@ from dfkit import (
     shutdown,
     uri,
 )
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 ALL = ('ts', 'toml', 'untitled', 'files', 'star', 'py')
 UNTITLED = 'untitled:Untitled-1'
@@ -40,11 +30,9 @@ DOCS = {
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     for u, (lang, _) in DOCS.items():
-        doc = {'uri': u, 'languageId': lang, 'version': 1, 'text': 'x\n'}
-        await client.notify('textDocument/didOpen', {'textDocument': doc})
+        await client.did_open(u, 'x\n', lang=lang)
     # A definition peek: hover on a node_modules URI never opened
     peek = uri('a/node_modules/d/y.ts')
     pos = {'textDocument': {'uri': peek}, 'position': R0['start']}
@@ -74,5 +62,4 @@ async def main():
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

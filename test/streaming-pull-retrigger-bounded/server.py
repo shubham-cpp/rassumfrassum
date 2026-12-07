@@ -8,16 +8,11 @@
   rf-true   -32803, data: {retriggerRequest: true}
   sentinel  succeed; a client's pull (int id) is answered 500 ms late"""
 
-import argparse
 import asyncio
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-parser.add_argument('--mode', required=True)
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1', mode={'required': True})
 
 ERRORS = {
     'nodata': {'code': -32802, 'message': 'cancelled'},

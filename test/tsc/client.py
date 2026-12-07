@@ -4,7 +4,7 @@
 import asyncio
 from pathlib import Path
 
-from test2 import LspTestEndpoint, scaled_timeout
+from test2 import LspTestEndpoint, run_client, scaled_timeout
 
 
 async def read_report(client, uri):
@@ -27,7 +27,7 @@ async def main():
     document = project / 'main.ts'
     uri = document.as_uri()
 
-    req_id = await client.request(
+    response = await client.ask(
         'initialize',
         {
             'processId': None,
@@ -38,24 +38,13 @@ async def main():
             },
         },
     )
-    response = await client.read_response(req_id)
     assert 'error' not in response, response
     assert response['result']['capabilities'], response
     await client.notify('initialized', {})
 
     # The first internal pull has no previousResultId. Sending null
     # instead of omitting it makes tsc reject the request.
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': uri,
-                'languageId': 'typescript',
-                'version': 1,
-                'text': document.read_text(),
-            },
-        },
-    )
+    await client.did_open(uri, document.read_text(), lang='typescript')
     report = await asyncio.wait_for(
         read_report(client, uri), scaled_timeout(10)
     )
@@ -68,13 +57,7 @@ async def main():
     assert diagnostics[0]['severity'] == 1, diagnostics
 
     # Fix the error in memory and check that subsequent pulls still work.
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': uri, 'version': 2},
-            'contentChanges': [{'text': 'const value: number = 42;\n'}],
-        },
-    )
+    await client.did_change(uri, 2, 'const value: number = 42;\n')
     updated = await asyncio.wait_for(
         read_report(client, uri), scaled_timeout(10)
     )
@@ -87,5 +70,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -1,17 +1,11 @@
 #!/usr/bin/env python
-"""Server for too-late-diagnostics-from-s1 test"""
+"""Server for drop-tardy-notification and late-diagnostics-from-s2"""
 
-import argparse
 import time
 
-from test2 import make_diagnostic, run_toy_server
+from test2 import make_diagnostic, notify_sync, run_toy_server, toy_args
 
-from rassumfrassum.json import write_message_sync
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--delay-diagnostics', type=int, default=0)
-args = parser.parse_args()
+args = toy_args(delay_diagnostics=0)
 
 
 def handle_didopen(params):
@@ -19,32 +13,29 @@ def handle_didopen(params):
     uri = text_doc.get('uri', 'file:///unknown')
     if args.delay_diagnostics > 0:
         time.sleep(args.delay_diagnostics / 1000.0)
-    write_message_sync(
+    notify_sync(
+        'textDocument/publishDiagnostics',
         {
-            'jsonrpc': '2.0',
-            'method': 'textDocument/publishDiagnostics',
-            'params': {
-                'uri': uri,
-                'diagnostics': [
-                    make_diagnostic(
-                        0,
-                        0,
-                        5,
-                        1,
-                        f'An example error from {args.name}',
-                        args.name,
-                    ),
-                    make_diagnostic(
-                        0,
-                        7,
-                        12,
-                        2,
-                        f'An example warning from {args.name}',
-                        args.name,
-                    ),
-                ],
-            },
-        }
+            'uri': uri,
+            'diagnostics': [
+                make_diagnostic(
+                    0,
+                    0,
+                    5,
+                    1,
+                    f'An example error from {args.name}',
+                    args.name,
+                ),
+                make_diagnostic(
+                    0,
+                    7,
+                    12,
+                    2,
+                    f'An example warning from {args.name}',
+                    args.name,
+                ),
+            ],
+        },
     )
 
 

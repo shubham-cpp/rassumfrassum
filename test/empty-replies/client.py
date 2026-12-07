@@ -5,10 +5,9 @@ No target, or only empty answers, gives exactly EMPTY[method]
 where the method has a non-null EMPTY.
 """
 
-import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/a.py'
 DOC = {'textDocument': {'uri': URI}}
@@ -34,26 +33,14 @@ WANT = {
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': 'x = 1\n',
-            }
-        },
-    )
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI, 'x = 1\n')
     for method, (params, want) in WANT.items():
-        got = await client.read_response(await client.request(method, params))
+        got = await client.ask(method, params)
         assert 'error' not in got, (method, got)
         assert got['result'] == want, (method, got)
     log('client', f'{os.environ["MODE"]}: EMPTY rows')
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

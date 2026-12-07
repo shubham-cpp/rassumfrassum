@@ -13,21 +13,15 @@ check them.  (A server that exits on a failed check doesn't reliably
 make run.sh fail.)
 """
 
-import argparse
+from test2 import notify_sync, run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-from rassumfrassum.json import write_message_sync
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument(
-    '--text-document-sync',
-    type=int,
-    default=2,
-    help='textDocumentSync kind: 1=Full, 2=Incremental',
+args = toy_args(
+    text_document_sync={
+        'type': int,
+        'default': 2,
+        'help': 'textDocumentSync kind: 1=Full, 2=Incremental',
+    }
 )
-args = parser.parse_args()
 
 sync_kind = args.text_document_sync
 state = {'doc': '', 'errors': [], 'opens': 0, 'rangeless': 0}
@@ -75,13 +69,7 @@ def did_change(params):
 
 
 def did_save(params):
-    write_message_sync(
-        {
-            'jsonrpc': '2.0',
-            'method': 'rass-test/docState',
-            'params': {'server': args.name, **state},
-        }
-    )
+    notify_sync('rass-test/docState', {'server': args.name, **state})
 
 
 run_toy_server(

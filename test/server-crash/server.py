@@ -1,20 +1,17 @@
 #!/usr/bin/env python
 """Server for server-crash test"""
 
-import argparse
 import sys
 
-from test2 import log, run_toy_server
+from test2 import log, run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--crash-after-init', action='store_true')
-parser.add_argument(
-    '--truncate',
-    action='store_true',
-    help='before crashing, write a frame cut short in its body',
+args = toy_args(
+    crash_after_init=True,
+    truncate={
+        'action': 'store_true',
+        'help': 'before crashing, write a frame cut short in its body',
+    },
 )
-args = parser.parse_args()
 
 
 def handle_initialized(params):

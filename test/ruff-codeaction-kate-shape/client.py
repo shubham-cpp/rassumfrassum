@@ -6,26 +6,17 @@ when it echoes the diagnostic; rass restores it by fingerprint.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 ROOT = '/tmp/rass-ruff-kate'
 URI = f'file://{ROOT}/hello.py'
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize(capabilities={}, rootUri=f'file://{ROOT}')
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'version': 1,
-                'languageId': 'python',
-                'text': 'import os\n',
-            }
-        },
+    client = await LspTestEndpoint.start(
+        capabilities={}, rootUri=f'file://{ROOT}'
     )
+    await client.did_open(URI, 'import os\n')
     f401 = None
     while f401 is None:
         note = await asyncio.wait_for(
@@ -41,15 +32,15 @@ async def main():
         if k in f401
     }
     kate['code'] = str(f401['code'])
-    req_id = await client.request(
+    resp = await client.ask(
         'textDocument/codeAction',
         {
             'textDocument': {'uri': URI},
             'range': f401['range'],
             'context': {'diagnostics': [kate]},
         },
+        timeout=20,
     )
-    resp = await asyncio.wait_for(client.read_response(req_id), 20)
     titles = [a.get('title') for a in resp['result'] or []]
     log(client.name, f'offered {titles}')
     fix = 'Ruff (F401): Remove unused import'
@@ -57,5 +48,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

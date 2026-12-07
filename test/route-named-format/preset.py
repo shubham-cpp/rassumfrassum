@@ -2,7 +2,8 @@
 
 import json
 import os
-import sys
+
+from presetkit import toy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REC = os.environ['ROUTE_REC']
@@ -18,19 +19,14 @@ S3 = {
 
 
 def _toy(label, caps):
-    return {
-        'name': label,
-        'cmd': [
-            sys.executable,
-            os.path.join(HERE, 'server.py'),
-            '--name',
-            label,
-            '--caps',
-            json.dumps(caps),
-            '--record',
-            os.path.join(REC, f'{label}.jsonl'),
-        ],
-    }
+    return toy(
+        label,
+        os.path.join(HERE, 'server.py'),
+        '--caps',
+        json.dumps(caps),
+        '--record',
+        os.path.join(REC, f'{label}.jsonl'),
+    )
 
 
 def servers():

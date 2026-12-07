@@ -1,9 +1,7 @@
 #!/usr/bin/env python
 """documentColor and colorPresentation: [] for no answer, never null."""
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 DOC = {'textDocument': {'uri': 'file:///tmp/a.py'}}
 RANGE = {
@@ -14,14 +12,13 @@ COLOR = {'red': 1, 'green': 0, 'blue': 0, 'alpha': 1}
 
 
 async def ask(client, method, params):
-    msg = await client.read_response(await client.request(method, params))
+    msg = await client.ask(method, params)
     assert 'error' not in msg, msg
     return msg['result']
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     got = await ask(client, 'textDocument/documentColor', DOC)
     assert got == [], got
     got = await ask(
@@ -34,5 +31,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

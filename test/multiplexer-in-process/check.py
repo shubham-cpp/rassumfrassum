@@ -39,8 +39,7 @@ async def session(server_args: list[str]) -> tuple[int, dict, list]:
     if server_args:
         # The server crashes on 'initialized': rass must raise, not exit
         return await asyncio.wait_for(rass, 20), init, launched
-    req_id = await client.request('shutdown')
-    await client.read_response(req_id)
+    await client.ask('shutdown')
     await client.notify('exit', {})
     rc = await asyncio.wait_for(rass, 20)
     return rc, init, launched

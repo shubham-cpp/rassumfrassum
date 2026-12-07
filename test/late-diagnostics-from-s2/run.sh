@@ -7,5 +7,5 @@ cd "$(dirname "$0")"
 # s2: 500ms delay (well within 1000ms timeout)
 
 "$PYTHON" ../yoyo.py ./client.py --rass-- \
-    -- "$PYTHON" ./server.py --name s1 \
-    -- "$PYTHON" ./server.py --name s2 --delay-diagnostics 500
+    -- "$PYTHON" ../drop-tardy-notification/server.py --name s1 \
+    -- "$PYTHON" ../drop-tardy-notification/server.py --name s2 --delay-diagnostics 500

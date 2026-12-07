@@ -2,16 +2,11 @@
 """Server for drop-tardy-response: the toy server whose hover reply
 names it, after --hover-delay MS."""
 
-import argparse
 import asyncio
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--hover-delay', type=int, default=0, metavar='MS')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args(hover_delay={'type': int, 'default': 0, 'metavar': 'MS'})
 
 
 async def hover(_id, _params):

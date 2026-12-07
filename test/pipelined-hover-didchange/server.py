@@ -1,18 +1,13 @@
 #!/usr/bin/env python
-"""Server for pipelined-hover-didchange: hover answers with the number
+"""Server for pipelined-hover-didchange and cancel-ordered: hover answers with the number
 of didChange seen for the hovered URI; definition answers []."""
 
-import argparse
 import asyncio
 from collections import Counter
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-parser.add_argument('--definition-delay-ms', type=int, default=0)
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1', definition_delay_ms=0)
 changes: Counter[str] = Counter()
 
 

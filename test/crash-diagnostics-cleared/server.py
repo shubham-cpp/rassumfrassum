@@ -8,20 +8,11 @@ named "only", if given).  --quiet-on BASENAME: publish nothing for it.
 for it, else fails with retriggerRequest false.
 Harness flags from toy_options."""
 
-import argparse
 import os
 
-from test2 import make_diagnostic, run_toy_server, toy_options
+from test2 import make_diagnostic, notify_sync, run_toy_server, toy_args
 
-from rassumfrassum.json import write_message_sync
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--diag', action='append', default=[])
-parser.add_argument('--quiet-on', action='append', default=[])
-parser.add_argument('--pull', action='append', default=[])
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args(diag=[], quiet_on=[], pull=[])
 
 
 def publish(uri, clear=False):
@@ -32,12 +23,8 @@ def publish(uri, clear=False):
         if os.path.basename(uri) in args.diag and not clear
         else []
     )
-    write_message_sync(
-        {
-            'jsonrpc': '2.0',
-            'method': 'textDocument/publishDiagnostics',
-            'params': {'uri': uri, 'diagnostics': diags},
-        }
+    notify_sync(
+        'textDocument/publishDiagnostics', {'uri': uri, 'diagnostics': diags}
     )
 
 

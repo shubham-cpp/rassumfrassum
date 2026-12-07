@@ -3,31 +3,24 @@
 partialResultToken and a workDoneToken; run.sh checks what each
 server got."""
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 TOKENS = {'partialResultToken': 'p', 'workDoneToken': 'w'}
-POS = {
-    'textDocument': {'uri': 'file:///tmp/a.py'},
-    'position': {'line': 0, 'character': 0},
-}
+POS = at('file:///tmp/a.py')
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    req = await client.request('textDocument/hover', {**POS, **TOKENS})
-    got = (await client.read_response(req))['result']
+    client = await LspTestEndpoint.start()
+    got = (await client.ask('textDocument/hover', {**POS, **TOKENS}))['result']
     assert 's1' in got['contents']['value'], got
     assert 's2' in got['contents']['value'], got
-    req = await client.request(
-        'textDocument/rename', {**POS, **TOKENS, 'newName': 'b'}
-    )
-    assert (await client.read_response(req))['result'] == {'changes': {}}
+    assert (
+        await client.ask(
+            'textDocument/rename', {**POS, **TOKENS, 'newName': 'b'}
+        )
+    )['result'] == {'changes': {}}
     log('client', 'hover fanned out, rename sent to one')
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

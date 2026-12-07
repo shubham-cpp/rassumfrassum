@@ -3,9 +3,7 @@
 Simple test client for real LSP servers.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 
 async def main():
@@ -25,5 +23,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

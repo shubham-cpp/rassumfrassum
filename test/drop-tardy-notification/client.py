@@ -4,28 +4,15 @@ Test client for too-late diagnostics scenario.
 s1's diagnostics arrive after the timeout and should be discarded.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
     """Send a sequence of LSP messages."""
 
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': 'file:///tmp/test.py',
-                'languageId': 'python',
-                'version': 1,
-                'text': 'print("hello")\n',
-            }
-        },
-    )
+    await client.did_open('file:///tmp/test.py', 'print("hello")\n')
 
     payload = await client.read_notification('textDocument/publishDiagnostics')
     diagnostics = payload.get('diagnostics', [])
@@ -47,5 +34,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -1,14 +1,9 @@
 #!/usr/bin/env python
 """Server for semantic-tokens-owner: its legend and results name it."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server, toy_options
-
-parser = toy_options(argparse.ArgumentParser())
-parser.add_argument('--name', required=True)
-parser.add_argument('--tokens', action='store_true')
-args = parser.parse_args()
+args = toy_args(tokens=True)
 NAME = args.name
 
 caps: dict = {'textDocumentSync': {'openClose': True, 'change': 1}}

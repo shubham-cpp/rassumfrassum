@@ -4,16 +4,6 @@ before the timer: dead servers and s3 (typescript) are not awaited
 (SPEC-doc-filters §5, SC 4).  c.rb, handled by no server, never gets an
 empty publish."""
 
-import asyncio
-import os
-import sys
-
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "doc-filter-routing"
-    ),
-)
 from dfkit import (
     bound_s,
     change,
@@ -24,7 +14,7 @@ from dfkit import (
     shutdown,
     uri,
 )
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 A = uri("a.py")
 
@@ -34,8 +24,7 @@ def sources(p):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client, 'a.py', 'python')
     await open_doc(client, 'c.rb', 'ruby')  # no server: nothing to publish
     p, took = await next_publish(client, A)
@@ -55,5 +44,4 @@ async def main():
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

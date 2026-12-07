@@ -5,15 +5,12 @@
 error; 4: s1 null, s2 an odd payload; 5: plaintext and a MarkedString
 pair."""
 
-import argparse
 import asyncio
 import os
 
-from test2 import run_toy_server
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 NAME = args.name
 DELAY = int(os.environ.get('DELAY_MS', '200')) / 1000
 R = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 2}}

@@ -6,11 +6,7 @@ source.s1only, so advertisement filtering shows.  Mode `single`: only
 s1 offers code actions (s2 has none), so s1 is the single responder."""
 
 import os
-import sys
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), '..', 'route-named-format')
-)
 from routekit import toy
 
 KINDS = ['source.fixAll', 'source.organizeImports', 'quickfix']

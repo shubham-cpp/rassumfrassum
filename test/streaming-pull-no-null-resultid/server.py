@@ -4,13 +4,9 @@ Server for streaming-pull-no-null-resultid: rejects a pull whose
 previousResultId is null, like tsgo does, and reports what it got.
 """
 
-import argparse
+from test2 import make_diagnostic, run_toy_server, toy_args
 
-from test2 import make_diagnostic, run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 
 
 def handle_diagnostic(msg_id, params, send_message):

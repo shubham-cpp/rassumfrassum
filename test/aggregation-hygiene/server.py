@@ -6,14 +6,11 @@ line 0: both answer; 1: s2 answers late (timeout); 2: s1 says
 client cancels); 5: s1 says 'long', s2 late.  Completion: s1 has 2
 items, s2 3, late on any line but 0."""
 
-import argparse
 import asyncio
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = toy_options(argparse.ArgumentParser())
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 NAME = args.name
 WORDS = {0: NAME, 1: NAME, 2: 'early', 3: 'grace', 4: NAME, 5: 'long'}
 

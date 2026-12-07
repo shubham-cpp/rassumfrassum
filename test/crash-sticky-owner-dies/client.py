@@ -4,7 +4,7 @@ delta and range then answer null at once."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/sticky.py'
 DOC = {'textDocument': {'uri': URI}}
@@ -15,8 +15,7 @@ RANGE = {
 
 
 async def ask(client, method, params):
-    req_id = await client.request(method, params)
-    resp = await asyncio.wait_for(client.read_response(req_id), 5)
+    resp = await client.ask(method, params, timeout=5)
     assert 'error' not in resp, resp
     return resp['result']
 
@@ -26,8 +25,7 @@ async def main():
     init = await client.initialize()
     legend = init['result']['capabilities']['semanticTokensProvider']['legend']
     assert legend['tokenTypes'] == ['s2'], legend
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     full = 'textDocument/semanticTokens/full'
     assert (await ask(client, full, DOC))['resultId'] == 's2'
     await client.notify('textDocument/didSave', DOC)
@@ -47,5 +45,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

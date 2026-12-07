@@ -7,6 +7,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from cases import CASES, WARNINGS
+from presetkit import scenario_file, toy
 
 from rassumfrassum.frassum import LspLogic
 
@@ -19,13 +20,8 @@ class HoverLogic(LspLogic):
 
 def servers():
     pid = os.path.join(os.environ['ROUTE_DIR'], f'{CASE}.pid')
-    server = os.path.join(HERE, '..', 'route-named-format', 'server.py')
-    return [
-        {
-            'name': 's1',
-            'cmd': [sys.executable, server, '--name', 's1', '--pid-file', pid],
-        }
-    ]
+    server = scenario_file('route-named-format', 'server.py')
+    return [toy('s1', server, '--pid-file', pid)]
 
 
 def logic_class():

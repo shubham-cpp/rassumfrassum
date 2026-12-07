@@ -1,22 +1,16 @@
 #!/usr/bin/env python
-"""Server for lifecycle-shutdown-exit: run_toy_server plus toy_options,
+"""Server for lifecycle-shutdown-exit and shutdown-ms-reported: run_toy_server plus toy_options,
 and two ways to answer 'shutdown' badly:
 
   --shutdown-delay-ms N    answer 'shutdown' N ms late
   --never-answer-shutdown  never answer it
 """
 
-import argparse
 import asyncio
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-parser.add_argument('--shutdown-delay-ms', type=int, default=0)
-parser.add_argument('--never-answer-shutdown', action='store_true')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1', shutdown_delay_ms=0, never_answer_shutdown=True)
 
 
 def shutdown(msg_id, _params, send):

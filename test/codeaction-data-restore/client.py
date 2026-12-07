@@ -6,18 +6,12 @@ other's; unmatched diagnostics pass unchanged; an empty context stays
 empty.  Eglot shape (tokens echoed): the same, by token.
 """
 
-import asyncio
 import json
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/a.py'
 NO = '-'
-
-
-async def ask(client, method, params):
-    req_id = await client.request(method, params)
-    return await asyncio.wait_for(client.read_response(req_id), timeout=10)
 
 
 async def actions(client, diags):
@@ -25,14 +19,14 @@ async def actions(client, diags):
         'start': {'line': 0, 'character': 0},
         'end': {'line': 2, 'character': 0},
     }
-    got = await ask(
-        client,
+    got = await client.ask(
         'textDocument/codeAction',
         {
             'textDocument': {'uri': URI},
             'range': rng,
             'context': {'diagnostics': diags},
         },
+        timeout=10,
     )
     seen = {}
     for a in got['result']:
@@ -48,19 +42,8 @@ def kate(d):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': 'x = 1\ny\n',
-            }
-        },
-    )
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI, 'x = 1\ny\n')
     diags = []
     while len(diags) < 3:
         note = await client.read_notification('textDocument/publishDiagnostics')
@@ -100,5 +83,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

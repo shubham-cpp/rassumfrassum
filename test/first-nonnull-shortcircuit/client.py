@@ -2,11 +2,10 @@
 """FIRST over two servers: the first non-empty answer by rank, sent
 as soon as every higher-ranked server has answered."""
 
-import asyncio
 import os
 import time
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 BOUND = int(os.environ['BOUND_MS']) / 1000
 SIG = 'textDocument/signatureHelp'
@@ -14,10 +13,7 @@ HL = 'textDocument/documentHighlight'
 
 
 async def ask(client, method, line, trigger=None):
-    params = {
-        'textDocument': {'uri': 'file:///tmp/a.py'},
-        'position': {'line': line, 'character': 0},
-    }
+    params = at('file:///tmp/a.py', line)
     if trigger:
         params['context'] = {
             'triggerKind': 2,
@@ -25,7 +21,7 @@ async def ask(client, method, line, trigger=None):
             'isRetrigger': False,
         }
     t0 = time.monotonic()
-    resp = await client.read_response(await client.request(method, params))
+    resp = await client.ask(method, params)
     took = time.monotonic() - t0
     assert 'result' in resp, resp
     return resp['result'], took
@@ -62,5 +58,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

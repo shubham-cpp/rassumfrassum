@@ -2,23 +2,12 @@
 """Without selectors every server records every did* notification, as
 before doc-filters (SPEC-doc-filters US2, E-15)."""
 
-import asyncio
-import os
-import sys
-
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), '..', 'doc-filter-routing'
-    ),
-)
 from dfkit import change, did, finish, notify_doc, open_doc, shutdown, uri
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client, 'a.py', 'python')
     await open_doc(client, 'b.ts', 'typescript')
     await open_doc(client, 'c.css', 'css')
@@ -38,5 +27,4 @@ async def main():
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

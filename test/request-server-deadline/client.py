@@ -6,23 +6,18 @@ requests are served."""
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
-POS = {
-    'textDocument': {'uri': 'file:///tmp/rass-deadline/a.py'},
-    'position': {'line': 0, 'character': 0},
-}
+POS = at('file:///tmp/rass-deadline/a.py')
 
 
 async def hover_answered(client):
-    req = await client.request('textDocument/hover', POS)
-    resp = await asyncio.wait_for(client.read_response(req), 30)
+    resp = await client.ask('textDocument/hover', POS, timeout=30)
     assert 'result' in resp and resp['result'] is None, resp
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # Case 1: request_server to a server that never answers
     await client.notify('test/askServer', {})
@@ -45,5 +40,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

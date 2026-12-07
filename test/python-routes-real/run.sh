@@ -6,9 +6,7 @@ set -e
 cd "$(dirname "$0")"
 . ../env.sh
 
-for exe in pyrefly ruff; do
-    command -v $exe >/dev/null 2>&1 || { echo "$exe not found, skipping" >&2; exit 77; }
-done
+need pyrefly ruff
 export PROJECT=$(mk_tmp)
 log="$PROJECT.log"
 "$PYTHON" ../yoyo.py ./client.py --rass-- --log-level debug ./preset.py 2>"$log" || {

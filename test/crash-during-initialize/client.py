@@ -7,7 +7,7 @@ reaches the client during QUIET_MS before it sends initialize.
 import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/crash.py'
 
@@ -30,20 +30,11 @@ async def main():
     assert shown['type'] == 2, shown
     want = f'[rass] s2 stopped (exit code {os.environ["WANT_RC"]})'
     assert shown['message'].startswith(want), shown
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
-    req_id = await client.request(
-        'textDocument/hover',
-        {
-            'textDocument': {'uri': URI},
-            'position': {'line': 0, 'character': 0},
-        },
-    )
-    hover = await asyncio.wait_for(client.read_response(req_id), timeout=10)
+    await client.did_open(URI, 'x\n')
+    hover = await client.ask('textDocument/hover', at(URI), timeout=10)
     assert hover.get('result'), hover
     log('client', 'initialize and hover from s1 alone')
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

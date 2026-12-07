@@ -1,14 +1,9 @@
 #!/usr/bin/env python
 """Server with pull diagnostics: an error while an open document has "boom"."""
 
-import argparse
+from test2 import make_diagnostic, run_toy_server, toy_args
 
-from test2 import make_diagnostic, run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--inter-file', action='store_true')
-args = parser.parse_args()
+args = toy_args(inter_file=True)
 
 docs = {}
 

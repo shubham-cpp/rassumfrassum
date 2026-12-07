@@ -2,15 +2,9 @@
 """Toy server for check-ok: --name sets serverInfo.name;
 --no-server-info leaves it out."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server, toy_options
-
-parser = argparse.ArgumentParser()
-toy_options(parser)
-parser.add_argument('--name', default='toy')
-parser.add_argument('--no-server-info', action='store_true')
-opts = parser.parse_args()
+opts = toy_args('toy', no_server_info=True)
 handlers = {}
 if opts.no_server_info:
     handlers['initialize'] = lambda msg_id, params: {

@@ -5,20 +5,14 @@ f deduped, SymbolInformation and WorkspaceSymbol mixed;
 workspaceSymbol/resolve reaches the origin with no document open.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
-
-
-async def ask(client, method, params):
-    req_id = await client.request(method, params)
-    return await asyncio.wait_for(client.read_response(req_id), timeout=10)
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    syms = (await ask(client, 'workspace/symbol', {'query': ''}))['result']
+    client = await LspTestEndpoint.start()
+    syms = (await client.ask('workspace/symbol', {'query': ''}, timeout=10))[
+        'result'
+    ]
     assert [s['name'] for s in syms] == ['f', 'g', 'h'], syms
     for s in syms:
         assert list(s['data']) == ['$rass'], s
@@ -28,7 +22,9 @@ async def main():
 
     by = {s['name']: s for s in syms}
     for name, want in (('g', "s1 got None"), ('h', "s2 got {'id': 'h'}")):
-        res = (await ask(client, 'workspaceSymbol/resolve', by[name]))['result']
+        res = (
+            await client.ask('workspaceSymbol/resolve', by[name], timeout=10)
+        )['result']
         assert res['containerName'] == want, res
         assert 'range' in res['location'], res
         assert res['data'] == by[name]['data'], res
@@ -36,5 +32,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -8,7 +8,7 @@ and that the cancel notification is properly forwarded to servers.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def main():
@@ -27,10 +27,7 @@ async def main():
     log("client", "Sending slow completion request...")
     req_id = await client.request(
         'textDocument/completion',
-        {
-            'textDocument': {'uri': 'file:///tmp/test.py'},
-            'position': {'line': 0, 'character': 0},
-        },
+        at('file:///tmp/test.py'),
     )
 
     # Give rass time to forward the request to servers before cancelling
@@ -81,5 +78,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

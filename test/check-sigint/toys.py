@@ -3,8 +3,9 @@
 import os
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SERVER = os.path.join(HERE, '..', 'check-ok', 'server.py')
+from presetkit import scenario_file
+
+SERVER = scenario_file('check-ok', 'server.py')
 
 
 def servers():

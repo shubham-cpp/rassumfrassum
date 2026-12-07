@@ -3,13 +3,9 @@
 with it (a link with data "nowhere" resolves to null); s2: codeLens
 with resolve.  A resolve a server cannot do is an error."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 NAME = args.name
 
 

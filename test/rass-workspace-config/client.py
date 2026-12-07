@@ -6,14 +6,11 @@ stripped before forwarding, and that server-specific overlays are merged
 in for matching servers only.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # Both servers send workspace/configuration requests after initialized
     req_ids = []
@@ -59,5 +56,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

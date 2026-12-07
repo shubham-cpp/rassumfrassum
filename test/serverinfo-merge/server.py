@@ -1,13 +1,8 @@
 #!/usr/bin/env python
 """Server for serverinfo-merge test"""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--version', default='1.0.0')
-args = parser.parse_args()
+args = toy_args(version='1.0.0')
 
 run_toy_server(name=args.name, version=args.version)

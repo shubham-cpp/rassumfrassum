@@ -2,15 +2,11 @@
 """Server for workspace-symbol-aggregation: s1 answers late; both
 know f, each has a WorkspaceSymbol of its own."""
 
-import argparse
 import asyncio
 
-from test2 import run_toy_server
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--delay', type=float, default=0)
-args = parser.parse_args()
+args = toy_args(delay={'type': float, 'default': 0})
 NAME = args.name
 RANGE = {
     'start': {'line': 1, 'character': 0},

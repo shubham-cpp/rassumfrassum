@@ -19,6 +19,6 @@ MODE=noprepare "$PYTHON" ../yoyo.py ./client.py --rass-- \
 
 # Both can; admits refuses s1 for b.py: both requests on b.py go to s2
 MODE=admits "$PYTHON" ../yoyo.py ./client.py --rass-- \
-    --logic-class pair_logic.NoS1ForB \
+    --logic-class no_s1_for_b.NoS1ForB \
     -- "$PYTHON" ./server.py --name s1 --rename --prepare \
     -- "$PYTHON" ./server.py --name s2 --rename --prepare

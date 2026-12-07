@@ -2,9 +2,7 @@
 """Client for pipelined-hover-didchange: hover, didChange and a fan-out
 definition, written back to back, 20 times in one session."""
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 N = 20
 
@@ -14,8 +12,7 @@ def uri(i):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     for i in range(N):
         doc = {'uri': uri(i)}
         await client.notify(
@@ -47,5 +44,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

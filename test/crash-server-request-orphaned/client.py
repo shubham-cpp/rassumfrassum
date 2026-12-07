@@ -5,17 +5,15 @@ replies: the late reply is dropped quietly and hover still works
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/orphan.py'
-POS = {'textDocument': {'uri': URI}, 'position': {'line': 0, 'character': 0}}
+POS = at(URI)
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI, 'x\n')
     hover1 = await client.request('textDocument/hover', POS)
     cfg_id, _ = await asyncio.wait_for(
         client.read_request('workspace/configuration'), timeout=10
@@ -32,5 +30,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -2,14 +2,9 @@
 """Server for executecommand-seeding: both list shared.cmd; s2 also
 offers a completion item whose resolve carries a command."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server, toy_options
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args()
 NAME = args.name
 
 caps: dict = {

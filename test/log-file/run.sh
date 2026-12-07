@@ -3,16 +3,15 @@
 # event trace is appended to the file, mode 0600, whatever the stderr
 # level; the CLI flag wins over the environment.
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
 
 TMP=$(mk_tmp)
 
 # drive NAME RASS_ARGS...: one session, rass's stderr in $TMP/err-NAME
 drive() {
     local name=$1; shift
-    out=$("$PY" ../driver.py --after-init exit --stderr "$TMP/err-$name" -- \
-        "$@" -- "$PY" ./server.py --name s1) || fail "($name) driver: $out"
+    out=$("$PYTHON" ../driver.py --after-init exit --stderr "$TMP/err-$name" -- \
+        "$@" -- "$PYTHON" ../toy.py --name s1) || fail "($name) driver: $out"
     grep -qx 'rass-rc 0' <<<"$out" || fail "($name) rass rc: $out"
 }
 
@@ -22,8 +21,8 @@ check_file() {
     [ -f "$2" ] || fail "($1) no log file $2"
     grep -q '^e\[[0-9-]* [0-9:.]*\] .*initialize' "$2" ||
         fail "($1) no dated e[ initialize line in $2: $(head -5 "$2")"
-    if [[ "$OSTYPE" != "msys" && "$OSTYPE" != "cygwin" && -z "$WINDIR" ]]; then
-        mode=$("$PY" -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$2")
+    if ! on_windows; then
+        mode=$("$PYTHON" -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$2")
         [ "$mode" = 0o600 ] || fail "($1) mode $mode, want 0o600"
     fi
 }
@@ -43,7 +42,7 @@ check_file C "$TMP/c.log"
 
 # D. a more verbose stderr level also sets the file level (a preset
 # with a cwd, so launching logs a debug line)
-out=$("$PY" ../driver.py --after-init exit --stderr "$TMP/err-D" -- \
+out=$("$PYTHON" ../driver.py --after-init exit --stderr "$TMP/err-D" -- \
     ./preset_cwd.py --log-level debug --log-file "$TMP/d.log") || fail "(D) driver: $out"
 grep -q '^d\[.*cwd: ' "$TMP/d.log" || fail "(D) no debug line in the file"
 

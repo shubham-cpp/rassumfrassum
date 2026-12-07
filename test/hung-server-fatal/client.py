@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/rass-hung/a.py'
 CHUNK = 'x' * (64 * 1024)
@@ -17,30 +17,13 @@ TIMEOUT = 120 * float(os.environ.get('TIMEOUT_SCALE') or 1)
 async def flood(client):
     with contextlib.suppress(OSError, ConnectionError):
         for v in range(2, 2 + TOTAL // len(CHUNK)):
-            await client.notify(
-                'textDocument/didChange',
-                {
-                    'textDocument': {'uri': URI, 'version': v},
-                    'contentChanges': [{'text': CHUNK}],
-                },
-            )
+            await client.did_change(URI, v, CHUNK)
     log('client', 'flood done')
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': '',
-            }
-        },
-    )
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI)
     task = asyncio.create_task(flood(client))
     # rass gives up on s1 and ends the session: we see EOF
     while True:
@@ -52,5 +35,4 @@ async def main():
     task.cancel()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

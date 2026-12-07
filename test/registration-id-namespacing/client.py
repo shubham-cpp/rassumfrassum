@@ -10,7 +10,7 @@ argv[1] is the directory holding the servers' --record files."""
 import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log, read_record
+from test2 import LspTestEndpoint, log, read_record, run_client
 
 CHANGED = 2
 
@@ -44,8 +44,7 @@ def got(rec, name):
 
 async def main():
     rec_dir = sys.argv[1]
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # Both register "w"
     await client.notify(
@@ -90,8 +89,7 @@ async def main():
     await client.assert_no_message_pending(1.0)
 
     # 'shutdown' reaches every server after the notifications above
-    req = await client.request('shutdown')
-    await asyncio.wait_for(client.read_response(req), 30)
+    await client.ask('shutdown', timeout=30)
     rec = {n: read_record(f'{rec_dir}/{n}.rec') for n in ('s1', 's2')}
     assert got(rec, 's1') == [[ch('pkg/a.py')]], got(rec, 's1')
     assert got(rec, 's2') == [[ch('c.toml')]], got(rec, 's2')
@@ -106,5 +104,4 @@ async def main():
     await client.notify('exit', {})
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -5,20 +5,15 @@ s1 (rank wins); the advertised list is deduped; once s2's resolved
 item carries shared.cmd it reaches s2; an unknown command is null.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/a.py'
 
 
-async def ask(client, method, params):
-    req_id = await client.request(method, params)
-    return await asyncio.wait_for(client.read_response(req_id), timeout=10)
-
-
 async def run(client, cmd):
-    msg = await ask(client, 'workspace/executeCommand', {'command': cmd})
+    msg = await client.ask(
+        'workspace/executeCommand', {'command': cmd}, timeout=10
+    )
     return msg['result']
 
 
@@ -32,31 +27,22 @@ async def main():
     assert await run(client, 'nobody.has') is None
     log('client', 'seeded by rank, deduped, unmapped is null')
 
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': 'g\n',
-            }
-        },
-    )
+    await client.did_open(URI, 'g\n')
     pos = {'line': 0, 'character': 1}
-    got = await ask(
-        client,
+    got = await client.ask(
         'textDocument/completion',
         {'textDocument': {'uri': URI}, 'position': pos},
+        timeout=10,
     )
     res = got['result']
     item = (res['items'] if isinstance(res, dict) else res)[0]
-    done = (await ask(client, 'completionItem/resolve', item))['result']
+    done = (await client.ask('completionItem/resolve', item, timeout=10))[
+        'result'
+    ]
     assert done['command']['command'] == 'shared.cmd', done
     assert await run(client, 'shared.cmd') == 's2 ran shared.cmd'
     log('client', 'the emitter of a resolved command gets it')
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

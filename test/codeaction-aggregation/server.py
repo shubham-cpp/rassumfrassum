@@ -3,18 +3,14 @@
 Server that provides codeActionProvider capability.
 """
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument(
-    '--has-code-actions',
-    action='store_true',
-    help='Whether this server provides code actions',
+args = toy_args(
+    has_code_actions={
+        'action': 'store_true',
+        'help': 'Whether this server provides code actions',
+    }
 )
-args = parser.parse_args()
 
 # Build capabilities based on args
 capabilities = {'hoverProvider': True}

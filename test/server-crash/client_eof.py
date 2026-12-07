@@ -3,10 +3,9 @@
 Test client that expects rass to exit when the primary crashes.
 """
 
-import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 from rassumfrassum.json import read_message
 
@@ -14,8 +13,7 @@ from rassumfrassum.json import read_message
 async def main():
     """Send initialize and initialized, then expect connection to die."""
 
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # After initialized, the primary crashes
     # We expect rass to exit, so we should get EOF
@@ -35,5 +33,4 @@ async def main():
     log("client", "Got EOF as expected - rass exited after server crash")
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

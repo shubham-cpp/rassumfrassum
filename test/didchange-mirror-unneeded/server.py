@@ -2,26 +2,13 @@
 """Server for didchange-mirror-unneeded: tells the client each
 didChange it gets, as 'test/gotChange {name, params}'."""
 
-import argparse
+from test2 import notify_sync, run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-from rassumfrassum.json import write_message_sync
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--text-document-sync', type=int, default=2)
-args = parser.parse_args()
+args = toy_args(text_document_sync=2)
 
 
 def did_change(params):
-    write_message_sync(
-        {
-            'jsonrpc': '2.0',
-            'method': 'test/gotChange',
-            'params': {'name': args.name, 'params': params},
-        }
-    )
+    notify_sync('test/gotChange', {'name': args.name, 'params': params})
 
 
 run_toy_server(

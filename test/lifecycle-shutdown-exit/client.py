@@ -35,6 +35,7 @@ from test2 import (
     log,
     pid_alive,
     read_record,
+    run_client,
     scaled_timeout,
 )
 
@@ -46,16 +47,14 @@ def read_pids(path: str) -> list[int]:
 
 async def main():
     mode, rec_dir = sys.argv[1], sys.argv[2]
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     if mode in ('kate', 'stubborn', 'slow-reply'):
         await client.send_raw({'jsonrpc': '2.0', 'method': 'shutdown'})
         await client.send_raw({'jsonrpc': '2.0', 'method': 'exit'})
     elif mode in ('eglot', 'never-replies', 'dies-on-shutdown'):
         t0 = time.monotonic()
-        req_id = await client.request('shutdown')
-        resp = await client.read_response(req_id)
+        resp = await client.ask('shutdown')
         assert 'result' in resp and resp['result'] is None, resp
         if mode == 'dies-on-shutdown':
             took = time.monotonic() - t0
@@ -121,5 +120,4 @@ async def main():
     log('client', f'{mode}: records ok')
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

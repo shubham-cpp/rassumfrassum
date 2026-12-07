@@ -5,18 +5,14 @@ Client for rass-originated-request test.
 Tests that LspLogic can use request_server to make independent requests to servers.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
     """Test rass-originated requests."""
 
-    client = await LspTestEndpoint.create()
-
     # Initialize
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # Send the notification that will trigger the custom logic
     log("client", "Sending dummy_client_notif")
@@ -41,5 +37,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

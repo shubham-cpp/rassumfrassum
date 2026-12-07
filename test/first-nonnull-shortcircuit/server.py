@@ -6,16 +6,12 @@ the case.
 after $SLOW_MS, s2 at once; 2: s1 at once, s2 never; 3, 4: both at
 once (trigger cases); 5: s1 an error at once, s2 after $SLOW_MS."""
 
-import argparse
 import asyncio
 import os
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args()
 NAME = args.name
 S1 = NAME == 's1'
 SLOW = int(os.environ['SLOW_MS']) / 1000

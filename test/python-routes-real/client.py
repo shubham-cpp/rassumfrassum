@@ -7,7 +7,7 @@ import asyncio
 import os
 from pathlib import Path
 
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 PROJECT = Path(os.environ['PROJECT'])
 TEXT = 'import sys\nimport os\n\n\ndef greet(  name ):\n    return os.sep+name+sys.platform\n\n\ngreet("x")\n'
@@ -16,8 +16,7 @@ URI = DOC.as_uri()
 
 
 async def ask(client, method, params):
-    req_id = await client.request(method, params)
-    resp = await asyncio.wait_for(client.read_response(req_id), 30)
+    resp = await client.ask(method, params, timeout=30)
     assert 'error' not in resp, resp
     return resp['result']
 
@@ -44,8 +43,7 @@ async def main():
     }
     init = await client.initialize(capabilities=caps, rootUri=PROJECT.as_uri())
     assert init['result']['capabilities']['codeActionProvider'], init
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': TEXT}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, TEXT)
     await asyncio.sleep(1)  # let pyrefly index the file
 
     fmt = {
@@ -92,5 +90,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

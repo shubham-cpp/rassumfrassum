@@ -1,36 +1,27 @@
 #!/usr/bin/env python
 """Server for basic test"""
 
-import argparse
+from test2 import make_diagnostic, notify_sync, run_toy_server, toy_args
 
-from test2 import make_diagnostic, run_toy_server
-
-from rassumfrassum.json import write_message_sync
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 
 
 def handle_didopen(params):
     text_doc = params.get('textDocument', {})
     uri = text_doc.get('uri', 'file:///unknown')
-    write_message_sync(
+    notify_sync(
+        'textDocument/publishDiagnostics',
         {
-            'jsonrpc': '2.0',
-            'method': 'textDocument/publishDiagnostics',
-            'params': {
-                'uri': uri,
-                'diagnostics': [
-                    make_diagnostic(
-                        0, 0, 5, 1, f'An example error from {args.name}'
-                    ),
-                    make_diagnostic(
-                        0, 7, 12, 2, f'An example warning from {args.name}'
-                    ),
-                ],
-            },
-        }
+            'uri': uri,
+            'diagnostics': [
+                make_diagnostic(
+                    0, 0, 5, 1, f'An example error from {args.name}'
+                ),
+                make_diagnostic(
+                    0, 7, 12, 2, f'An example warning from {args.name}'
+                ),
+            ],
+        },
     )
 
 

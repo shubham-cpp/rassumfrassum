@@ -3,8 +3,7 @@
 # 'log' forwards it as '[label] line' and survives an over-long line;
 # 'discard' shows nothing; 'inherit' leaves it to the editor (raw).
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
-PY="${PYTHON:-python}"
+. ../env.sh
 
 TMP=$(mk_tmp)
 
@@ -12,7 +11,7 @@ TMP=$(mk_tmp)
 session() {
     local name=$1 sargs=$2; shift 2
     RASS_TEST_SERVER_ARGS="$sargs" timeout "$(scaled_ms 30000 | awk '{print $1/1000}')" \
-        "$PY" ../yoyo.py ./client.py --rass-- ./toys.py "$@" 2>"$TMP/err-$name" ||
+        "$PYTHON" ../yoyo.py ../session.py --rass-- ./toys.py "$@" 2>"$TMP/err-$name" ||
         fail "($name) session failed: $(tail -c 2000 "$TMP/err-$name")"
 }
 

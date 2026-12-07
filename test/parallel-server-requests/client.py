@@ -5,32 +5,19 @@ Tests that server handles them in parallel (should take ~5 seconds)
 vs sequentially (would take ~15 seconds).
 """
 
-import asyncio
 import time
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
     """Send three textDocument/diagnostic requests back-to-back."""
 
-    client = await LspTestEndpoint.create()
-
     # Initialize
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # Open a document
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': 'file:///tmp/test.py',
-                'languageId': 'python',
-                'version': 1,
-                'text': 'print("hello")\n',
-            }
-        },
-    )
+    await client.did_open('file:///tmp/test.py', 'print("hello")\n')
 
     # Send three slow requests back-to-back
     log("client", "Sending 3 dummy/slowRequest requests")
@@ -88,5 +75,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -3,11 +3,10 @@
 Test client for TypeScript preset with Biome.
 """
 
-import asyncio
 import os
 from pathlib import Path
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
@@ -48,8 +47,7 @@ async def main():
     }
 
     log(client.name, "Sending initialize")
-    req_id = await client.request('initialize', init_params)
-    init_response = await client.read_response(req_id)
+    init_response = await client.ask('initialize', init_params)
     log(client.name, "Got initialize response")
     server_info = init_response.get('result', {}).get('serverInfo', {})
     if server_info:
@@ -74,17 +72,7 @@ async def main():
     file_uri = f"file://{file_path}"
 
     log(client.name, f"Opening {file_uri}")
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': file_uri,
-                'languageId': 'javascript',
-                'version': 1,
-                'text': file_content,
-            }
-        },
-    )
+    await client.did_open(file_uri, file_content, lang='javascript')
 
     # Main message loop - handle all messages until we get diagnostics from both servers
     log(client.name, "Entering message loop...")
@@ -149,5 +137,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

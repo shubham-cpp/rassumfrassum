@@ -2,10 +2,9 @@
 """Hover replies from two servers, merged per SPEC-RA §3; $FORMAT is
 the client's hover.contentFormat."""
 
-import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 MD = os.environ['FORMAT'] == 'markdown'
 RULE = '\n\n---\n\n'
@@ -13,13 +12,8 @@ R = {'start': {'line': 0, 'character': 0}, 'end': {'line': 0, 'character': 2}}
 
 
 async def hover(client, line):
-    params = {
-        'textDocument': {'uri': 'file:///tmp/a.py'},
-        'position': {'line': line, 'character': 0},
-    }
-    return await client.read_response(
-        await client.request('textDocument/hover', params)
-    )
+    params = at('file:///tmp/a.py', line)
+    return await client.ask('textDocument/hover', params)
 
 
 async def main():
@@ -56,5 +50,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

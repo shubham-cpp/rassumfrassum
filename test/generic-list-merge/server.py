@@ -1,14 +1,9 @@
 #!/usr/bin/env python
 """Server for generic-list-merge test: one workspace symbol each."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--symbol', required=True)
-args = parser.parse_args()
+args = toy_args(symbol={'required': True})
 
 
 def handle_symbol(msg_id, params):

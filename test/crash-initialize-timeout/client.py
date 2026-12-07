@@ -7,7 +7,7 @@ import asyncio
 import os
 import pathlib
 
-from test2 import LspTestEndpoint, log, pid_alive
+from test2 import LspTestEndpoint, at, log, pid_alive, run_client
 
 URI = 'file:///tmp/rass-init-timeout/a.py'
 SCALE = float(os.environ.get('TIMEOUT_SCALE') or 1)
@@ -27,14 +27,9 @@ async def main():
     assert shown['type'] == 2, shown
     msg = shown['message']
     assert msg.startswith('[rass] s2 stopped (initialize timed out)'), shown
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': ''}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
-    pos = {
-        'textDocument': {'uri': URI},
-        'position': {'line': 0, 'character': 0},
-    }
-    req_id = await client.request('textDocument/hover', pos)
-    hover = await asyncio.wait_for(client.read_response(req_id), TIMEOUT)
+    await client.did_open(URI)
+    pos = at(URI)
+    hover = await client.ask('textDocument/hover', pos, timeout=TIMEOUT)
     assert hover.get('result'), hover
     await asyncio.sleep(REAP_WAIT)
     d = os.environ['RASS_TEST_DIR']
@@ -44,5 +39,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

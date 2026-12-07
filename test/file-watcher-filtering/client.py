@@ -9,7 +9,7 @@ forwards it to servers whose watchers match the changed file's URI.
 import asyncio
 from pathlib import Path
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 
 async def main():
@@ -49,17 +49,7 @@ async def main():
     # Open main.py
     log("client", "Opening main.py")
     main_uri = (fixture_dir / 'main.py').resolve().as_uri()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': main_uri,
-                'version': 1,
-                'languageId': 'python',
-                'text': 'def foo():\n    pass\n',
-            }
-        },
-    )
+    await client.did_open(main_uri, 'def foo():\n    pass\n')
 
     # Collect initial diagnostics (expect exactly 2: from ty and ruff)
     log("client", "Collecting initial diagnostics...")
@@ -137,5 +127,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

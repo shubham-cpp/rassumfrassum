@@ -2,15 +2,9 @@
 """Toy server for check-init-timeout: --init-error answers initialize
 with a JSON-RPC error."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server, toy_options
-
-parser = argparse.ArgumentParser()
-toy_options(parser)
-parser.add_argument('--name', default='toy')
-parser.add_argument('--init-error', action='store_true')
-opts = parser.parse_args()
+opts = toy_args('toy', init_error=True)
 raw = {}
 if opts.init_error:
     raw['initialize'] = lambda msg_id, params, send: send(

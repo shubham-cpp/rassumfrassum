@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 cd "$(dirname "$0")"
-[ -f ../env.sh ] && . ../env.sh
+. ../env.sh
 
 # Real stdin is an open FIFO nobody writes (opened read-write, so it
 # never reaches EOF) and real stdout is a file: rass must use neither.

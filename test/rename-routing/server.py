@@ -3,18 +3,14 @@
 Server that provides renameProvider capability.
 """
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument(
-    '--has-rename',
-    action='store_true',
-    help='Whether this server provides rename',
+args = toy_args(
+    has_rename={
+        'action': 'store_true',
+        'help': 'Whether this server provides rename',
+    }
 )
-args = parser.parse_args()
 
 # Build capabilities based on args
 capabilities = {'hoverProvider': True}

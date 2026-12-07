@@ -10,7 +10,7 @@ and drop the rest.
 
 import asyncio
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/test.py'
 OPEN = 'old\n'
@@ -18,34 +18,19 @@ EXPECTED = 'Xabc\n'
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
-    await client.notify(
-        'textDocument/didOpen',
+    await client.did_open(URI, OPEN)
+    await client.did_change(
+        URI,
+        2,
+        'abc\n',
         {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': OPEN,
-            }
-        },
-    )
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': URI, 'version': 2},
-            'contentChanges': [
-                {'text': 'abc\n'},
-                {
-                    'range': {
-                        'start': {'line': 0, 'character': 0},
-                        'end': {'line': 0, 'character': 0},
-                    },
-                    'text': 'X',
-                },
-            ],
+            'range': {
+                'start': {'line': 0, 'character': 0},
+                'end': {'line': 0, 'character': 0},
+            },
+            'text': 'X',
         },
     )
     await client.notify('textDocument/didSave', {'textDocument': {'uri': URI}})
@@ -64,5 +49,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

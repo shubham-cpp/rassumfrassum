@@ -4,10 +4,7 @@ cd "$(dirname "$0")"
 
 # rass can't make its fatal exit on Windows while the stdin-reading
 # executor thread is blocked (see the FIXME in test2.py)
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2
-    exit 77
-fi
+skip_on_windows
 
 run() {
     "$PYTHON" ../yoyo.py --expect-rass-rc "$1" ./client.py --rass-- \

@@ -6,46 +6,36 @@ method (no row) the generic deduped concatenation.  A single
 target's error reaches the client byte-identical.
 """
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 DOC = {'textDocument': {'uri': 'file:///tmp/a.py'}}
 
 
-async def ask(client, method, params):
-    return await client.read_response(await client.request(method, params))
-
-
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
-    got = await ask(client, 'textDocument/foldingRange', DOC)
+    got = await client.ask('textDocument/foldingRange', DOC)
     assert got['result'] == [{'startLine': 0, 'endLine': 1}], got
 
-    got = await ask(client, 'x/list', {})
+    got = await client.ask('x/list', {})
     assert got['result'] == [1, {'a': 1}, 2], got
 
     # A single target's error is forwarded byte-identical (E-27)
-    got = await ask(client, 'x/err', {})
+    got = await client.ask('x/err', {})
     want = {'code': -32001, 'message': 'boom', 'data': {'k': [1, None]}}
     assert got.get('error') == want, got
 
     # Every target errored: one error, int code
-    got = await ask(client, 'x/allerr', {})
+    got = await client.ask('x/allerr', {})
     assert isinstance(got.get('error', {}).get('code'), int), got
     assert 'result' not in got, got
 
-    got = await ask(
-        client,
-        'textDocument/hover',
-        {**DOC, 'position': {'line': 0, 'character': 0}},
+    got = await client.ask(
+        'textDocument/hover', {**DOC, 'position': {'line': 0, 'character': 0}}
     )
     assert got.get('result'), got
     log('client', 'list fan-outs merged, hover answered')
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -6,26 +6,15 @@ still handled, with exactly one reply."""
 import asyncio
 import sys
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 URI = 'file:///tmp/rass-after-shutdown/a.py'
-POS = {'textDocument': {'uri': URI}, 'position': {'line': 0, 'character': 0}}
+POS = at(URI)
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
-    await client.notify(
-        'textDocument/didOpen',
-        {
-            'textDocument': {
-                'uri': URI,
-                'languageId': 'python',
-                'version': 1,
-                'text': '',
-            }
-        },
-    )
+    client = await LspTestEndpoint.start()
+    await client.did_open(URI)
     # A slow definition, then shutdown, then its cancel
     definition = await client.request('textDocument/definition', POS)
     shutdown = await client.request('shutdown')
@@ -37,18 +26,11 @@ async def main():
     assert 'result' in resp and resp['result'] is None, resp
     log('client', 'definition cancelled after shutdown; shutdown answered')
 
-    hover = await client.request('textDocument/hover', POS)
-    resp = await asyncio.wait_for(client.read_response(hover), 10)
+    resp = await client.ask('textDocument/hover', POS, timeout=10)
     err = resp.get('error') or {}
     assert err.get('code') == -32600, resp
     assert err.get('message') == '[rass] request after shutdown', resp
-    await client.notify(
-        'textDocument/didChange',
-        {
-            'textDocument': {'uri': URI, 'version': 2},
-            'contentChanges': [{'text': 'x'}],
-        },
-    )
+    await client.did_change(URI, 2, 'x')
     # Nothing else: no second reply to the definition, nothing for the
     # didChange
     await client.assert_no_message_pending(2.0)
@@ -57,5 +39,4 @@ async def main():
     sys.exit(0)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

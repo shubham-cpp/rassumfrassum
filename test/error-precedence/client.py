@@ -2,27 +2,21 @@
 """When every target of a fan-out request errors, the client gets one
 error by precedence (SPEC-core-protocol §3.5)."""
 
-import asyncio
-
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, at, log, run_client
 
 
 async def definition_error(client, line):
-    req = await client.request(
+    resp = await client.ask(
         'textDocument/definition',
-        {
-            'textDocument': {'uri': 'file:///tmp/rass-prec/a.py'},
-            'position': {'line': line, 'character': 0},
-        },
+        at('file:///tmp/rass-prec/a.py', line),
+        timeout=30,
     )
-    resp = await asyncio.wait_for(client.read_response(req), 30)
     assert 'error' in resp, resp
     return resp['error']
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
 
     # ServerCancelled (with data) beats RequestFailed
     got = await definition_error(client, 0)
@@ -38,5 +32,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

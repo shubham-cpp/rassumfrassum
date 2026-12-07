@@ -2,16 +2,6 @@
 """prepareRename and rename go to the server given the document
 (SPEC-doc-filters §4 PAIR)."""
 
-import asyncio
-import os
-import sys
-
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "doc-filter-routing"
-    ),
-)
 from dfkit import (
     R0,
     ask,
@@ -22,14 +12,13 @@ from dfkit import (
     shutdown,
     uri,
 )
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 A, B = uri('x.a'), uri('x.b')
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client, 'x.a', 'a')
     await open_doc(client, 'x.b', 'b')
     for u, who in ((B, 's2'), (A, 's1')):
@@ -45,5 +34,4 @@ async def main():
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

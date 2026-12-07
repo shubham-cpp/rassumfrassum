@@ -2,14 +2,9 @@
 """Server for fanout-token-stripping: hover and rename answer
 trivially; --record keeps the params each one got."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server, toy_options
-
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args()
 
 
 def hover(_id, _params):

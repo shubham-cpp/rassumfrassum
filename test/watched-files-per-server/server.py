@@ -5,19 +5,13 @@ test/register    ->  client/registerCapability with --regs, a JSON list
                      of {"id", "watchers"}
 test/unregister  ->  client/unregisterCapability for the ids in --unreg"""
 
-import argparse
 import json
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
 from rassumfrassum.json import write_message_sync
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-parser.add_argument('--regs', default='[]')
-parser.add_argument('--unreg', default='[]')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1', regs='[]', unreg='[]')
 
 
 def send_request(method, params):

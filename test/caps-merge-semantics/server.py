@@ -2,13 +2,9 @@
 """Server for caps-merge-semantics: s1 and s2 advertise conflicting
 capabilities."""
 
-import argparse
+from test2 import run_toy_server, toy_args
 
-from test2 import run_toy_server, toy_options
-
-parser = toy_options(argparse.ArgumentParser())
-parser.add_argument('--name', required=True)
-args = parser.parse_args()
+args = toy_args()
 
 CAPS = {
     's1': {

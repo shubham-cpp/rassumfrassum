@@ -9,26 +9,23 @@ after MS instead of answering.  --exit-at-start: exit 4 at once.
 without answering either.  --hover-name: hover answers our name.
 Harness flags from toy_options."""
 
-import argparse
 import asyncio
 import os
 import subprocess
 import sys
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', required=True)
-parser.add_argument('--action-delay', metavar='MS', type=int, default=0)
-parser.add_argument('--definition', action='store_true')
-parser.add_argument('--die-in-action', metavar='MS', type=int)
-parser.add_argument('--exit-at-start', action='store_true')
-parser.add_argument('--hold-stdout', action='store_true')
-parser.add_argument('--ask-then-die', action='store_true')
-parser.add_argument('--command', metavar='NAME')
-parser.add_argument('--hover-name', action='store_true')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args(
+    action_delay={'metavar': 'MS', 'type': int, 'default': 0},
+    definition=True,
+    die_in_action={'metavar': 'MS', 'type': int},
+    exit_at_start=True,
+    hold_stdout=True,
+    ask_then_die=True,
+    command={'metavar': 'NAME'},
+    hover_name=True,
+)
 if args.exit_at_start:
     sys.exit(4)
 if args.hold_stdout:

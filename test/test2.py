@@ -28,6 +28,12 @@ def log(who: str, msg: str) -> None:
     print(f"[{who}] {msg}", file=sys.stderr, flush=True)
 
 
+def notify_sync(method: str, params: JSON) -> None:
+    """Write the notification METHOD with PARAMS to stdout (a toy server's
+    way to publish outside a handler)."""
+    write_message_sync({'jsonrpc': '2.0', 'method': method, 'params': params})
+
+
 def make_diagnostic(
     line: int,
     char_start: int,
@@ -48,6 +54,19 @@ def make_diagnostic(
     if source:
         diag['source'] = source
     return diag
+
+
+def at(uri: str, line: int = 0, character: int = 0) -> JSON:
+    """TextDocumentPositionParams for URI at LINE:CHARACTER."""
+    return {
+        'textDocument': {'uri': uri},
+        'position': {'line': line, 'character': character},
+    }
+
+
+def run_client(main: Callable[[], Any]) -> None:
+    """A client script's entry point: run the coroutine function MAIN."""
+    asyncio.run(main())
 
 
 def _describe(msg: JSON) -> str:
@@ -126,6 +145,15 @@ class LspTestEndpoint:
         writer = await create_stdout_writer()
         return LspTestEndpoint(reader=reader, writer=writer, name=name)
 
+    @staticmethod
+    async def start(
+        capabilities: JSON | None = None, **init_kw: Any
+    ) -> 'LspTestEndpoint':
+        """create() and initialize(CAPABILITIES, **INIT_KW)."""
+        client = await LspTestEndpoint.create()
+        await client.initialize(capabilities, **init_kw)
+        return client
+
     async def notify(self, method: str, params: JSON) -> None:
         """Send a notification (no response expected)."""
         await write_message(
@@ -142,6 +170,44 @@ class LspTestEndpoint:
             msg['params'] = params
         await write_message(self.writer, msg)
         return req_id
+
+    async def ask(
+        self,
+        method: str,
+        params: JSON | None = None,
+        timeout: float | None = None,
+    ) -> JSON:
+        """Send a request and return its response (the whole message),
+        waiting at most TIMEOUT seconds for it when TIMEOUT is given."""
+        reply = self.read_response(await self.request(method, params))
+        if timeout is None:
+            return await reply
+        return await asyncio.wait_for(reply, timeout)
+
+    async def did_open(
+        self,
+        uri: str,
+        text: str = '',
+        lang: str = 'python',
+        version: int = 1,
+    ) -> None:
+        """Send textDocument/didOpen for URI."""
+        doc = {'uri': uri, 'languageId': lang, 'version': version, 'text': text}
+        await self.notify('textDocument/didOpen', {'textDocument': doc})
+
+    async def did_change(
+        self, uri: str, version: int, *changes: str | JSON
+    ) -> None:
+        """Send textDocument/didChange for URI at VERSION.  Each of CHANGES
+        is a contentChanges entry; a str is a full-text change."""
+        content = [{'text': c} if isinstance(c, str) else c for c in changes]
+        await self.notify(
+            'textDocument/didChange',
+            {
+                'textDocument': {'uri': uri, 'version': version},
+                'contentChanges': content,
+            },
+        )
 
     async def respond(self, req_id: int, result: JSON | None) -> None:
         """Send a response to a server request."""
@@ -766,6 +832,30 @@ def toy_options(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     for flag, kwargs in _TOY_FLAGS:
         g.add_argument(flag, **kwargs)
     return parser
+
+
+def toy_args(name: str | None = None, **flags: Any) -> argparse.Namespace:
+    """
+    Parse a toy server's command line: --name (required, unless NAME
+    is its default), the toy_options() flags, and FLAGS.  Each FLAGS
+    keyword foo_bar is a --foo-bar option: None makes it a plain one,
+    True a switch, a list a repeatable one (that list its default), any
+    other non-dict value its default and type; a dict is add_argument's
+    keywords.
+    """
+    parser = toy_options(argparse.ArgumentParser())
+    parser.add_argument('--name', required=name is None, default=name)
+    for key, spec in flags.items():
+        if spec is None:
+            spec = {}
+        elif spec is True:
+            spec = {'action': 'store_true'}
+        elif isinstance(spec, list):
+            spec = {'action': 'append', 'default': spec}
+        elif not isinstance(spec, dict):
+            spec = {'type': type(spec), 'default': spec}
+        parser.add_argument('--' + key.replace('_', '-'), **spec)
+    return parser.parse_args()
 
 
 class _ToyOpts:

@@ -3,7 +3,8 @@ into $REC_DIR."""
 
 import json
 import os
-import sys
+
+from presetkit import toy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -45,20 +46,15 @@ SERVERS = {
 def servers():
     rec = os.environ['REC_DIR']
     return [
-        {
-            'name': name,
-            'cmd': [
-                sys.executable,
-                os.path.join(HERE, 'server.py'),
-                '--name',
-                name,
-                '--regs',
-                json.dumps(regs),
-                '--unreg',
-                json.dumps(unreg),
-                '--record',
-                os.path.join(rec, f'{name}.rec'),
-            ],
-        }
+        toy(
+            name,
+            os.path.join(HERE, 'server.py'),
+            '--regs',
+            json.dumps(regs),
+            '--unreg',
+            json.dumps(unreg),
+            '--record',
+            os.path.join(rec, f'{name}.rec'),
+        )
         for name, (regs, unreg) in SERVERS.items()
     ]

@@ -6,17 +6,13 @@ test/unregister  {NAME: [id, ...]}             ->  client/unregisterCapability
 
 Each acts only on the entry for this server's --name, if any."""
 
-import argparse
 import itertools
 
-from test2 import run_toy_server, toy_options
+from test2 import run_toy_server, toy_args
 
 from rassumfrassum.json import write_message_sync
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--name', default='s1')
-toy_options(parser)
-args = parser.parse_args()
+args = toy_args('s1')
 ids = itertools.count()
 
 WATCH = 'workspace/didChangeWatchedFiles'

@@ -70,3 +70,22 @@ PY
 cleanup() {
     if command -v gio >/dev/null; then gio trash "$@" 2>/dev/null || true; fi
 }
+
+# on_windows: succeed on Windows (MSYS / Cygwin bash)
+on_windows() {
+    [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "${WINDIR:-}" ]]
+}
+
+# skip_on_windows: skip the scenario (exit 77) on Windows
+skip_on_windows() {
+    if on_windows; then echo "Windows, skipping test" >&2; exit 77; fi
+}
+
+# need CMD...: skip the scenario (exit 77) unless every CMD is on PATH
+need() {
+    local c
+    for c in "$@"; do
+        command -v "$c" >/dev/null 2>&1 ||
+            { echo "$c not found, skipping test" >&2; exit 77; }
+    done
+}

@@ -4,15 +4,9 @@ cd "$(dirname "$0")"
 . ../env.sh
 
 # rass can't directly spawn npm's .cmd shims on Windows.
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
-    echo "Windows, skipping test" >&2
-    exit 77
-fi
+skip_on_windows
 
-if ! command -v tsc >/dev/null 2>&1; then
-    echo "tsc not found, skipping test" >&2
-    exit 77
-fi
+need tsc
 
 # Older tsc versions don't implement LSP.
 case "$(tsc --version)" in

@@ -2,18 +2,10 @@
 """HOOK=drop: the client sees only the real diagnostics.  HOOK=raise:
 it sees everything, as one list per publish, and rass stays up."""
 
-import asyncio
 import os
-import sys
 
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), '..', 'doc-filter-routing'
-    ),
-)
 from dfkit import R0, ask, change, finish, next_publish, open_doc, shutdown, uri
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 A = uri('a.py')
 RAISE = os.environ['HOOK'] == 'raise'
@@ -29,8 +21,7 @@ def seen(p):
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client, 'a.py', 'python')
     for v in (1, 2):
         if v == 2:
@@ -49,5 +40,4 @@ async def main():
     await finish(client)
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

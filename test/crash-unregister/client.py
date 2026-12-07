@@ -7,7 +7,7 @@ none (SPEC-crash-isolation §2 #8)."""
 import asyncio
 import os
 
-from test2 import LspTestEndpoint, log
+from test2 import LspTestEndpoint, log, run_client
 
 URI = 'file:///tmp/unreg.py'
 UNREG = 'client/unregisterCapability'
@@ -29,8 +29,7 @@ async def main():
     )
     assert [r['id'] for r in params['registrations']] == ['1:w'], params
     await client.respond(req_id, None)
-    doc = {'uri': URI, 'languageId': 'python', 'version': 1, 'text': 'x\n'}
-    await client.notify('textDocument/didOpen', {'textDocument': doc})
+    await client.did_open(URI, 'x\n')
     await client.notify('textDocument/didSave', {'textDocument': {'uri': URI}})
     if dynamic:
         req_id, params = await asyncio.wait_for(
@@ -50,5 +49,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -2,20 +2,12 @@
 """--route rename=s1 beats the preset's rename: s2; the preset's other
 routes stand; inlayHint (unrouted) keeps its default and reaches both."""
 
-import asyncio
-import os
-import sys
-
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), '..', 'route-named-format')
-)
 from routekit import FMT, POS, URI, ask, methods, open_doc
-from test2 import LspTestEndpoint
+from test2 import LspTestEndpoint, run_client
 
 
 async def main():
-    client = await LspTestEndpoint.create()
-    await client.initialize()
+    client = await LspTestEndpoint.start()
     await open_doc(client)
     got = await ask(client, 'textDocument/formatting', FMT)
     assert [e['newText'] for e in got] == ['s2'], got
@@ -36,5 +28,4 @@ async def main():
     await client.byebye()
 
 
-if __name__ == '__main__':
-    asyncio.run(main())
+run_client(main)

@@ -8,8 +8,10 @@ run.sh's --path leaves it out.
 import os
 import sys
 
+from presetkit import scenario_file
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOY = [sys.executable, os.path.join(HERE, '..', 'check-ok', 'server.py')]
+TOY = [sys.executable, scenario_file('check-ok', 'server.py')]
 LS = {'1': 'bad-interp-ls', '2': 'abs-python-ls'}[os.environ['CHECK_BS_RUN']]
 
 
