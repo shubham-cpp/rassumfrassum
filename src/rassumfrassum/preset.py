@@ -6,6 +6,7 @@ import itertools
 import os
 import re
 import sys
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
@@ -75,28 +76,14 @@ def resolve_logic_class(name: str, what: str = '') -> type[LspLogic]:
 
 
 def _get_config_dirs() -> list[Path]:
-    """
-    Get user config directories for rassumfrassum in XDG fallback order.
-
-    Returns list in priority order:
-    1. $XDG_CONFIG_HOME/rassumfrassum (if XDG_CONFIG_HOME is set)
-    2. ~/.config/rassumfrassum (default XDG location)
-    3. ~/.rassumfrassum (legacy/alternative location)
-    """
+    """The user config directories, first match wins:
+    $XDG_CONFIG_HOME/rassumfrassum (if set), ~/.config/rassumfrassum,
+    then the legacy ~/.rassumfrassum."""
     dirs: list[Path] = []
-
-    # XDG_CONFIG_HOME/rassumfrassum
     if xdg_config := os.environ.get('XDG_CONFIG_HOME'):
         dirs.append(Path(xdg_config) / 'rassumfrassum')
-
-    # ~/.config/rassumfrassum (default XDG)
     home = Path.home()
-    dirs.append(home / '.config' / 'rassumfrassum')
-
-    # ~/.rassumfrassum (legacy)
-    dirs.append(home / '.rassumfrassum')
-
-    return dirs
+    return [*dirs, home / '.config' / 'rassumfrassum', home / '.rassumfrassum']
 
 
 def _bundled_dir() -> str:
@@ -148,15 +135,10 @@ def _import_file(path: str) -> ModuleType:
 
 
 def _apply_path_prepend(entries: list[str]) -> None:
-    """Prepend ENTRIES to os.environ['PATH'] so the first ends up first.
-
-    An entry already in PATH (exact match after expansion) is left alone."""
+    """Prepend ENTRIES (already expanded) to os.environ['PATH'], first
+    first; an entry already on PATH is left where it is."""
     parts = [p for p in os.environ.get('PATH', '').split(os.pathsep) if p]
-    new = []
-    for entry in entries:
-        expanded = os.path.expanduser(entry)
-        if expanded not in parts and expanded not in new:
-            new.append(expanded)
+    new = [e for e in dict.fromkeys(entries) if e not in parts]
     if new:
         os.environ['PATH'] = os.pathsep.join(new + parts)
 
@@ -173,16 +155,23 @@ def server_origins(preset: Preset) -> list[str]:
     ]
 
 
+def _function(module: ModuleType, name: str, where: str) -> Callable | None:
+    """MODULE's NAME, which must be a function if present."""
+    fn = getattr(module, name, None)
+    if fn is not None and (not callable(fn) or isinstance(fn, type)):
+        raise SpecError(
+            f"preset {where}: '{name}' must be a function, got {fn!r}"
+        )
+    return fn
+
+
 def load_preset(name_or_path: str) -> Preset:
-    """
-    Load preset by name or file path.
+    """The preset NAME_OR_PATH names.
 
     A NAME_OR_PATH that `looks_like_path` is a file.  Otherwise the name is
-    searched for in the user config directories (XDG_CONFIG_HOME, ~/.config,
-    ~/.rassumfrassum), then among the bundled presets.
+    searched for in `_get_config_dirs`, then among the bundled presets.
 
-    Raise `SpecError` for a missing preset or an invalid preset value.
-    """
+    Raise `SpecError` for a missing preset or an invalid preset value."""
     path = _find_preset(name_or_path)
     if path.endswith('.toml'):
         from .tomlpreset import load_toml_preset
@@ -200,13 +189,21 @@ def load_preset(name_or_path: str) -> Preset:
             f'got {path_prepend!r}'
         )
     path_prepend = list(path_prepend)
-    _apply_path_prepend(path_prepend)
+    _apply_path_prepend([os.path.expanduser(e) for e in path_prepend])
 
-    servers_fn = getattr(module, 'servers', None)
-    servers = list(servers_fn()) if servers_fn else []
+    servers = []
+    if servers_fn := _function(module, 'servers', where):
+        servers = servers_fn()
+        if isinstance(servers, (str, bytes, Mapping)) or not isinstance(
+            servers, Iterable
+        ):
+            raise SpecError(
+                f'preset {where}: servers() must return a list, got {servers!r}'
+            )
+        servers = list(servers)
 
     logic_class = None
-    if lclass_fn := getattr(module, 'logic_class', None):
+    if lclass_fn := _function(module, 'logic_class', where):
         logic_class = lclass_fn()
         if not (
             isinstance(logic_class, type) and issubclass(logic_class, LspLogic)

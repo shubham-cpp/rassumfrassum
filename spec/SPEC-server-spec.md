@@ -39,11 +39,8 @@ Give every server a stable identity and a precise launch description, which late
 `ServerSpec` fields and the label format: CONVENTIONS. `env` is an overlay on `os.environ` (`None` = unset), `cwd` is expanded and made absolute at normalise time, and `origin` is the message prefix.
 
 ```python
-ALLOWED_KEYS = frozenset({'cmd', 'name', 'env', 'cwd', 'optional'})
-# Error text only, not a registry. A module that lands adds its key to
-# ALLOWED_KEYS and its validation to normalize_servers, and deletes its row.
-FUTURE_KEY_OWNER = {'languages': 'doc-filters', 'documents': 'doc-filters',
-                    'exclude': 'doc-filters', 'diagnostics': 'doc-filters'}
+ALLOWED_KEYS = frozenset({'cmd', 'name', 'env', 'cwd', 'optional',
+                          'languages', 'documents', 'exclude', 'diagnostics'})
 RESERVED_LABELS = frozenset({'primary', 'first', 'all', 'none'})  # route words
 LABEL_RE = re.compile(r'[A-Za-z0-9_.@/+-]+')                      # explicit names
 
@@ -56,9 +53,7 @@ def default_label(argv0: str, *, windows: bool = os.name == 'nt') -> str: ...
 Rules (violations are `SpecError` naming the origin):
 
 1. A list/tuple of `str` with length ≥ 1 means `{'cmd': entry}`. A bare `str` entry is an error ("argv must be a list, got 'ruff server'"); today it is exec'd character by character.
-2. `cmd` is required. There is no `command` alias (D9, B-n3). Any key not in `ALLOWED_KEYS` is an error:
-   - in `FUTURE_KEY_OWNER`: "`server 'ruff': key 'languages' is provided by doc-filters, not available yet`";
-   - otherwise: the allowed keys plus a `difflib.get_close_matches` hint (`command` → "did you mean 'cmd'").
+2. `cmd` is required. There is no `command` alias (D9, B-n3). Any key not in `ALLOWED_KEYS` is an error naming the allowed keys, plus a `difflib.get_close_matches` hint (`command` → "did you mean 'cmd'"). The doc-filters keys are validated by doc-filters (`parse_selector`).
 3. `name` fully matches `LABEL_RE`, is not in `RESERVED_LABELS` (case-insensitive), and is unique among explicit names (the error names both origins).
 4. `env`: mapping `str -> str | None`. `cwd`: `str`/`PathLike`, `expanduser`'d and absolute; existence is checked at launch. `optional`: `bool`.
 5. The **first entry (the primary) may not be `optional`**. The primary is `servers[0]` for every logic class (`presets/vue.py:163-164`), and letting it shift silently is worse than an error.
@@ -121,9 +116,9 @@ Signature: CONVENTIONS (`launch(spec, *, new_process_group=...)`).
 2. `cwd` must exist (else reason `bad-cwd`).
 3. `create_subprocess_exec(resolved, *cmd[1:], env=..., cwd=..., ...)`, with `executable=` where needed so the child's `argv[0]` stays `cmd[0]`. `OSError` → `ServerLaunchError` reason `os-error`.
 4. **Process group** (D3; POSIX default on, no-op on Windows):
-   - Python ≥ 3.11: `process_group=0`. Python 3.10: `preexec_fn=os.setpgrp`.
+   - `process_group=0` (Python ≥ 3.11 is the floor).
    - It is a new process **group, not a session**: the controlling terminal is kept, so SIGHUP still reaches children and their stderr may still write to the terminal.
-   - Linux only, best effort: the pre-exec hook also calls `prctl(PR_SET_PDEATHSIG, SIGTERM)` through a `ctypes` function resolved **in the parent** before spawning, then checks `os.getppid()` against rass's pid and sends itself SIGTERM if rass already died. Any `ctypes` failure skips this silently. On ≥ 3.11 Linux uses `process_group=0` plus a `preexec_fn` that only calls `prctl`.
+   - Linux only, best effort: the pre-exec hook also calls `prctl(PR_SET_PDEATHSIG, SIGTERM)` through a `ctypes` function resolved **in the parent** before spawning, then checks `os.getppid()` against rass's pid and sends itself SIGTERM if rass already died. Any `ctypes` failure skips this silently. The group comes from `process_group=0`; the `preexec_fn` only calls `prctl`.
    - The fork happens on the event-loop thread, so PDEATHSIG fires on rass's exit, including SIGKILL. PDEATHSIG is tied to the thread that forked, not the process: if `launch` ever ran in an executor thread, children would get SIGTERM when that thread ends. `launch` therefore stays on the loop thread (Boundaries), and a comment at the `prctl` call says why (R12, C Q8). On macOS a child that never reads EOF on stdin survives a SIGKILLed rass; this is documented in `editor-docs`.
    - Terminal Ctrl-C now reaches only rass. Reaping the groups (`killpg`) is core-protocol's (D3). Until it lands, children end on stdin EOF (and PDEATHSIG on Linux).
 5. Logs `Launching {label}: {shlex.join(cmd)}`; cwd and env **keys** at debug, never values.
@@ -211,7 +206,7 @@ Labels in scenarios (G4): scenarios that assert labels use `python`/`python#1` u
 
 | Scenario | Asserts |
 |---|---|
-| `test/server-spec-normalize/` (pure) | Argv and dict entries give the expected `ServerSpec`s; rule 6 gives exactly its examples. Each of these raises `SpecError` naming the origin: duplicate explicit name, reserved name `All`, invalid char `a b`, bare-string entry, empty `cmd`, non-str env value, `optional=True` on the first entry. `command` → "did you mean 'cmd'". `languages` → "provided by doc-filters, not available yet". `default_label('C:\\x\\Ruff.EXE', windows=True) == 'Ruff'`. |
+| `test/server-spec-normalize/` (pure) | Argv and dict entries give the expected `ServerSpec`s; rule 6 gives exactly its examples. Each of these raises `SpecError` naming the origin: duplicate explicit name, reserved name `All`, invalid char `a b`, bare-string entry, empty `cmd`, non-str env value, `optional=True` on the first entry. `command` → "did you mean 'cmd'". `default_label('C:\\x\\Ruff.EXE', windows=True) == 'Ruff'`. |
 | `test/server-identity/` (pure) | `supports('workspace.workspaceFolders.supported')` walks dicts; a missing intermediate is False. Before `server_info` is set, `name == label`; after, `name == serverInfo.name`. `name = 'x'` raises `AttributeError`. A server labelled `vscode-eslint-language-server` (no serverInfo) and one with explicit name `eslint` both get `TypeScriptLogic`'s ESLint enrichment (`tslint.py:67`); one labelled `vtsls` does not (B-m12). |
 | ~~`test/supported-false-not-routed/`~~ | Dropped (SS-0, E-7): upstream-fixes' `capability-false` (U5) already proves that `false` is not routed and `{}` is. `server-identity` adds a unit assert on the `vue.py` path instead (SS-5). |
 | `test/server-label-dict-entries/` | Preset returns `[{'name': 'alpha', 'cmd': [...'--name', 's1']}, [... '--name', 's2']]`. initializationOptions, `workspace/configuration` and `didChangeConfiguration` overlays keyed `^alpha$` reach s1 only, including after s1 reports `serverInfo.name='s1'`. Key `^s2$` also matches (serverInfo alias). |

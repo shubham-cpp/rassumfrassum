@@ -59,11 +59,10 @@ Because the preset applies its list last, its entries end up ahead of the global
 
 The global file applies to every launch form: a user preset, a bundled preset, `--` servers only, and a preset plus `--` servers.
 
-### 4. Errors and Python 3.10
+### 4. Errors
 
 - **Syntax error, unknown key or bad type:** this is fatal at startup in rass and in `rass check`, with the same one-line `FILE: key.path: message` form preset errors use. An editor shows the message the same way it shows a broken preset. Silently ignoring the file was rejected (US4).
-- **Python 3.10, where `tomllib` is missing:** if a file exists, rass logs one warning (`rass.toml ignored: TOML needs Python 3.11+`) and continues without it. `rass check` reports this as a WARN finding, `GLOBAL_CONFIG_IGNORED`.
-  - It is a warning rather than an error because 3.10 users with only `.py` presets must keep working (SPEC-toml-presets §6, US3).
+- The Python 3.10 warning (`rass.toml ignored: TOML needs Python 3.11+`, finding `GLOBAL_CONFIG_IGNORED`) is retired: rass needs Python ≥ 3.11 (2026-12-07).
 - **`RASS_CONFIG=FILE` with FILE missing** is an error.
 
 ### 5. `rass check`
@@ -83,7 +82,7 @@ The global file applies to every launch form: a user preset, a bundled preset, `
 3. Order: global prepend `[A]` plus preset `path_prepend` `[B]` gives `B:A:…`. Global append `[C]` gives `…:C`. An entry already on PATH does not move.
 4. `rass.toml` in a config directory is never found as a preset. `rass rass` gives the usual "preset 'rass' not found".
 5. **Errors:** an unknown key, a wrong type, `version = 2` and a syntax error each give one line naming the file and key path (and line and column for syntax errors). rass exits non-zero before any server starts.
-6. On 3.10 a present `rass.toml` gives the warning, and the run proceeds. `rass check` shows `GLOBAL_CONFIG_IGNORED`.
+6. Retired with the 3.10 warning (§4).
 7. `rass check` text and JSON show the config path, its source and the PATH it added. `--env-from-systemd` plus the config shows the entries added to the systemd PATH.
 8. With the test harness exporting `RASS_CONFIG=`, the full suite is unchanged on both lanes, even with a `rass.toml` in the developer's own config directory.
 9. **Docs:** a README section and a `doc/editors.md` section covering the file, the schema, the precedence order, and the Mason example. The `kate-desktop-path` troubleshooting entry names `rass.toml` first.

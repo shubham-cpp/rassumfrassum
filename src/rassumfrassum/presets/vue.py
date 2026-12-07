@@ -237,7 +237,7 @@ class Vue3Logic(LspLogic):
                 warn(f"tsserver relay: '{command}' failed: {response}")
             elif isinstance(response, dict):
                 body = response.get('body')
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass  # request_server warned
         finally:
             # Always answer, else vue-language-server hangs forever

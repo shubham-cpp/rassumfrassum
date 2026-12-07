@@ -4,7 +4,7 @@ Each module spec covers its own objective, design, success criteria, deferred it
 
 ## Tech stack
 
-- Python ≥ 3.10 (`pyproject.toml` `requires-python`). CI matrix: 3.10 and 3.14 on ubuntu, macOS and Windows (`.github/workflows/test.yml`).
+- Python ≥ 3.11 (`pyproject.toml` `requires-python`). CI matrix: 3.11 and 3.14 on ubuntu, macOS and Windows (`.github/workflows/test.yml`).
 - Standard library only at runtime. No new runtime dependency without asking.
 - asyncio for all IO. Real servers are used in some tests: basedpyright, ruff, ty (the `dev` group), plus node servers for `tslint`/`vue`.
 
@@ -26,6 +26,7 @@ rass <preset> --log-level debug           # manual run (editable install → ~/.
 ```
 src/rassumfrassum/
   main.py        CLI parsing, preset loading, startup
+  cli.py         what main and check share: the `--` split, common options, ServerSetup
   rassum.py      process supervision, JSON-RPC IO loop, request-id bookkeeping
   frassum.py     LspLogic: routing, document state, merging, diagnostics
   preset.py      preset discovery and loading
@@ -126,7 +127,7 @@ Specs cite this table; they do not restate signatures. A spec that needs a chang
 | Label format | explicit `name`, else executable basename, `#<launch index>` suffix on collision (`python`, `python#1`) | server-spec |
 | `ServerSpec` | `label, cmd: tuple[str,...], name, env, cwd, optional: bool = False, origin` (`origin` is `field(compare=False)`); later modules add their keys when they land (doc-filters: `doc: DocConfig | None`, the one field holding the selector (`languages`/`documents`/`exclude`) and `diagnostics.ignore` rules) | server-spec (base) |
 | `Preset` | `servers, logic_class: type[LspLogic] \| None, path, path_prepend: list[str]` (`path` is `field(compare=False)`, so a `.toml` and its `.py` twin compare equal with `==`); later: `routes: dict` (preset-routing; raw, validated in `main.py`), `language_aliases: dict[str, str]` (doc-filters; reaches `LspLogic` as `opts.language_aliases`) | server-spec (base) |
-| launch | `launch(spec, *, new_process_group: bool = os.name == 'posix')`; group via `process_group=0` (≥3.11) / `preexec_fn=os.setpgrp` (3.10); Linux `PR_SET_PDEATHSIG(SIGTERM)` best effort | server-spec |
+| launch | `launch(spec, *, new_process_group: bool = os.name == 'posix')`; group via `process_group=0`; Linux `PR_SET_PDEATHSIG(SIGTERM)` best effort | server-spec |
 | `run_multiplexer(...)` | `(specs, logic_class, *, opts, client_reader, client_writer, on_launch=None, stop=None) -> int`; `opts` (keyword-only) = the parsed runtime options (delay, stream-diagnostics, timeouts…, and `opts.routes: RouteTable` (preset-routing), built and validated in `main.py`, installed as `logic.routes` by `rassum.py` right after the logic object is built; `opts.no_diagnostic_filters: bool` and `opts.language_aliases: dict[str, str]` (doc-filters)); `stop: asyncio.Event \| None` is set by `main`'s SIGTERM/SIGINT handlers and starts the signal schedule; never calls `sys.exit` | server-spec (`on_launch`: check-command R3) |
 | `fatal(msg)` | always writes `rass: fatal: <msg>` to stderr (any level, incl. `silent`) and to the log file | logging |
 | `protocol.pick_error(items, order)` | error precedence for fan-out | core-protocol |

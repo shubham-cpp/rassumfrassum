@@ -1,6 +1,6 @@
 #!/bin/bash
-# A bad rass.toml is one fatal line before any server starts; on Python
-# 3.10 a rass.toml is skipped with a warning (SPEC-global-config §4; SC 5-6)
+# A bad rass.toml is one fatal line before any server starts
+# (SPEC-global-config §4; SC 5)
 cd "$(dirname "$0")"
 . ../env.sh
 if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || -n "$WINDIR" ]]; then
@@ -34,31 +34,11 @@ if "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
     check 'version = 2\n' 'version: unsupported value 2; this rass understands version 1'
     check 'version = 1\n[env\n' '2:5: TOML syntax error'
     echo "ok fatal errors"
-    # Simulated Python 3.10: no tomllib
-    no_toml=(-c 'import sys; sys.modules["tomllib"] = None
-from rassumfrassum.main import main
-sys.argv[0] = "rass"; main()')
-    printf 'version = 1\n[env]\nPATH.prepend = ["/a"]\n' > "$cfg"
-    run "$PYTHON" "${no_toml[@]}"
-else
-    printf 'version = 1\n[env]\nPATH.prepend = ["/a"]\n' > "$cfg"
-    run "$PYTHON" -m rassumfrassum
 fi
-# Python 3.10 (real or simulated): one warning, then the run goes on
-grep -qF "$cfg ignored: TOML needs Python 3.11+" "$tmp/err" || fail "no 3.10 warning"
-[ -e "$GC_OUT" ] || fail "3.10: the server did not start"
-# Even an invalid file is only skipped there (it cannot be read)
-printf 'version = 2\n' > "$cfg"
-if "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
-    run "$PYTHON" "${no_toml[@]}"
-else
-    run "$PYTHON" -m rassumfrassum
-fi
-[ -e "$GC_OUT" ] || fail "3.10 invalid file: the server did not start"
 # RASS_CONFIG naming a missing file is an error everywhere
 RASS_CONFIG="$tmp/nope.toml" run "$PYTHON" -m rassumfrassum
 [ $rc = 2 ] || fail "missing RASS_CONFIG: exit $rc, want 2"
 grep -qF "rass: fatal: config error: RASS_CONFIG=$tmp/nope.toml: no such file" "$tmp/err" || fail "missing RASS_CONFIG message"
-echo "ok 3.10 warning, missing RASS_CONFIG"
+echo "ok missing RASS_CONFIG"
 cleanup "$tmp"
 exit 0

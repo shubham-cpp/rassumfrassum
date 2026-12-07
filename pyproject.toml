@@ -10,13 +10,13 @@ authors = [
 ]
 description = "LSP/JSONRPC multiplexer for connecting one LSP client to multiple servers"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
     "Operating System :: OS Independent",
     "Development Status :: 3 - Alpha",
@@ -44,8 +44,14 @@ typeCheckingMode = "standard"
 pythonVersion = "3.13"
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 80
+
+[tool.ruff.lint.per-file-ignores]
+# TEMPORARY (py311 target): `except asyncio.TimeoutError` -> `TimeoutError`
+# in files other review streams own; drop once they are converted
+"src/rassumfrassum/{frassum,rassum,test2}.py" = ["UP041"]
+"test/**/*.py" = ["UP041"]
 
 [tool.ruff.format]
 quote-style = "preserve"

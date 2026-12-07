@@ -95,8 +95,7 @@ class TypeScriptLogic(LspLogic):
 
 
 def servers():
-    """Return eslint-language-server."""
-
+    """typescript-language-server, then ESLint's server by either name."""
     eslint_server = 'vscode-eslint-language-server'
     if shutil.which(eslint_server) is None:
         eslint_server = 'eslint-language-server'
@@ -108,5 +107,4 @@ def servers():
 
 
 def logic_class():
-    """Use custom TypeScriptLogic."""
     return TypeScriptLogic
