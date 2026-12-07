@@ -13,7 +13,7 @@ import sys
 import time
 import traceback
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, cast
 
 from .frassum import DirectResponse, LspLogic, PayloadItem, Server
@@ -258,13 +258,18 @@ class AggregationState:
     method: str
     aggregate: dict[int, PayloadItem]
     dispatched: bool | str = False
-    timeout_task: asyncio.Task | None = field(default=None)
-    timer_ends: float = float('inf')  # loop time timeout_task fires
-    deadline_task: asyncio.Task | None = field(default=None)
+    timer: asyncio.TimerHandle | None = None  # the aggregation timer
+    deadline: asyncio.TimerHandle | None = None  # §1.7
+    fallback: asyncio.TimerHandle | None = None  # cancelled, D6
     params: Any = None  # the client's params, for process_responses
     # True while the request is still being written to its targets:
     # replies are recorded, completion waits (SPEC-core-protocol §1.1)
     dispatching: bool = False
+
+    def stop_timers(self) -> None:
+        for t in (self.timer, self.deadline, self.fallback):
+            if t is not None:
+                t.cancel()
 
 
 def open_request(
@@ -537,47 +542,56 @@ async def run_multiplexer(
     if opts.delay_ms > 0:
         log(f"Delaying server responses by {opts.delay_ms}ms")
 
+    def _write_to_client(message: JSON, method: str, direction="<--") -> bool:
+        """Write MESSAGE to the client now, or after --delay-ms in a
+        task.  True if the caller should drain."""
+        if opts.delay_ms > 0:
+
+            async def delayed_send():
+                await asyncio.sleep(opts.delay_ms / 1000.0)
+                log_message(direction, message, method)
+                await write_lsp_message(client_writer, message)
+
+            asyncio.create_task(delayed_send())
+            return False
+        log_message(direction, message, method)
+        client_writer.write(encode_message(message))
+        return True
+
     async def _send_to_client(message: JSON, method: str, direction="<--"):
         """Send a message to the client, with optional delay."""
-
-        async def send():
-            log_message(direction, message, method)
-            await write_lsp_message(client_writer, message)
-
-        async def delayed_send():
-            await asyncio.sleep(opts.delay_ms / 1000.0)
-            await send()
-
-        if opts.delay_ms > 0:
-            asyncio.create_task(delayed_send())
-        else:
-            await send()
+        if _write_to_client(message, method, direction):
+            await client_writer.drain()
 
     request_timeout_s = (
         getattr(opts, "request_timeout_ms", None) or REQUEST_TIMEOUT_S * 1000
     ) / 1000.0
 
-    async def _respond_to_client(
+    def _answer(
         id: ReqId, response: JSON, method: str, *, forwarded: bool = True
-    ):
+    ) -> bool:
         """The only writer of responses to the client.  A FORWARDED
         reply whose id is no longer inflight is dropped, so each
         request is answered once; rass-originated replies bypass the
-        check (SPEC-core-protocol §3.4)."""
+        check (SPEC-core-protocol §3.4).  Synchronous, so a timer
+        callback can answer; True if the caller should drain."""
         if forwarded and id not in inflight_requests:
             debug(f"Not answering {method} {id} again")
-            return
+            return False
         inflight_requests.pop(id, None)
         # The request is complete: drop its state and stop its timers
-        # (except the one that is answering)
         if ag := response_aggregations.pop(id, None):
             ag.dispatched = ag.dispatched or True
-            for t in (ag.timeout_task, ag.deadline_task):
-                if t is not None and t is not asyncio.current_task():
-                    t.cancel()
+            ag.stop_timers()
         response["id"] = id
         response["jsonrpc"] = "2.0"
-        await _send_to_client(response, method)
+        return _write_to_client(response, method)
+
+    async def _respond_to_client(
+        id: ReqId, response: JSON, method: str, *, forwarded: bool = True
+    ):
+        if _answer(id, response, method, forwarded=forwarded):
+            await client_writer.drain()
 
     # Messages produced before the client's 'initialize' is read wait
     # here; flushed right after reading it (SPEC-crash-isolation §5)
@@ -762,9 +776,7 @@ async def run_multiplexer(
         starts afresh.  Later replies to it are dropped as unknown."""
         if response_aggregations.get(ag.id) is ag:
             del response_aggregations[ag.id]
-        for t in (ag.timeout_task, ag.deadline_task):
-            if t is not None and t is not asyncio.current_task():
-                t.cancel()
+        ag.stop_timers()
 
     def send_cancels(ag: AggregationState) -> None:
         """Cancel AG's request on the targets that have not answered."""
@@ -775,12 +787,11 @@ async def run_multiplexer(
                 "$/cancelRequest",
             )
 
-    async def request_deadline(ag: AggregationState) -> None:
+    def request_deadline(ag: AggregationState) -> None:
         """Answer AG's request if nothing has by the deadline (§1.7):
         what has arrived, or null; -32803 for non-idempotent methods
         and initialize.  Then cancel the targets that never answered.
         No server is declared dead."""
-        await asyncio.sleep(request_timeout_s)
         if response_aggregations.get(ag.id) is not ag or ag.dispatched:
             return
         ag.dispatched = "deadline"
@@ -801,7 +812,7 @@ async def run_multiplexer(
             response = _reconstruct(ag)
         else:
             response = {"result": empty_for(ag.method)}
-        await _respond_to_client(ag.id, response, ag.method)
+        _answer(ag.id, response, ag.method)
         send_cancels(ag)
 
     def late_initialize(ag: AggregationState) -> bool:
@@ -822,28 +833,23 @@ async def run_multiplexer(
 
     def _start_aggregation(ag: AggregationState, wait_s: float) -> None:
         """(Re)arm AG's aggregation timer to fire in WAIT_S, unless it
-        already fires sooner."""
-        ends = asyncio.get_running_loop().time() + wait_s
-        if ends >= ag.timer_ends:
-            return
-        if ag.timeout_task is not None:
-            ag.timeout_task.cancel()
-        ag.timer_ends = ends
-
-        async def send_whatever_is_there(state: AggregationState, method):
-            await asyncio.sleep(wait_s)
-            log(f"Timeout for aggregation for {method} ({id(state)})!")
-            if method == "initialize" and late_initialize(state):
+        already fires sooner (or has fired)."""
+        loop = asyncio.get_running_loop()
+        if ag.timer is not None:
+            if loop.time() + wait_s >= ag.timer.when():
                 return
-            state.dispatched = "timed-out"
-            send_cancels(state)
-            _forget_aggregation(state)
-            await _respond_to_client(state.id, _reconstruct(state), method)
-
+            ag.timer.cancel()
         debug(f"Aggregation for {ag.method} ({id(ag)}) ends in {wait_s:g}s")
-        ag.timeout_task = asyncio.create_task(
-            send_whatever_is_there(ag, ag.method)
-        )
+        ag.timer = loop.call_later(wait_s, send_whatever_is_there, ag)
+
+    def send_whatever_is_there(ag: AggregationState) -> None:
+        log(f"Timeout for aggregation for {ag.method} ({id(ag)})!")
+        if ag.method == "initialize" and late_initialize(ag):
+            return
+        ag.dispatched = "timed-out"
+        send_cancels(ag)
+        _forget_aggregation(ag)
+        _answer(ag.id, _reconstruct(ag), ag.method)
 
     async def _continue_aggregation(item, ag):
         """Add a reply to AG; answer once every target has."""
@@ -866,7 +872,7 @@ async def run_multiplexer(
         method = ag.method
         if ag.outstanding:
             # The first reply starts the aggregation timer (§10)
-            if ag.timeout_task is None:
+            if ag.timer is None:
                 _start_aggregation(
                     ag, logic.get_aggregation_timeout_ms(method) / 1000.0
                 )
@@ -941,7 +947,9 @@ async def run_multiplexer(
                 if enqueue(cast(InferiorProcess, t.cookie), msg):
                     log_message(f"[{t.name}] -->", msg, method)
             ag.dispatching = False
-            ag.deadline_task = asyncio.create_task(request_deadline(ag))
+            ag.deadline = asyncio.get_running_loop().call_later(
+                request_timeout_s, request_deadline, ag
+            )
             debug(outstanding_text(ag))
             # A target that died meanwhile (refused, or dead before it
             # answered) is handled as a death now (SPEC-CI §2 #3)
@@ -1059,22 +1067,19 @@ async def run_multiplexer(
             for t in pending:
                 t.cancel()
 
-    async def reply_cancelled(req_id: ReqId, method: str) -> None:
+    def reply_cancelled(req_id: ReqId, method: str) -> bool:
         """Reply -32800 to REQ_ID, instead of its aggregation timer."""
         if ag := response_aggregations.get(req_id):
             ag.dispatched = "cancelled"
             _forget_aggregation(ag)
-        await _respond_to_client(
-            req_id, {"error": REQUEST_CANCELLED_ERROR}, method
-        )
+        return _answer(req_id, {"error": REQUEST_CANCELLED_ERROR}, method)
 
-    async def cancel_fallback(req_id: ReqId, method: str) -> None:
+    def cancel_fallback(req_id: ReqId, method: str) -> None:
         """Reply -32800 to the cancelled REQ_ID if no server has
         answered it in time."""
-        await asyncio.sleep(logic.get_aggregation_timeout_ms(method) / 1000.0)
         if req_id in inflight_requests:
             warn(f"No reply to cancelled {method} {req_id}; replying -32800")
-            await reply_cancelled(req_id, method)
+            reply_cancelled(req_id, method)
 
     def _on_hung(proc: InferiorProcess) -> None:
         """PROC stopped reading its input.  A secondary's death
@@ -1304,10 +1309,18 @@ async def run_multiplexer(
         if probe[0] in _NON_IDEMPOTENT:
             # The server may have done the work anyway:
             # relay its reply, whatever it is (D6)
-            asyncio.create_task(cancel_fallback(cancelled_id, probe[0]))
+            fallback = asyncio.get_running_loop().call_later(
+                logic.get_aggregation_timeout_ms(probe[0]) / 1000.0,
+                cancel_fallback,
+                cancelled_id,
+                probe[0],
+            )
+            if ag is not None:
+                ag.fallback = fallback
         else:
             # Late replies to it are dropped
-            await reply_cancelled(cancelled_id, probe[0])
+            if reply_cancelled(cancelled_id, probe[0]):
+                await client_writer.drain()
 
     async def read_client_messages(
         dispatch_q: 'asyncio.Queue[JSON | None]',
