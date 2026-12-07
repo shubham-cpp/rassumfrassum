@@ -304,37 +304,16 @@ def empty_for(method: str) -> Any:
 
 
 # Capability key -> the method whose routing decides its advertisement
-# (SPEC-RA §5).  Keys without one (executeCommandProvider, workspace,
-# experimental, ...) are merged over every server that has them.
-CAP_METHODS: dict[str, str] = {
-    'hoverProvider': TD + 'hover',
-    'documentHighlightProvider': TD + 'documentHighlight',
-    'selectionRangeProvider': TD + 'selectionRange',
-    'definitionProvider': TD + 'definition',
-    'declarationProvider': TD + 'declaration',
-    'typeDefinitionProvider': TD + 'typeDefinition',
-    'implementationProvider': TD + 'implementation',
-    'referencesProvider': TD + 'references',
-    'completionProvider': TD + 'completion',
-    'codeActionProvider': TD + 'codeAction',
-    'inlayHintProvider': TD + 'inlayHint',
-    'workspaceSymbolProvider': 'workspace/symbol',
-    'signatureHelpProvider': TD + 'signatureHelp',
-    'renameProvider': TD + 'rename',
-    'documentFormattingProvider': TD + 'formatting',
-    'documentRangeFormattingProvider': TD + 'rangeFormatting',
-    'documentOnTypeFormattingProvider': TD + 'onTypeFormatting',
-    'documentSymbolProvider': TD + 'documentSymbol',
-    'semanticTokensProvider': TD + 'semanticTokens/full',
-    'codeLensProvider': TD + 'codeLens',
-    'documentLinkProvider': TD + 'documentLink',
-    'foldingRangeProvider': TD + 'foldingRange',
-    'colorProvider': TD + 'documentColor',
-    'linkedEditingRangeProvider': TD + 'linkedEditingRange',
-    'callHierarchyProvider': TD + 'prepareCallHierarchy',
-    'typeHierarchyProvider': TD + 'prepareTypeHierarchy',
-    'inlineCompletionProvider': TD + 'inlineCompletion',
-    'monikerProvider': TD + 'moniker',
-    'inlineValueProvider': TD + 'inlineValue',
-    'diagnosticProvider': TD + 'diagnostic',
-}
+# (SPEC-RA §5): the first row, written then derived, with it as its
+# top-level capability.  Keys without one (executeCommandProvider,
+# workspace, experimental, ...) are merged over every server that has
+# them.
+def _cap_methods() -> dict[str, str]:
+    out: dict[str, str] = {}
+    for method, spec in (METHODS | DERIVED).items():
+        if spec.cap and '.' not in spec.cap and spec.pair is None:
+            out.setdefault(spec.cap, method)
+    return out
+
+
+CAP_METHODS = _cap_methods()

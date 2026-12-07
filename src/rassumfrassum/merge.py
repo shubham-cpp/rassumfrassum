@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from .serverspec import supported
-from .strategy import MethodSpec, Routes
+from .strategy import CAP_METHODS, MethodSpec, Routes, Strategy, method_spec
 from .util import dmerge
 
 
@@ -735,38 +735,14 @@ def cap_position_encoding(vals: Cap, routes: Routes) -> Any:
     return 'utf-16'
 
 
-_ANY = (
-    'hoverProvider',
-    'documentHighlightProvider',
-    'selectionRangeProvider',
-    'definitionProvider',
-    'declarationProvider',
-    'typeDefinitionProvider',
-    'implementationProvider',
-    'referencesProvider',
-    'monikerProvider',
-    'inlineValueProvider',
-)
-_CHOSEN = (
-    'renameProvider',
-    'documentFormattingProvider',
-    'documentRangeFormattingProvider',
-    'documentOnTypeFormattingProvider',
-    'documentSymbolProvider',
-    'semanticTokensProvider',
-    'codeLensProvider',
-    'documentLinkProvider',
-    'foldingRangeProvider',
-    'colorProvider',
-    'linkedEditingRangeProvider',
-    'callHierarchyProvider',
-    'typeHierarchyProvider',
-    'inlineCompletionProvider',
-)
-
+# A capability whose method goes to one server is that server's;
+# one whose method fans out is true if any target has it.  Then the
+# capabilities with their own rule.
 CAP_MERGES: dict[str, Callable[[Cap, Routes], Any]] = {
-    **{k: cap_any for k in _ANY},
-    **{k: cap_chosen for k in _CHOSEN},
+    **{
+        k: cap_chosen if method_spec(m).strategy is Strategy.ONE else cap_any
+        for k, m in CAP_METHODS.items()
+    },
     'completionProvider': cap_completion,
     'codeActionProvider': cap_code_action,
     'inlayHintProvider': cap_resolve,
