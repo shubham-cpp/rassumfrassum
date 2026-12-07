@@ -7,7 +7,7 @@ are anything with `.payload` and `.server` (frassum.PayloadItem).
 
 import copy
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -74,20 +74,50 @@ def _empty(ctx: MergeCtx) -> Any:
     return copy.deepcopy(ctx.spec.empty)
 
 
+def _concat(
+    lists: Iterable[Any], key: Callable[[Any], Any] | None = None
+) -> list:
+    """The elements of LISTS' lists in order, non-lists skipped; with
+    KEY, an element whose key was already seen is dropped."""
+    out: list = []
+    seen: set = set()
+    for lst in lists:
+        for x in lst if isinstance(lst, list) else []:
+            if key is not None:
+                if (k := key(x)) in seen:
+                    continue
+                seen.add(k)
+            out.append(x)
+    return out
+
+
+def concat(
+    key: Callable[[Any], Any] | None = None,
+    shape: Callable[[Any, MergeCtx], Any] | None = None,
+    finish: Callable[[list, MergeCtx], Any] | None = None,
+) -> Callable[[Sequence[Item], MergeCtx], Any]:
+    """A merge: the payloads' lists (each SHAPE(payload, ctx) if
+    given) concatenated by rank, deduped on KEY, then FINISH(out,
+    ctx)."""
+
+    def merge(items: Sequence[Item], ctx: MergeCtx) -> Any:
+        lists = (shape(i.payload, ctx) if shape else i.payload for i in items)
+        out = _concat(lists, key)
+        return finish(out, ctx) if finish else out
+
+    return merge
+
+
+def _or_empty(out: list, ctx: MergeCtx) -> Any:
+    return out or _empty(ctx)
+
+
 def merge_first(items: Sequence[Item], ctx: MergeCtx) -> Any:
     """First non-empty result by rank (items pre-sorted)."""
     for it in items:
         if not is_empty(it.payload):
             return it.payload
     return _empty(ctx)
-
-
-def merge_concat(items: Sequence[Item], ctx: MergeCtx) -> Any:
-    """Lists concatenated by rank; non-list payloads are skipped."""
-    out = [
-        x for it in items if isinstance(it.payload, list) for x in it.payload
-    ]
-    return out
 
 
 def _is_link(x: Any) -> bool:
@@ -154,19 +184,6 @@ def normalise_locations(payload: Any, ctx: MergeCtx) -> Any:
     return [_as_link(x) for x in xs]
 
 
-def merge_locations(items: Sequence[Item], ctx: MergeCtx) -> Any:
-    """Concatenated by rank, deduped on (uri, range), each in the
-    shape normalise_locations gives it."""
-    out: list = []
-    seen: set[str] = set()
-    for it in items:
-        for x in normalise_locations(it.payload, ctx) or []:
-            if (k := _location_key(x)) not in seen:
-                seen.add(k)
-                out.append(x)
-    return out or _empty(ctx)
-
-
 def _client_completion(ctx: MergeCtx) -> dict:
     td = ctx.client_caps.get('textDocument')
     c = td.get('completion') if isinstance(td, dict) else None
@@ -195,7 +212,7 @@ def _materialise(item: dict, defaults: dict, apply: dict) -> None:
         if not isinstance(own, list):
             item['commitCharacters'] = list(cc)
         elif apply.get('commitCharacters') == _MERGE:
-            item['commitCharacters'] = _union([cc, own])
+            item['commitCharacters'] = _concat([cc, own], _canon)
     for k in ('insertTextFormat', 'insertTextMode'):
         if k in defaults and k not in item:
             item[k] = defaults[k]
@@ -292,14 +309,7 @@ def merge_generic(items: Sequence[Item], ctx: MergeCtx) -> Any:
     if not payloads:
         return _empty(ctx)
     if all(isinstance(p, list) for p in payloads):
-        seen: set[str] = set()
-        out = []
-        for p in payloads:
-            for x in p:
-                if (k := _canon(x)) not in seen:
-                    seen.add(k)
-                    out.append(x)
-        return out
+        return _concat(payloads, _canon)
     if all(isinstance(p, dict) for p in payloads):
         acc: dict = {}
         for p in payloads:
@@ -308,29 +318,20 @@ def merge_generic(items: Sequence[Item], ctx: MergeCtx) -> Any:
     return payloads[0]
 
 
-def merge_workspace_symbols(items: Sequence[Item], ctx: MergeCtx) -> Any:
-    """Symbols concatenated by rank, deduped on (name, kind,
-    containerName, uri, range); SymbolInformation and WorkspaceSymbol
-    may mix."""
-    seen: set[str] = set()
-    out: list = []
-    for it in items:
-        for sym in it.payload if isinstance(it.payload, list) else []:
-            loc = sym.get('location') if isinstance(sym, dict) else None
-            key = _canon(
-                [
-                    sym.get(k) if isinstance(sym, dict) else sym
-                    for k in ('name', 'kind', 'containerName')
-                ]
-                + [
-                    loc.get(k) if isinstance(loc, dict) else None
-                    for k in ('uri', 'range')
-                ]
-            )
-            if key not in seen:
-                seen.add(key)
-                out.append(sym)
-    return out
+def _symbol_key(sym: Any) -> str:
+    """(name, kind, containerName, uri, range): SymbolInformation and
+    WorkspaceSymbol may mix."""
+    loc = sym.get('location') if isinstance(sym, dict) else None
+    return _canon(
+        [
+            sym.get(k) if isinstance(sym, dict) else sym
+            for k in ('name', 'kind', 'containerName')
+        ]
+        + [
+            loc.get(k) if isinstance(loc, dict) else None
+            for k in ('uri', 'range')
+        ]
+    )
 
 
 def _label_text(label: Any) -> Any:
@@ -354,21 +355,22 @@ def _position_key(hint: Any) -> tuple:
     )
 
 
-def merge_inlay(items: Sequence[Item], ctx: MergeCtx) -> Any:
-    """Hints concatenated by rank, deduped on (position, label text,
-    kind), sorted by position; at one position rank order stands."""
-    seen: set[str] = set()
-    out: list = []
-    for it in items:
-        for h in it.payload if isinstance(it.payload, list) else []:
-            if not isinstance(h, dict):
-                continue
-            key = _canon(
-                [h.get('position'), _label_text(h.get('label')), h.get('kind')]
-            )
-            if key not in seen:
-                seen.add(key)
-                out.append(h)
+def _hints(payload: Any, ctx: MergeCtx) -> list:
+    return (
+        [h for h in payload if isinstance(h, dict)]
+        if isinstance(payload, list)
+        else []
+    )
+
+
+def _hint_key(h: dict) -> str:
+    return _canon(
+        [h.get('position'), _label_text(h.get('label')), h.get('kind')]
+    )
+
+
+def _by_position(out: list, ctx: MergeCtx) -> list:
+    """Sorted by position; at one position rank order stands."""
     return sorted(out, key=_position_key)
 
 
@@ -503,18 +505,22 @@ def merge_per_pos(items: Sequence[Item], ctx: MergeCtx) -> Any:
     return out if any(x is not None for x in out) else _empty(ctx)
 
 
+# Locations: deduped on (uri, range), each in the shape
+# normalise_locations gives it
+_merge_locations = concat(_location_key, normalise_locations, _or_empty)
+
 MERGES: dict[str, Callable[[Sequence[Item], MergeCtx], Any]] = {
     'first': merge_first,
     'per_pos': merge_per_pos,
-    'locations': merge_locations,
-    'references': merge_locations,
+    'locations': _merge_locations,
+    'references': _merge_locations,
     'completion': merge_completion,
     'hover': merge_hover,
-    'concat': merge_concat,
+    'concat': concat(),
     'generic': merge_generic,
     'pull_diagnostics': merge_pull_diagnostics,
-    'workspace_symbols': merge_workspace_symbols,
-    'inlay': merge_inlay,
+    'workspace_symbols': concat(_symbol_key),
+    'inlay': concat(_hint_key, _hints, _by_position),
     'workspace_edit': merge_workspace_edit,
 }
 
@@ -559,16 +565,9 @@ def _opts(vals: Cap) -> list[tuple[Any, dict]]:
     return out
 
 
-def _union(lists: Any) -> list:
+def _union(lists: Iterable[Any]) -> list:
     """Ordered dedup union of the lists in LISTS; non-lists skipped."""
-    out: list = []
-    seen: set[str] = set()
-    for lst in lists:
-        for x in lst if isinstance(lst, list) else []:
-            if (k := _canon(x)) not in seen:
-                seen.add(k)
-                out.append(x)
-    return out
+    return _concat(lists, _canon)
 
 
 def _rest(opts: list[tuple[Any, dict]], known: tuple[str, ...]) -> dict:
@@ -593,77 +592,99 @@ def cap_chosen(vals: Cap, routes: Routes) -> Any:
     return clean_cap(vals[0][1]) if vals else None
 
 
-def cap_resolve(vals: Cap, routes: Routes) -> Any:
-    """Options whose only merged field is resolveProvider (any)."""
-    opts = _opts(vals)
-    if not opts:
+# Per-field capability rules: each takes the targets' options as
+# (server, options) pairs and the field, and the logic's routes; None
+# omits the field.  Fields not named are dmerged by rank.
+Opts = list[tuple[Any, dict]]
+FieldRule = Callable[[Opts, str, Routes], Any]
+
+
+def _any_of(opts: Opts, k: str, routes: Routes) -> Any:
+    return any(o.get(k) for _, o in opts) or None
+
+
+def _any_bool(opts: Opts, k: str, routes: Routes) -> bool:
+    return any(o.get(k) for _, o in opts)
+
+
+def _union_of(opts: Opts, k: str, routes: Routes) -> list:
+    return _union(o.get(k) for _, o in opts)
+
+
+def _first_of(opts: Opts, k: str, routes: Routes) -> Any:
+    return next((o[k] for _, o in opts if k in o), None)
+
+
+def _false(opts: Opts, k: str, routes: Routes) -> bool:
+    return False
+
+
+def _same(opts: Opts, k: str, routes: Routes) -> Any:
+    """The targets' common value; None if they differ."""
+    if len({_canon(o.get(k)) for _, o in opts}) == 1:
+        return opts[0][1].get(k)
+    return None
+
+
+def _label_details(opts: Opts, k: str, routes: Routes) -> Any:
+    if any((o.get(k) or {}).get('labelDetailsSupport') for _, o in opts):
+        return {'labelDetailsSupport': True}
+    return None
+
+
+def _kept_kinds(opts: Opts, k: str, routes: Routes) -> Any:
+    """The kinds routes keep for each target; None (omitted) if a
+    target is kind-less."""
+    if not all(isinstance(o.get(k), list) for _, o in opts):
         return None
-    out = _rest(opts, ('resolveProvider',))
-    out['resolveProvider'] = (
-        any(o.get('resolveProvider') for _, o in opts) or None
+    return _union(
+        [x for x in o[k] if routes.keeps_kind(srv, x)] for srv, o in opts
     )
-    return _finish(out)
 
 
-def cap_completion(vals: Cap, routes: Routes) -> Any:
-    opts = _opts(vals)
-    if not opts:
-        return None
-    known = (
-        'triggerCharacters',
-        'resolveProvider',
-        'allCommitCharacters',
-        'completionItem',
-    )
-    out = _rest(opts, known)
-    out['triggerCharacters'] = _union(
-        o.get('triggerCharacters') for _, o in opts
-    )
-    out['resolveProvider'] = (
-        any(o.get('resolveProvider') for _, o in opts) or None
-    )
-    out['allCommitCharacters'] = next(
-        (
-            o['allCommitCharacters']
-            for _, o in opts
-            if 'allCommitCharacters' in o
-        ),
-        None,
-    )
-    if any(
-        (o.get('completionItem') or {}).get('labelDetailsSupport')
-        for _, o in opts
-    ):
-        out['completionItem'] = {'labelDetailsSupport': True}
-    return _finish(out)
+_RESOLVE_FIELDS: dict[str, FieldRule] = {'resolveProvider': _any_of}
+_FIELDS: dict[str, dict[str, FieldRule]] = {
+    'completionProvider': {
+        'triggerCharacters': _union_of,
+        'resolveProvider': _any_of,
+        'allCommitCharacters': _first_of,
+        'completionItem': _label_details,
+    },
+    'codeActionProvider': {
+        'codeActionKinds': _kept_kinds,
+        'resolveProvider': _any_of,
+        'documentation': _union_of,
+    },
+    'inlayHintProvider': _RESOLVE_FIELDS,
+    'workspaceSymbolProvider': _RESOLVE_FIELDS,
+    'signatureHelpProvider': {
+        'triggerCharacters': _union_of,
+        'retriggerCharacters': _union_of,
+    },
+    # Pull diagnostics fan out: what is advertised holds for every
+    # target; rass does not merge workspace/diagnostic
+    'diagnosticProvider': {
+        'interFileDependencies': _any_bool,
+        'workspaceDiagnostics': _false,
+        'identifier': _same,
+    },
+}
 
 
-def cap_code_action(vals: Cap, routes: Routes) -> Any:
-    opts = _opts(vals)
-    if not opts:
-        return None
-    out = _rest(opts, ('codeActionKinds', 'resolveProvider', 'documentation'))
-    if all(isinstance(o.get('codeActionKinds'), list) for _, o in opts):
-        out['codeActionKinds'] = _union(
-            [k for k in o['codeActionKinds'] if routes.keeps_kind(srv, k)]
-            for srv, o in opts
-        )
-    out['resolveProvider'] = (
-        any(o.get('resolveProvider') for _, o in opts) or None
-    )
-    out['documentation'] = _union(o.get('documentation') for _, o in opts)
-    return _finish(out)
+def cap_fields(fields: dict[str, FieldRule]) -> Callable[[Cap, Routes], Any]:
+    """A capability rule: FIELDS' rules over the targets' options,
+    other keys dmerged by rank."""
 
+    def rule(vals: Cap, routes: Routes) -> Any:
+        opts = _opts(vals)
+        if not opts:
+            return None
+        out = _rest(opts, tuple(fields))
+        for k, field_rule in fields.items():
+            out[k] = field_rule(opts, k, routes)
+        return _finish(out)
 
-def cap_signature_help(vals: Cap, routes: Routes) -> Any:
-    opts = _opts(vals)
-    if not opts:
-        return None
-    known = ('triggerCharacters', 'retriggerCharacters')
-    out = _rest(opts, known)
-    for k in known:
-        out[k] = _union(o.get(k) for _, o in opts)
-    return _finish(out)
+    return rule
 
 
 def cap_execute_command(vals: Cap, routes: Routes) -> Any:
@@ -703,25 +724,6 @@ def cap_workspace(vals: Cap, routes: Routes) -> Any:
     return out or None
 
 
-def cap_diagnostic(vals: Cap, routes: Routes) -> Any:
-    """interFileDependencies any; identifier only if every target
-    has the same; workspaceDiagnostics false (rass does not merge
-    workspace/diagnostic)."""
-    opts = _opts(vals)
-    if not opts:
-        return None
-    known = ('identifier', 'interFileDependencies', 'workspaceDiagnostics')
-    out = _rest(opts, known)
-    out['interFileDependencies'] = any(
-        o.get('interFileDependencies') for _, o in opts
-    )
-    out['workspaceDiagnostics'] = False
-    ids = {_canon(o.get('identifier')) for _, o in opts}
-    if len(ids) == 1:
-        out['identifier'] = opts[0][1].get('identifier')
-    return _finish(out)
-
-
 def cap_experimental(vals: Cap, routes: Routes) -> Any:
     """dmerged by rank, the primary winning."""
     acc: dict = {}
@@ -743,13 +745,8 @@ CAP_MERGES: dict[str, Callable[[Cap, Routes], Any]] = {
         k: cap_chosen if method_spec(m).strategy is Strategy.ONE else cap_any
         for k, m in CAP_METHODS.items()
     },
-    'completionProvider': cap_completion,
-    'codeActionProvider': cap_code_action,
-    'inlayHintProvider': cap_resolve,
-    'workspaceSymbolProvider': cap_resolve,
-    'signatureHelpProvider': cap_signature_help,
+    **{k: cap_fields(fields) for k, fields in _FIELDS.items()},
     'executeCommandProvider': cap_execute_command,
-    'diagnosticProvider': cap_diagnostic,
     'workspace': cap_workspace,
     'experimental': cap_experimental,
     'positionEncoding': cap_position_encoding,
