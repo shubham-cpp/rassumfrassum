@@ -60,6 +60,7 @@ from .serverspec import (
     normalize_servers,
     supported,
 )
+from .stdio import PipeWriter
 from .strategy import CAP_METHODS, NO_ROUTES, Routes
 from .util import LOG_INFO, LOG_SILENT, set_log_level
 
@@ -1467,32 +1468,6 @@ def kate_capabilities() -> dict[str, Any]:
     }
 
 
-class _PipeWriter:
-    """A StreamWriter look-alike that feeds a StreamReader."""
-
-    def __init__(self, sink: asyncio.StreamReader) -> None:
-        self.sink = sink
-        self.closed = False
-
-    def write(self, data: bytes) -> None:
-        if not self.closed:
-            self.sink.feed_data(data)
-
-    async def drain(self) -> None:
-        await asyncio.sleep(0)
-
-    def close(self) -> None:
-        if not self.closed:
-            self.closed = True
-            self.sink.feed_eof()
-
-    def is_closing(self) -> bool:
-        return self.closed
-
-    async def wait_closed(self) -> None:
-        return None
-
-
 class SessionEnded(Exception):
     """rass ended (or a signal came) while check waited for a reply."""
 
@@ -1516,7 +1491,7 @@ class Session:
         self.procs: list[InferiorProcess] = []
         self.to_rass = asyncio.StreamReader()
         self.from_rass = asyncio.StreamReader()
-        self.client = _PipeWriter(self.to_rass)
+        self.client = PipeWriter(self.to_rass)
         self.pending: dict[int, asyncio.Future] = {}
         self.next_id = 0
         self.stop = asyncio.Event()
@@ -1707,7 +1682,7 @@ class Session:
                 opts=self.rass_opts(),
                 client_reader=self.to_rass,
                 client_writer=cast(
-                    asyncio.StreamWriter, _PipeWriter(self.from_rass)
+                    asyncio.StreamWriter, PipeWriter(self.from_rass)
                 ),
                 on_launch=self.procs.append,
                 stop=self.stop,
