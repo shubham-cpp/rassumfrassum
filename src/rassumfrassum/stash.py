@@ -5,7 +5,6 @@ maps n back to the item as its server sent it, the server, and the
 scope it was produced in.  Pure: no IO, no clock.
 """
 
-import copy
 import itertools
 import json
 from collections import deque
@@ -50,6 +49,9 @@ def token_of(data: Any) -> int | None:
     return None
 
 
+# Snapshots are shallow: rass only replaces an item's top-level keys
+# ('data' with a token) once it is stashed, and whoever sends a
+# snapshot on copies it deeply (LspLogic.process_request).
 @dataclass
 class StashEntry:
     item: Any  # snapshot of the item as its server sent it
@@ -90,9 +92,8 @@ class ResolveStash:
         gens = self._scopes.get(scope)
         gen = gens[-1] if gens else self.new_generation(scope)
         n = next(self._tokens)
-        data = item.get('data', MISSING) if isinstance(item, dict) else MISSING
         self._entries[n] = StashEntry(
-            copy.deepcopy(item), copy.deepcopy(data), server, scope, gen, shared
+            _snapshot(item), _data(item), server, scope, gen, shared
         )
         self._members[gen].append(n)
         return {TOKEN_KEY: n}
@@ -107,10 +108,7 @@ class ResolveStash:
         """Replace the snapshot under token DATA with resolved ITEM,
         unless the token is shared."""
         if (e := self.lookup(data)) is not None and not e.shared:
-            e.item = copy.deepcopy(item)
-            e.data = copy.deepcopy(
-                item.get('data', MISSING) if isinstance(item, dict) else MISSING
-            )
+            e.item, e.data = _snapshot(item), _data(item)
 
     def drop_uri(self, uri: str) -> None:
         """Forget the 'doc' and 'diag' scopes of URI (didClose)."""
@@ -131,6 +129,14 @@ class ResolveStash:
     def _evict(self, gen: int) -> None:
         for n in self._members.pop(gen, ()):
             self._entries.pop(n, None)
+
+
+def _snapshot(item: Any) -> Any:
+    return dict(item) if isinstance(item, dict) else item
+
+
+def _data(item: Any) -> Any:
+    return item.get('data', MISSING) if isinstance(item, dict) else MISSING
 
 
 # Diagnostic data restoration (SPEC-response-aggregation §8)
@@ -165,10 +171,7 @@ class DiagIndex:
     ) -> None:
         """Index DIAGS as SERVER's whole list for URI."""
         self._lists[server, uri] = [
-            (
-                fingerprint(d, attribution),
-                copy.deepcopy(d.get('data', MISSING)),
-            )
+            (fingerprint(d, attribution), d.get('data', MISSING))
             for d in diags
             if isinstance(d, dict)
         ]
