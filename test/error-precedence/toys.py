@@ -2,31 +2,14 @@
 for 'textDocument/definition' by line."""
 
 import os
-import sys
+
+from presetkit import toy
 
 SERVER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'server.py')
 
 
 def servers():
     return [
-        {
-            'name': 's1',
-            'cmd': [
-                sys.executable,
-                SERVER,
-                '--name',
-                's1',
-                '--codes=-32802,-32803',
-            ],
-        },
-        {
-            'name': 's2',
-            'cmd': [
-                sys.executable,
-                SERVER,
-                '--name',
-                's2',
-                '--codes=-32803,-32803',
-            ],
-        },
+        toy('s1', SERVER, '--codes=-32802,-32803'),
+        toy('s2', SERVER, '--codes=-32803,-32803'),
     ]

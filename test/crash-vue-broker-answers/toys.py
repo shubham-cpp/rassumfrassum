@@ -6,10 +6,12 @@ $S2_ARGS."""
 import os
 import sys
 
+from presetkit import scenario_file, toy
+
 from rassumfrassum.presets.vue import Vue3Logic
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-S2 = os.path.join(HERE, '..', 'crash-secondary-keeps-session', 'server.py')
+S2 = scenario_file('crash-secondary-keeps-session', 'server.py')
 
 
 def logic_class():
@@ -22,14 +24,5 @@ def servers():
             'name': 's1',
             'cmd': [sys.executable, os.path.join(HERE, 'server.py')],
         },
-        {
-            'name': 's2',
-            'cmd': [
-                sys.executable,
-                S2,
-                '--name',
-                's2',
-                *os.environ['S2_ARGS'].split(),
-            ],
-        },
+        toy('s2', S2, *os.environ['S2_ARGS'].split()),
     ]

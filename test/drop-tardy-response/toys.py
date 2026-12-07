@@ -5,6 +5,8 @@ hover after RASS_TEST_DELAY_MS."""
 import os
 import sys
 
+from presetkit import toy
+
 PY = sys.executable
 SERVER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'server.py')
 
@@ -21,6 +23,6 @@ def servers():
         delay,
     ]
     return [
-        {'name': 's1', 'cmd': [PY, SERVER, '--name', 's1']},
+        toy('s1', SERVER),
         {'name': 's2', 'cmd': s2},
     ]

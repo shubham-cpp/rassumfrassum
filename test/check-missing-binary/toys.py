@@ -9,8 +9,10 @@
 import os
 import sys
 
+from presetkit import scenario_file
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOY = [sys.executable, os.path.join(HERE, '..', 'check-ok', 'server.py')]
+TOY = [sys.executable, scenario_file('check-ok', 'server.py')]
 MISSING = ['rass-check-no-such-ls']
 
 run = os.environ['CHECK_MB_RUN']

@@ -2,9 +2,9 @@
 is running while the session is (SPEC-check-command Assumption 4)."""
 
 import asyncio
-import os
 import sys
 
+from presetkit import scenario_file
 from test2 import in_process_client, pid_alive
 
 from rassumfrassum.frassum import LspLogic
@@ -12,8 +12,7 @@ from rassumfrassum.main import build_parser
 from rassumfrassum.rassum import run_multiplexer
 from rassumfrassum.serverspec import ServerSpec
 
-here = os.path.dirname(os.path.abspath(__file__))
-server = os.path.join(here, '..', 'multiplexer-in-process', 'server.py')
+server = scenario_file('multiplexer-in-process', 'server.py')
 
 
 async def session() -> list[str]:

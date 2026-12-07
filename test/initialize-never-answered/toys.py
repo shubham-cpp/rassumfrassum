@@ -6,13 +6,10 @@ reply for 10 minutes.  RASS_TEST_DIR is where they write their pids."""
 import os
 import sys
 
+from presetkit import scenario_file
+
 PY = sys.executable
-SERVER = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    '..',
-    'silent-targets',
-    'server.py',
-)
+SERVER = scenario_file('silent-targets', 'server.py')
 
 
 def server(name, silent):
