@@ -38,7 +38,11 @@ from .protocol import (
     REQUEST_FAILED,
     cancel_stragglers,
     client_message_kind,
+    notification,
+    outcome,
+    request,
 )
+from .protocol import error as error_reply
 from .serverspec import (
     LaunchFailed,
     ServerCrashed,
@@ -615,12 +619,7 @@ async def run_multiplexer(
             debug(f"Holding {method} until the client's initialize")
             pre_initialize.append((method, payload))
             return
-        message = {
-            "jsonrpc": "2.0",
-            "method": method,
-            "params": payload,
-        }
-        await _send_to_client(message, method)
+        await _send_to_client(notification(method, payload), method)
 
     async def request_client(method: str, payload: JSON) -> tuple[bool, JSON]:
         """
@@ -646,12 +645,7 @@ async def run_multiplexer(
         rass_client_request_mapping[rass_req_id] = (method, payload, future)
 
         # Send the request to the client
-        message = {
-            "jsonrpc": "2.0",
-            "id": rass_req_id,
-            "method": method,
-            "params": payload,
-        }
+        message = request(rass_req_id, method, payload)
         await _send_to_client(message, method)
         log_message("<-r", message, method)
 
@@ -699,12 +693,7 @@ async def run_multiplexer(
         rass_request_mapping[rass_req_id] = (proc, method, payload, future)
 
         # Send the request to the server
-        message = {
-            "jsonrpc": "2.0",
-            "id": rass_req_id,
-            "method": method,
-            "params": payload,
-        }
+        message = request(rass_req_id, method, payload)
         if enqueue(proc, message):
             log_message(f"[{proc.name}] r->", message, method)
 
@@ -716,14 +705,7 @@ async def run_multiplexer(
         except asyncio.TimeoutError:
             rass_request_mapping.pop(rass_req_id, None)
             warn(f"No reply from {proc.name} to {method} {rass_req_id}")
-            enqueue(
-                proc,
-                {
-                    "jsonrpc": "2.0",
-                    "method": "$/cancelRequest",
-                    "params": {"id": rass_req_id},
-                },
-            )
+            enqueue(proc, notification("$/cancelRequest", {"id": rass_req_id}))
             raise
         return (is_error, response_payload)
 
@@ -739,11 +721,7 @@ async def run_multiplexer(
         proc = cast(InferiorProcess, server.cookie)
 
         # Send the notification to the server
-        message = {
-            "jsonrpc": "2.0",
-            "method": method,
-            "params": payload,
-        }
+        message = notification(method, payload)
         if enqueue(proc, message):
             log_message(f"[{proc.name}] -->", message, method)
 
@@ -766,10 +744,7 @@ async def run_multiplexer(
         payload, is_error = logic.process_responses(
             ag.method, list(ag.aggregate.values()), ag.params
         )
-
-        return {
-            "error" if is_error else "result": payload,
-        }
+        return outcome(payload, is_error)
 
     def _forget_aggregation(ag: AggregationState) -> None:
         """Drop AG once it is answered, so a client reusing its id
@@ -802,16 +777,13 @@ async def run_multiplexer(
         )
         if ag.method in _NON_IDEMPOTENT or ag.method == "initialize":
             label = silent[0] if silent else "?"
-            response: JSON = {
-                "error": {
-                    "code": REQUEST_FAILED,
-                    "message": f"[rass] no reply from {label}",
-                }
-            }
+            response = error_reply(
+                REQUEST_FAILED, f"[rass] no reply from {label}"
+            )
         elif ag.aggregate:
             response = _reconstruct(ag)
         else:
-            response = {"result": empty_for(ag.method)}
+            response = outcome(empty_for(ag.method))
         _answer(ag.id, response, ag.method)
         send_cancels(ag)
 
@@ -912,9 +884,7 @@ async def run_multiplexer(
         # dispatched after this, so it cannot have been cancelled yet.
         if isinstance(result, DirectResponse):
             await _respond_to_client(
-                req_id,
-                {"error" if result.is_error else "result": result.payload},
-                method,
+                req_id, outcome(result.payload, result.is_error), method
             )
             return
 
@@ -937,13 +907,11 @@ async def run_multiplexer(
             logic.targets = target_servers
             for t in target_servers:
                 server_params = await logic.process_request(method, params, t)
-                msg = {
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "method": method,
-                }
+                # {} is forwarded as no params
                 if server_params:
-                    msg['params'] = server_params
+                    msg = request(req_id, method, server_params)
+                else:
+                    msg = request(req_id, method)
                 if enqueue(cast(InferiorProcess, t.cookie), msg):
                     log_message(f"[{t.name}] -->", msg, method)
             ag.dispatching = False
@@ -961,9 +929,7 @@ async def run_multiplexer(
                 await _settle(ag)
         else:
             # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
-            await _respond_to_client(
-                req_id, {"result": empty_for(method)}, method
-            )
+            await _respond_to_client(req_id, outcome(empty_for(method)), method)
 
     def send_shutdown(proc: InferiorProcess) -> asyncio.Future:
         """Write a rass-originated 'shutdown' request to PROC without
@@ -972,7 +938,7 @@ async def run_multiplexer(
         rass_req_id = f"rass-{RASS_ID_NONCE}-{next_rass_request_id}"
         next_rass_request_id += 1
         future: asyncio.Future[tuple[bool, JSON]] = asyncio.Future()
-        message = {"jsonrpc": "2.0", "id": rass_req_id, "method": "shutdown"}
+        message = request(rass_req_id, "shutdown")
         if proc in stdout_closed:
             future.set_result((True, _SERVER_EXITED))
             return future
@@ -1006,7 +972,7 @@ async def run_multiplexer(
         if proc in exit_enqueued:
             return
         exit_enqueued.add(proc)
-        msg = {"jsonrpc": "2.0", "method": "exit"}
+        msg = notification("exit")
         if enqueue(proc, msg):
             log_message(f"[{proc.name}] -->", msg, "exit")
 
@@ -1045,7 +1011,7 @@ async def run_multiplexer(
                 warn(f"Server {proc.name} failed 'shutdown': {payload}")
         if req_id is not None:
             await _respond_to_client(
-                req_id, {"result": None}, "shutdown", forwarded=False
+                req_id, outcome(None), "shutdown", forwarded=False
             )
 
     async def reap_servers() -> None:
@@ -1072,7 +1038,7 @@ async def run_multiplexer(
         if ag := response_aggregations.get(req_id):
             ag.dispatched = "cancelled"
             _forget_aggregation(ag)
-        return _answer(req_id, {"error": REQUEST_CANCELLED_ERROR}, method)
+        return _answer(req_id, outcome(REQUEST_CANCELLED_ERROR, True), method)
 
     def cancel_fallback(req_id: ReqId, method: str) -> None:
         """Reply -32800 to the cancelled REQ_ID if no server has
@@ -1165,9 +1131,7 @@ async def run_multiplexer(
         label = proc.server.label
         what = f"[rass] {label} exited before answering '{ag.method}'"
         await _respond_to_client(
-            ag.id,
-            {"error": {"code": REQUEST_FAILED, "message": what}},
-            ag.method,
+            ag.id, error_reply(REQUEST_FAILED, what), ag.method
         )
 
     async def cleanup_dead_server(proc: InferiorProcess) -> None:
@@ -1377,7 +1341,7 @@ async def run_multiplexer(
             {
                 "jsonrpc": "2.0",
                 "id": None,
-                "error": {"code": code, "message": f"[rass] {what}"},
+                **error_reply(code, f"[rass] {what}"),
             },
             "invalid",
         )
@@ -1468,12 +1432,9 @@ async def run_multiplexer(
                     if id is not None:
                         await _respond_to_client(
                             cast(ReqId, id),
-                            {
-                                "error": {
-                                    "code": INVALID_REQUEST,
-                                    "message": "[rass] request after shutdown",
-                                }
-                            },
+                            error_reply(
+                                INVALID_REQUEST, "[rass] request after shutdown"
+                            ),
                             method,
                             forwarded=False,
                         )
@@ -1494,12 +1455,7 @@ async def run_multiplexer(
                         # Unless something already answered it
                         await _respond_to_client(
                             cast(ReqId, id),
-                            {
-                                "error": {
-                                    "code": INTERNAL_ERROR,
-                                    "message": f"[rass] {e}",
-                                }
-                            },
+                            error_reply(INTERNAL_ERROR, f"[rass] {e}"),
                             method,
                         )
 
@@ -1544,9 +1500,9 @@ async def run_multiplexer(
                 response_msg = {
                     "jsonrpc": "2.0",
                     "id": req_id,
-                    "error"
-                    if direct_response.is_error
-                    else "result": direct_response.payload,
+                    **outcome(
+                        direct_response.payload, direct_response.is_error
+                    ),
                 }
                 if enqueue(proc, response_msg):
                     log_message(f"[{proc.name}] s->", response_msg, method)
@@ -1581,12 +1537,7 @@ async def run_multiplexer(
             ):
                 log_message(f"[{proc.name}] <--", msg, method)
                 await _send_to_client(
-                    {
-                        "jsonrpc": "2.0",
-                        "method": method,
-                        "params": {**params, "id": remapped},
-                    },
-                    method,
+                    notification(method, {**params, "id": remapped}), method
                 )
             else:
                 debug(f"[{proc.name}] dropping $/cancelRequest for {orig!r}")
@@ -1666,12 +1617,9 @@ async def run_multiplexer(
             return
         await _respond_to_client(
             cast(ReqId, req_id),
-            {
-                "error": {
-                    "code": -32603,
-                    "message": f"rass: error handling {proc.name}'s reply: {e}",
-                }
-            },
+            error_reply(
+                INTERNAL_ERROR, f"rass: error handling {proc.name}'s reply: {e}"
+            ),
             info[0],
         )
 

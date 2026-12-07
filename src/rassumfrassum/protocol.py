@@ -56,17 +56,45 @@ def ns(index: int, orig: object) -> str:
     return f'{index}:{orig}'
 
 
+# Message builders.  Key order is what goes on the wire and in the event
+# log, so each builder keeps the order rass has always sent.
+_ABSENT: Any = object()
+
+
+def notification(method: str, params: Any = _ABSENT) -> dict:
+    """{jsonrpc, method[, params]}."""
+    msg: dict = {'jsonrpc': '2.0', 'method': method}
+    if params is not _ABSENT:
+        msg['params'] = params
+    return msg
+
+
+def request(id: Any, method: str, params: Any = _ABSENT) -> dict:
+    """{jsonrpc, id, method[, params]}."""
+    msg: dict = {'jsonrpc': '2.0', 'id': id, 'method': method}
+    if params is not _ABSENT:
+        msg['params'] = params
+    return msg
+
+
+def outcome(payload: Any, is_error: bool = False) -> dict:
+    """The body of a reply: {result} or {error}; id and jsonrpc are
+    added by whoever sends it."""
+    return {'error' if is_error else 'result': payload}
+
+
+def error(code: int, message: str) -> dict:
+    """{error: {code, message}}, a reply body like outcome()'s."""
+    return {'error': {'code': code, 'message': message}}
+
+
 def cancel_stragglers(agg: Any, enqueue: Callable[[Any, dict], Any]) -> list:
     """Enqueue '$/cancelRequest {id}' to every server in AGG.outstanding,
     i.e. every target that has not answered.  Return the servers it
     was queued for (ENQUEUE returning False refuses one)."""
     sent = []
     for proc in list(agg.outstanding):
-        msg = {
-            'jsonrpc': '2.0',
-            'method': '$/cancelRequest',
-            'params': {'id': agg.id},
-        }
+        msg = notification('$/cancelRequest', {'id': agg.id})
         if enqueue(proc, msg) is not False:
             sent.append(proc)
     return sent
