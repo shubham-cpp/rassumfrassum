@@ -1473,6 +1473,24 @@ def kate_capabilities() -> dict[str, Any]:
     }
 
 
+# Local answers to server->client requests (§4), as (generic, kate).
+# _UNSUPPORTED is a MethodNotFound error; generic also answers null to
+# every */refresh, and workspace/configuration and workspaceFolders
+# are computed in Session.answer.
+_UNSUPPORTED: Any = object()
+_NOT_SUPPORTED = (_UNSUPPORTED, _UNSUPPORTED)
+_REFUSED_EDIT = {'applied': False, 'failureReason': 'rass check is read-only'}
+CLIENT_ANSWERS: dict[str, tuple[Any, Any]] = {
+    'window/workDoneProgress/create': (None, None),
+    'client/registerCapability': (None, None),
+    'client/unregisterCapability': (None, _UNSUPPORTED),
+    'workspace/semanticTokens/refresh': (None, None),
+    'workspace/applyEdit': (_REFUSED_EDIT, _REFUSED_EDIT),
+    'window/showDocument': ({'success': False}, {'success': False}),
+    'window/showMessageRequest': (None, {}),
+}
+
+
 class SessionEnded(Exception):
     """rass ended (or a signal came) while check waited for a reply."""
 
@@ -1558,47 +1576,26 @@ class Session:
         """Answer a server->client request locally (§4)."""
         method = msg['method']
         kate = self.opts.client == 'kate'
-        result: Any = None
-        error: dict[str, Any] | None = None
         if method == 'workspace/configuration':
             items = (msg.get('params') or {}).get('items') or []
-            settings = self.opts.settings_obj
             result = [
                 config_section(
-                    settings,
+                    self.opts.settings_obj,
                     item.get('section') if isinstance(item, dict) else None,
                 )
                 for item in items
             ]
-        elif method in (
-            'window/workDoneProgress/create',
-            'client/registerCapability',
-        ) or (
-            method == 'workspace/semanticTokens/refresh'
-            if kate
-            else method == 'client/unregisterCapability'
-            or method.endswith('/refresh')
-        ):
-            result = None
-        elif method == 'workspace/applyEdit':
-            result = {
-                'applied': False,
-                'failureReason': 'rass check is read-only',
-            }
-        elif method == 'window/showDocument':
-            result = {'success': False}
-        elif method == 'window/showMessageRequest':
-            result = {} if kate else None
         elif method == 'workspace/workspaceFolders':
             result = None if kate else [self.folder()]
+        elif not kate and method.endswith('/refresh'):
+            result = None
         else:
+            result = CLIENT_ANSWERS.get(method, _NOT_SUPPORTED)[kate]
+        if result is _UNSUPPORTED:
             error = {'code': -32601, 'message': f'{method} not supported'}
-        reply: dict[str, Any] = {'id': msg['id']}
-        if error is not None:
-            reply['error'] = error
+            self.send({'id': msg['id'], 'error': error})
         else:
-            reply['result'] = result
-        self.send(reply)
+            self.send({'id': msg['id'], 'result': result})
 
     async def read_loop(self) -> None:
         while True:
