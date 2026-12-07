@@ -290,6 +290,32 @@ def check_spawn_grandchild() -> None:
     kill(pids[1])
 
 
+def check_request_after_init() -> None:
+    want = [{'k': 1}]
+    toy = Toy(
+        '--request-after-init',
+        'workspace/configuration',
+        '{"items": [{"section": "a"}]}',
+        '--request-after-init',
+        'workspace/configuration',
+        '{"items": [{"section": "b"}]}',
+        '--expect-response',
+        '[{"k": 1}]',
+    )
+    toy.initialize()
+    reqs = [toy.read(scaled_timeout(5)) or {} for _ in range(2)]
+    assert [r.get('method') for r in reqs] == ['workspace/configuration'] * 2
+    assert [r['params']['items'][0]['section'] for r in reqs] == ['a', 'b']
+    assert reqs[0]['id'] != reqs[1]['id'], reqs
+    toy.send({'jsonrpc': '2.0', 'id': reqs[0]['id'], 'result': [{'k': 2}]})
+    toy.send({'jsonrpc': '2.0', 'id': reqs[1]['id'], 'result': want})
+    ok = toy.read(scaled_timeout(5)) or {}
+    assert ok.get('method') == 'custom/requestResponseOk', ok
+    assert ok['params'] == {'server': 's1'}, ok
+    assert toy.read(QUIET) is None, 'a second requestResponseOk'
+    toy.close()
+
+
 def kill(pid: int) -> None:
     if sys.platform == 'win32':
         subprocess.run(['taskkill', '/F', '/PID', str(pid)], check=False)
@@ -310,6 +336,7 @@ def main() -> None:
         check_ignore_exit,
         check_silent,
         check_spawn_grandchild,
+        check_request_after_init,
     ]
     for check in checks:
         check()
