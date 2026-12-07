@@ -39,37 +39,26 @@ from .util import (
     warn,
 )
 
+LOG_LEVELS = {
+    'silent': LOG_SILENT,
+    'warn': LOG_WARN,
+    'info': LOG_INFO,
+    'event': LOG_EVENT,
+    'debug': LOG_DEBUG,
+    'trace': LOG_TRACE,
+}
+
 
 def parse_server_commands(argv: list[str]) -> tuple[list[str], list[list[str]]]:
-    """
-    Split argv on '--' separators.
-    Returns (rass_args, [server_command1, server_command2, ...])
-    """
-    if "--" not in argv:
-        return argv, []
-
-    # Find all '--' separator indices
-    separator_indices = [i for i, arg in enumerate(argv) if arg == "--"]
-
-    # Everything before first '--' is rass options
-    rass_args = argv[: separator_indices[0]]
-
-    # Split server commands
-    server_commands: list[list[str]] = []
-    for i, sep_idx in enumerate(separator_indices):
-        # Find start and end of this server command
-        start = sep_idx + 1
-        end = (
-            separator_indices[i + 1]
-            if i + 1 < len(separator_indices)
-            else len(argv)
-        )
-
-        server_cmd: list[str] = argv[start:end]
-        if server_cmd:  # Only add non-empty commands
-            server_commands.append(server_cmd)
-
-    return rass_args, server_commands
+    """ARGV split at each '--': rass's own arguments, then one server
+    command per non-empty group."""
+    groups: list[list[str]] = [[]]
+    for arg in argv:
+        if arg == '--':
+            groups.append([])
+        else:
+            groups[-1].append(arg)
+    return groups[0], [g for g in groups[1:] if g]
 
 
 def _int_from(low: int, what: str) -> Callable[[str], int]:
@@ -207,8 +196,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         '--log-level',
-        type=str,
-        choices=['silent', 'warn', 'info', 'event', 'debug', 'trace'],
+        choices=list(LOG_LEVELS),
         default='event',
         help='Set logging verbosity (default: event).',
     )
@@ -258,16 +246,7 @@ def main(argv=None) -> None:
         fatal("stdout is closed; no protocol channel")
         sys.exit(1)
 
-    # Set log level based on argument
-    log_level_map = {
-        'silent': LOG_SILENT,
-        'warn': LOG_WARN,
-        'info': LOG_INFO,
-        'event': LOG_EVENT,
-        'debug': LOG_DEBUG,
-        'trace': LOG_TRACE,
-    }
-    set_log_level(log_level_map[opts.log_level])
+    set_log_level(LOG_LEVELS[opts.log_level])
     set_max_log_length(opts.max_log_length)
     log_file = opts.log_file or os.environ.get('RASS_LOG_FILE')
     if log_file:
