@@ -8,6 +8,7 @@ import asyncio
 import os
 import signal
 import sys
+from collections.abc import Callable
 
 from . import __version__
 from .frassum import LspLogic
@@ -71,6 +72,19 @@ def parse_server_commands(argv: list[str]) -> tuple[list[str], list[list[str]]]:
     return rass_args, server_commands
 
 
+def _int_from(low: int, what: str) -> Callable[[str], int]:
+    """An argparse type: an int >= LOW, else `must be WHAT, got N`."""
+
+    def parse(s: str) -> int:
+        n = int(s)  # ValueError: argparse's usual "invalid int value"
+        if n < low:
+            raise argparse.ArgumentTypeError(f'must be {what}, got {n}')
+        return n
+
+    parse.__name__ = 'int'
+    return parse
+
+
 async def _serve_stdio(specs, logic_class, opts, proto=None) -> int:
     """Run the multiplexer on the process's stdin and stdout.
 
@@ -130,7 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         '--delay-ms',
-        type=int,
+        type=_int_from(0, 'non-negative'),
         default=0,
         metavar='N',
         help='Delay all messages from rass by N ms.',
@@ -144,7 +158,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         '--request-timeout-ms',
-        type=int,
+        type=_int_from(1, 'positive'),
         default=30000,
         metavar='N',
         help='Answer a forwarded request N ms after it was sent if its '
@@ -303,10 +317,6 @@ def main(argv=None) -> None:
             "[-- <server> [args]]..."
         )
         sys.exit(1)
-
-    # Validate
-    assert opts.delay_ms >= 0, "--delay-ms must be non-negative"
-    assert opts.request_timeout_ms > 0, "--request-timeout-ms must be positive"
 
     try:
         specs = normalize_servers(entries, origins=origins)

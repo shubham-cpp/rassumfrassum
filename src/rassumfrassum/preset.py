@@ -6,6 +6,7 @@ import itertools
 import os
 import re
 import sys
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
@@ -173,6 +174,16 @@ def server_origins(preset: Preset) -> list[str]:
     ]
 
 
+def _function(module: ModuleType, name: str, where: str) -> Callable | None:
+    """MODULE's NAME, which must be a function if present."""
+    fn = getattr(module, name, None)
+    if fn is not None and (not callable(fn) or isinstance(fn, type)):
+        raise SpecError(
+            f"preset {where}: '{name}' must be a function, got {fn!r}"
+        )
+    return fn
+
+
 def load_preset(name_or_path: str) -> Preset:
     """
     Load preset by name or file path.
@@ -202,11 +213,19 @@ def load_preset(name_or_path: str) -> Preset:
     path_prepend = list(path_prepend)
     _apply_path_prepend(path_prepend)
 
-    servers_fn = getattr(module, 'servers', None)
-    servers = list(servers_fn()) if servers_fn else []
+    servers = []
+    if servers_fn := _function(module, 'servers', where):
+        servers = servers_fn()
+        if isinstance(servers, (str, bytes, Mapping)) or not isinstance(
+            servers, Iterable
+        ):
+            raise SpecError(
+                f'preset {where}: servers() must return a list, got {servers!r}'
+            )
+        servers = list(servers)
 
     logic_class = None
-    if lclass_fn := getattr(module, 'logic_class', None):
+    if lclass_fn := _function(module, 'logic_class', where):
         logic_class = lclass_fn()
         if not (
             isinstance(logic_class, type) and issubclass(logic_class, LspLogic)
