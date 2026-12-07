@@ -10,6 +10,7 @@ from rassumfrassum.check import (
     KATE_SHUTDOWN,
     Recorder,
     Report,
+    Session,
     UsageError,
     _new_record,
     answer_kind,
@@ -26,6 +27,7 @@ from rassumfrassum.check import (
     same_install,
 )
 from rassumfrassum.checkschema import validate_report
+from rassumfrassum.frassum import LspLogic
 from rassumfrassum.serverspec import ServerSpec
 
 ELF = b'\x7fELF\x02\x01\x01\x00' + bytes(64)
@@ -393,3 +395,15 @@ assert '    editor: null (x2)\n' in _text, _text
 assert '    (whole): object (2 keys)\n' in _text, _text
 assert _text.count('editor: null') == 1, _text
 print('config asks: ok')
+
+# A preset's language_aliases reach the multiplexer, as with plain rass
+_opts, _ = parse_args(['--', 'x'])
+_sess = Session(
+    Report(_opts),
+    [ServerSpec(cmd=['x'], label='s1')],
+    LspLogic,
+    language_aliases={'jsx': 'javascriptreact'},
+)
+assert _sess.rass_opts().language_aliases == {'jsx': 'javascriptreact'}
+assert Session(Report(_opts), [], LspLogic).rass_opts().language_aliases == {}
+print('language_aliases: ok')

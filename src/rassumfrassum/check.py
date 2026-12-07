@@ -696,7 +696,7 @@ async def run(report: Report, commands: list[list[str]]) -> int:
     if not passed or passed[0] is not specs[0]:
         # No promotion (§3): logic classes bind servers by position
         return 0
-    session = Session(report, passed, base, routes)
+    session = Session(report, passed, base, routes, setup.language_aliases)
     return await session.run()
 
 
@@ -1452,9 +1452,11 @@ class Session:
         specs: list[ServerSpec],
         base: type[LspLogic],
         routes: Routes = NO_ROUTES,
+        language_aliases: dict[str, str] | None = None,
     ) -> None:
         self.report = report
         self.routes = routes
+        self.language_aliases = language_aliases or {}
         self.opts = report.opts
         self.specs = specs
         self.rec = Recorder(report)
@@ -1610,6 +1612,7 @@ class Session:
             args.append('--stream-diagnostics')
         out = main_parser().parse_args(args)
         out.routes = self.routes  # built and validated in run()
+        out.language_aliases = self.language_aliases  # as main does
         return out
 
     def on_signal(self, signum: int) -> None:
