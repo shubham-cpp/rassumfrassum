@@ -129,3 +129,17 @@ async def create_stdout_writer(
         )
         writer = asyncio.StreamWriter(transport, protocol, None, loop)
         return writer
+
+
+class PipeWriter:
+    """The StreamWriter methods rass uses (write, drain), feeding a
+    StreamReader: an in-process client for run_multiplexer."""
+
+    def __init__(self, sink: asyncio.StreamReader) -> None:
+        self.sink = sink
+
+    def write(self, data: bytes) -> None:
+        self.sink.feed_data(data)
+
+    async def drain(self) -> None:
+        await asyncio.sleep(0)

@@ -14,16 +14,16 @@ import os
 import re
 import shutil
 import signal
-import string
 import subprocess
 import sys
 import time
 import traceback
+from collections import Counter
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, BinaryIO, cast
+from typing import Any, BinaryIO, NoReturn, cast
 
 from . import __version__
 from .checkschema import FINDING_CODES, SCHEMA
@@ -61,6 +61,7 @@ from .serverspec import (
     normalize_servers,
     supported,
 )
+from .stdio import PipeWriter
 from .strategy import CAP_METHODS, NO_ROUTES, Routes
 from .util import LOG_INFO, LOG_SILENT, set_log_level
 
@@ -255,24 +256,20 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[list[str]]]:
     """(options, ad-hoc server commands).  Exit 2 on a usage error and 0
     for --help, both printed before stdout is protected."""
     own, commands = parse_server_commands(argv)
-    opts = build_parser().parse_args(own)
+    p = build_parser()
+    opts = p.parse_args(own)
+
+    def fail(msg: str) -> NoReturn:  # p.error without the usage line
+        p.exit(2, f'{p.prog}: error: {msg}\n')
+
     opts.files = [*opts.file, *opts.files]
     opts.root = os.path.abspath(opts.root or os.getcwd())
     if not os.path.isdir(opts.root):
-        print(
-            f'rass check: error: --root {opts.root}: not a directory',
-            file=sys.stderr,
-        )
-        sys.exit(2)
+        fail(f'--root {opts.root}: not a directory')
     if opts.position is not None:
         line, _, col = opts.position.partition(':')
         if not (line.isdigit() and col.isdigit() and int(line) and int(col)):
-            print(
-                f'rass check: error: --position {opts.position}: want L:C, '
-                '1-based',
-                file=sys.stderr,
-            )
-            sys.exit(2)
+            fail(f'--position {opts.position}: want L:C, 1-based')
         opts.position = (int(line), int(col))
     opts.settings_obj = None
     opts.settings_from = None
@@ -282,15 +279,9 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[list[str]]]:
                 opts.settings, opts.settings_key, opts.files
             )
         except UsageError as e:
-            print(f'rass check: error: --settings {e}', file=sys.stderr)
-            sys.exit(2)
+            fail(f'--settings {e}')
     if opts.preset is None and not commands:
-        print(
-            f'usage: {USAGE}\nrass check: error: no servers: give a '
-            'PRESET or -- cmd ...',
-            file=sys.stderr,
-        )
-        sys.exit(2)
+        p.error('no servers: give a PRESET or -- cmd ...')
     return opts, commands
 
 
@@ -317,8 +308,13 @@ def emit_report(out: BinaryIO, report: Report) -> None:
     out.flush()
 
 
-def _server_lines(s: dict[str, Any]) -> list[str]:
-    head = f"  {s['label']}: {s['status']}"
+def _plural(n: int, noun: str) -> str:
+    return f"{n} {noun}{'s' if n != 1 else ''}"
+
+
+def _server_lines(s: dict[str, Any], paint: Callable[..., str]) -> list[str]:
+    status = paint(s['status'], 'green' if s['status'] == 'ok' else 'red')
+    head = f"  {s['label']}: {status}"
     info = s['server_info']
     if isinstance(info, dict) and info.get('name'):
         head += f" ({info['name']}"
@@ -395,27 +391,21 @@ def human_report(report: Report, colour: bool = False) -> str:
     if report.servers:
         lines.append(paint('SERVERS', 'bold'))
         for s in report.servers:
-            first, *rest = _server_lines(s)
-            label, _, tail = first.partition(': ')
-            status, sep, more = tail.partition(' ')
-            status = paint(status, 'green' if status == 'ok' else 'red')
-            lines.append(f'{label}: {status}{sep}{more}')
-            lines.extend(rest)
+            lines += _server_lines(s, paint)
     if asked := [s for s in report.servers if s['config_sections']]:
         lines.append(paint('CONFIGURATION', 'bold'))
         lines.append(f'  settings: {report.opts.settings_from or "none"}')
         for s in asked:
             lines.append(f"  {s['label']} asked:")
-            seen: dict[str, int] = {}  # a server asks again per folder/file
-            for c in s['config_sections']:
-                n = c['answer_keys']
-                keys = (
-                    f" ({n} key{'s' if n != 1 else ''})"
+            seen = Counter(  # a server asks again per folder/file
+                f"    {c['section'] or '(whole)'!s}: {c['answer_kind']}"
+                + (
+                    f" ({_plural(c['answer_keys'], 'key')})"
                     if c['answer_kind'] in ('object', 'array')
                     else ''
                 )
-                line = f"    {c['section'] or '(whole)'!s}: {c['answer_kind']}{keys}"
-                seen[line] = seen.get(line, 0) + 1
+                for c in s['config_sections']
+            )
             lines += [f'{k} (x{n})' if n > 1 else k for k, n in seen.items()]
     if report.files:
         lines.append(paint('FILES', 'bold'))
@@ -554,19 +544,6 @@ def main(argv: list[str]) -> int:
     return report.code()
 
 
-def _interpreter_of(script: str) -> str | None:
-    """The #! interpreter of SCRIPT, or None."""
-    try:
-        with open(script, 'rb') as f:
-            head = f.read(256)
-    except OSError:
-        return None
-    if not head.startswith(b'#!'):
-        return None
-    line = head[2:].split(b'\n', 1)[0].strip().decode('utf-8', 'replace')
-    return line.split()[0] if line else None
-
-
 def same_install(rass_path: str, executable: str) -> bool:
     """Does the rass script at RASS_PATH run in EXECUTABLE's env?  The
     script's #! interpreter, or the script itself, sits in the same bin
@@ -574,32 +551,28 @@ def same_install(rass_path: str, executable: str) -> bool:
     venv's python is a symlink to the base one)."""
     want = os.path.realpath(os.path.dirname(executable))
     candidates = [os.path.dirname(os.path.realpath(rass_path))]
-    if interp := _interpreter_of(rass_path):
-        candidates.append(os.path.dirname(interp))
+    if words := _shebang_words(_shebang_head(rass_path)):
+        candidates.append(os.path.dirname(words[0]))
     return any(os.path.realpath(c) == want for c in candidates)
 
 
 def check_rass_on_path(report: Report) -> None:
     """Record `which rass` on the effective PATH; RASS_EXECUTABLE_MISMATCH
     (info) when it is missing or another install (§7)."""
-    found = shutil.which('rass')
-    report.which_rass = found
+    found = report.which_rass = shutil.which('rass')
     if found is None:
-        report.add(
-            'info',
-            'RASS_EXECUTABLE_MISMATCH',
-            None,
+        why = (
             'no rass on the effective PATH: an editor started with this '
-            'env cannot launch rass by name',
+            'env cannot launch rass by name'
         )
     elif not same_install(found, sys.executable):
-        report.add(
-            'info',
-            'RASS_EXECUTABLE_MISMATCH',
-            None,
+        why = (
             f'the rass on PATH ({found}) is not this install '
-            f'({sys.executable}); an editor runs that one',
+            f'({sys.executable}); an editor runs that one'
         )
+    else:
+        return
+    report.add('info', 'RASS_EXECUTABLE_MISMATCH', None, why)
 
 
 def _new_record(index: int, spec: ServerSpec) -> dict[str, Any]:
@@ -793,49 +766,35 @@ def read_systemd_env() -> dict[str, str]:
     return parse_show_environment(p.stdout)
 
 
-# One-letter escapes in a $'...' value (bash ANSI-C quoting)
-_C_ESCAPES = {
-    'a': 7, 'b': 8, 'e': 27, 'E': 27, 'f': 12, 'n': 10, 'r': 13,
-    't': 9, 'v': 11, '\\': 92, "'": 39, '"': 34, '?': 63,
-}  # fmt: skip
+# A backslash escape in a $'...' value (bash ANSI-C quoting)
+_C_ESCAPE = re.compile(
+    r'\\(?:([0-7]{1,3})|x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{1,4})'
+    r'|U([0-9a-fA-F]{1,8})|(.))',
+    re.DOTALL,
+)
+_C_ONE_LETTER = dict(zip('abeEfnrtv\\\'"?', b'\a\b\x1b\x1b\f\n\r\t\v\\\'"?'))
 
 
 def _unescape_ansi_c(body: str) -> str:
     """Undo the $'...' quoting that systemd uses for unusual values.
     Octal and hex escapes are bytes, decoded as UTF-8 at the end."""
     out = bytearray()
-    i, n = 0, len(body)
-    while i < n:
-        c = body[i]
-        i += 1
-        if c != '\\' or i == n:
-            out += c.encode('utf-8', 'surrogateescape')
-            continue
-        c = body[i]
-        i += 1
-        if c in _C_ESCAPES:
-            out.append(_C_ESCAPES[c])
-        elif c in '01234567':
-            j = i - 1
-            while i < n and i - j < 3 and body[i] in '01234567':
-                i += 1
-            out.append(int(body[j:i], 8) & 0xFF)
-        elif c == 'x':
-            j = i
-            while i < n and i - j < 2 and body[i] in string.hexdigits:
-                i += 1
-            out += bytes([int(body[j:i], 16)]) if i > j else b'\\x'
-        elif c in 'uU':
-            j = i
-            width = 4 if c == 'u' else 8
-            while i < n and i - j < width and body[i] in string.hexdigits:
-                i += 1
-            if i > j:
-                out += chr(int(body[j:i], 16)).encode('utf-8')
-            else:
-                out += b'\\' + c.encode()
-        else:
+    pos = 0
+    for m in _C_ESCAPE.finditer(body):
+        out += body[pos : m.start()].encode('utf-8', 'surrogateescape')
+        pos = m.end()
+        octal, hex2, u4, u8, c = m.groups()
+        if octal:
+            out.append(int(octal, 8) & 0xFF)
+        elif hex2:
+            out.append(int(hex2, 16))
+        elif u4 or u8:
+            out += chr(int(u4 or u8, 16)).encode('utf-8')
+        elif c in _C_ONE_LETTER:
+            out.append(_C_ONE_LETTER[c])
+        else:  # unknown, or \x \u \U without digits: kept as is
             out += b'\\' + c.encode('utf-8', 'surrogateescape')
+    out += body[pos:].encode('utf-8', 'surrogateescape')
     return out.decode('utf-8', 'surrogateescape')
 
 
@@ -881,8 +840,19 @@ def _hover_chars(payload: Any) -> int:
     return total
 
 
-def _path_dirs() -> list[str]:
-    return [d for d in os.environ.get('PATH', '').split(os.pathsep) if d]
+def _path_dirs(path: str | None = None) -> list[str]:
+    """The non-empty dirs of PATH (default: $PATH).  Could move to util."""
+    if path is None:
+        path = os.environ.get('PATH', '')
+    return [d for d in path.split(os.pathsep) if d]
+
+
+def _show_path(path: str) -> str:
+    return path.replace(os.pathsep, ', ')
+
+
+def _is_executable(path: str) -> bool:
+    return os.path.isfile(path) and os.access(path, os.X_OK)
 
 
 # Lines of a preset's traceback in its PRESET_IMPORT_ERROR (§2)
@@ -923,6 +893,7 @@ PREFLIGHT_STATUS = {
 def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
     """Check SPEC can launch, without starting it (§3).  On failure,
     record a finding and mark REC; an optional server's is a warning."""
+    level = 'warn' if spec.optional else 'error'
     try:
         rec['resolved'] = check_launchable(spec)
     except ServerLaunchError as e:
@@ -932,19 +903,15 @@ def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
         rec['status'] = status
         message, hint = e.reason_text, None
         if e.reason == 'not-found':
-            dirs = (e.path or '').split(os.pathsep)
-            message = f"'{e.cmd[0]}' not found on PATH: {', '.join(dirs)}"
-            hint = _off_path_hint(e.cmd[0], dirs)
-        level = 'warn' if spec.optional else 'error'
+            where = _show_path(e.path or '')
+            message = f"'{e.cmd[0]}' not found on PATH: {where}"
+            hint = _off_path_hint(e.cmd[0], _path_dirs(e.path or ''))
         report.add(level, code, spec.label, message, hint)
         return False
     if sys.platform == 'win32':
         return True  # no shebangs (§3)
-    try:
-        with open(rec['resolved'], 'rb') as f:
-            shebang = parse_shebang(f.read(SHEBANG_BYTES))
-    except OSError:
-        return True  # the launch reports it
+    # An unreadable file has no shebang here: the launch reports it
+    shebang = parse_shebang(_shebang_head(rec['resolved']))
     if shebang is None:
         return True
     name, via_env = shebang
@@ -952,22 +919,16 @@ def preflight(report: Report, spec: ServerSpec, rec: dict[str, Any]) -> bool:
         env = effective_env(spec)
         search = (os.environ if env is None else env).get('PATH', os.defpath)
         found = shutil.which(name, path=search)
-        where = f'on PATH: {search.replace(os.pathsep, ", ")}'
+        where = f'on PATH: {_show_path(search)}'
     else:
-        found = (
-            name if os.path.isfile(name) and os.access(name, os.X_OK) else None
-        )
+        found = name if _is_executable(name) else None
         where = 'or is not executable'
     rec['interpreter'] = {'name': name, 'resolved': found}
     if found is not None:
         return True
     rec['status'] = 'interp-missing'
-    report.add(
-        'warn' if spec.optional else 'error',
-        'INTERPRETER_MISSING',
-        spec.label,
-        f"{rec['resolved']} needs interpreter '{name}', not found {where}",
-    )
+    message = f"{rec['resolved']} needs interpreter '{name}', not found"
+    report.add(level, 'INTERPRETER_MISSING', spec.label, f'{message} {where}')
     return False
 
 
@@ -1123,17 +1084,29 @@ def hover_position(text: str) -> tuple[int, int] | None:
     return None
 
 
+def _shebang_head(path: str) -> bytes:
+    """The bytes a shebang is read from; b'' if PATH cannot be read."""
+    try:
+        return _read_head(path, SHEBANG_BYTES)
+    except OSError:
+        return b''
+
+
+def _shebang_words(head: bytes) -> list[str]:
+    """The words of the #! line HEAD starts with, or []."""
+    if not head.startswith(b'#!'):
+        return []
+    line = head[2:SHEBANG_BYTES].split(b'\n', 1)[0]
+    # split() also drops a CRLF file's trailing CR
+    return line.decode('utf-8', errors='replace').split()
+
+
 def parse_shebang(head: bytes) -> tuple[str, bool] | None:
     """The interpreter of a file starting with HEAD: (NAME, True) for
     '#!/usr/bin/env [-S] [VAR=val ...] NAME [args]', where NAME is
     searched on PATH, (PATH, False) for an absolute interpreter.  None
     if there is no shebang (ELF and Mach-O binaries have none)."""
-    head = head[:SHEBANG_BYTES]
-    if not head.startswith(b'#!'):
-        return None
-    line = head[2:].split(b'\n', 1)[0]
-    # split() also drops a CRLF file's trailing CR
-    words = line.decode('utf-8', errors='replace').split()
+    words = _shebang_words(head)
     if not words:
         return None
     if os.path.basename(words[0]) != 'env':
@@ -1149,14 +1122,14 @@ def parse_shebang(head: bytes) -> tuple[str, bool] | None:
     return None
 
 
-def _off_path_hint(name: str, path_dirs: list[str]) -> str | None:
-    on_path = {os.path.realpath(d) for d in path_dirs if d}
+def _off_path_hint(name: str, dirs: list[str]) -> str | None:
+    on_path = {os.path.realpath(d) for d in dirs}
     for d in WELL_KNOWN_DIRS:
         full = os.path.expanduser(d)
         if os.path.realpath(full) in on_path:
             continue
         exe = os.path.join(full, name)
-        if os.path.isfile(exe) and os.access(exe, os.X_OK):
+        if _is_executable(exe):
             return f'{exe} exists, but {d} is not on PATH'
     return None
 
@@ -1184,6 +1157,12 @@ def capability_summary(caps: Any) -> dict[str, Any] | None:
         else 0,
         'position_encoding': caps.get('positionEncoding'),
     }
+
+
+def _error_text(payload: Any) -> str:
+    """A JSON-RPC error's message, else the whole payload."""
+    msg = payload.get('message') if isinstance(payload, dict) else None
+    return msg or repr(payload)
 
 
 def _ms(t0: float) -> int:
@@ -1240,7 +1219,7 @@ class Recorder:
             'warn',
             'APPLY_EDIT_REFUSED',
             label,
-            f"workspace/applyEdit{what} for {n} file{'s' if n != 1 else ''} "
+            f"workspace/applyEdit{what} for {_plural(n, 'file')} "
             'refused: rass check is read-only',
         )
 
@@ -1331,8 +1310,7 @@ class Recorder:
                     shown = [_cut(m) for m in msgs[:LOG_QUOTED]]
                     if len(msgs) > LOG_QUOTED:
                         shown.append(f'(and {len(msgs) - LOG_QUOTED} more)')
-                    n = len(msgs)
-                    head = f"{n} {word} message{'s' if n > 1 else ''} logged:"
+                    head = f'{_plural(len(msgs), word + " message")} logged:'
                     self.report.add(
                         level, code, label, '\n'.join([head, *shown])
                     )
@@ -1355,12 +1333,11 @@ class Recorder:
             rec['init_ms'] = _ms(self.init_sent)
         if is_error:
             rec['status'] = 'init-error'
-            msg = payload.get('message') if isinstance(payload, dict) else None
             self.report.add(
                 'error',
                 'INIT_ERROR',
                 label,
-                f'initialize failed: {msg or repr(payload)}',
+                f'initialize failed: {_error_text(payload)}',
             )
             return
         rec['status'] = 'ok'
@@ -1482,30 +1459,22 @@ def kate_capabilities() -> dict[str, Any]:
     }
 
 
-class _PipeWriter:
-    """A StreamWriter look-alike that feeds a StreamReader."""
-
-    def __init__(self, sink: asyncio.StreamReader) -> None:
-        self.sink = sink
-        self.closed = False
-
-    def write(self, data: bytes) -> None:
-        if not self.closed:
-            self.sink.feed_data(data)
-
-    async def drain(self) -> None:
-        await asyncio.sleep(0)
-
-    def close(self) -> None:
-        if not self.closed:
-            self.closed = True
-            self.sink.feed_eof()
-
-    def is_closing(self) -> bool:
-        return self.closed
-
-    async def wait_closed(self) -> None:
-        return None
+# Local answers to server->client requests (§4), as (generic, kate).
+# _UNSUPPORTED is a MethodNotFound error; generic also answers null to
+# every */refresh, and workspace/configuration and workspaceFolders
+# are computed in Session.answer.
+_UNSUPPORTED: Any = object()
+_NOT_SUPPORTED = (_UNSUPPORTED, _UNSUPPORTED)
+_REFUSED_EDIT = {'applied': False, 'failureReason': 'rass check is read-only'}
+CLIENT_ANSWERS: dict[str, tuple[Any, Any]] = {
+    'window/workDoneProgress/create': (None, None),
+    'client/registerCapability': (None, None),
+    'client/unregisterCapability': (None, _UNSUPPORTED),
+    'workspace/semanticTokens/refresh': (None, None),
+    'workspace/applyEdit': (_REFUSED_EDIT, _REFUSED_EDIT),
+    'window/showDocument': ({'success': False}, {'success': False}),
+    'window/showMessageRequest': (None, {}),
+}
 
 
 class SessionEnded(Exception):
@@ -1531,7 +1500,7 @@ class Session:
         self.procs: list[InferiorProcess] = []
         self.to_rass = asyncio.StreamReader()
         self.from_rass = asyncio.StreamReader()
-        self.client = _PipeWriter(self.to_rass)
+        self.client = PipeWriter(self.to_rass)
         self.pending: dict[int, asyncio.Future] = {}
         self.next_id = 0
         self.stop = asyncio.Event()
@@ -1593,47 +1562,26 @@ class Session:
         """Answer a server->client request locally (§4)."""
         method = msg['method']
         kate = self.opts.client == 'kate'
-        result: Any = None
-        error: dict[str, Any] | None = None
         if method == 'workspace/configuration':
             items = (msg.get('params') or {}).get('items') or []
-            settings = self.opts.settings_obj
             result = [
                 config_section(
-                    settings,
+                    self.opts.settings_obj,
                     item.get('section') if isinstance(item, dict) else None,
                 )
                 for item in items
             ]
-        elif method in (
-            'window/workDoneProgress/create',
-            'client/registerCapability',
-        ) or (
-            method == 'workspace/semanticTokens/refresh'
-            if kate
-            else method == 'client/unregisterCapability'
-            or method.endswith('/refresh')
-        ):
-            result = None
-        elif method == 'workspace/applyEdit':
-            result = {
-                'applied': False,
-                'failureReason': 'rass check is read-only',
-            }
-        elif method == 'window/showDocument':
-            result = {'success': False}
-        elif method == 'window/showMessageRequest':
-            result = {} if kate else None
         elif method == 'workspace/workspaceFolders':
             result = None if kate else [self.folder()]
+        elif not kate and method.endswith('/refresh'):
+            result = None
         else:
+            result = CLIENT_ANSWERS.get(method, _NOT_SUPPORTED)[kate]
+        if result is _UNSUPPORTED:
             error = {'code': -32601, 'message': f'{method} not supported'}
-        reply: dict[str, Any] = {'id': msg['id']}
-        if error is not None:
-            reply['error'] = error
+            self.send({'id': msg['id'], 'error': error})
         else:
-            reply['result'] = result
-        self.send(reply)
+            self.send({'id': msg['id'], 'result': result})
 
     async def read_loop(self) -> None:
         while True:
@@ -1664,33 +1612,31 @@ class Session:
                 'initializationOptions': None,
                 'processId': os.getpid(),
             }
-        caps: dict[str, Any] = {
-            'workspace': {
-                'configuration': True,
-                'workspaceFolders': True,
-                'applyEdit': True,
-                'didChangeConfiguration': {'dynamicRegistration': False},
-            },
-            'textDocument': {
-                'synchronization': {'didSave': True},
-                'hover': {'contentFormat': ['markdown', 'plaintext']},
-                'publishDiagnostics': {'relatedInformation': True},
-            },
-            'window': {
-                'workDoneProgress': True,
-                'showDocument': {'support': True},
-            },
-        }
-        params: dict[str, Any] = {
+        return {
             'processId': os.getpid(),
             'rootUri': Path(root).as_uri(),
             'rootPath': root,
-            'capabilities': caps,
+            'capabilities': {
+                'workspace': {
+                    'configuration': True,
+                    'workspaceFolders': True,
+                    'applyEdit': True,
+                    'didChangeConfiguration': {'dynamicRegistration': False},
+                },
+                'textDocument': {
+                    'synchronization': {'didSave': True},
+                    'hover': {'contentFormat': ['markdown', 'plaintext']},
+                    'publishDiagnostics': {'relatedInformation': True},
+                },
+                'window': {
+                    'workDoneProgress': True,
+                    'showDocument': {'support': True},
+                },
+                'general': {'positionEncodings': ['utf-16']},
+            },
+            'clientInfo': {'name': 'rass-check', 'version': __version__},
+            'workspaceFolders': [self.folder()],
         }
-        params['clientInfo'] = {'name': 'rass-check', 'version': __version__}
-        params['workspaceFolders'] = [self.folder()]
-        caps['general'] = {'positionEncodings': ['utf-16']}
-        return params
 
     # -- the session --------------------------------------------------
 
@@ -1722,7 +1668,7 @@ class Session:
                 opts=self.rass_opts(),
                 client_reader=self.to_rass,
                 client_writer=cast(
-                    asyncio.StreamWriter, _PipeWriter(self.from_rass)
+                    asyncio.StreamWriter, PipeWriter(self.from_rass)
                 ),
                 on_launch=self.procs.append,
                 stop=self.stop,
@@ -1883,42 +1829,35 @@ class Session:
             label = rec['label']
             if rec['status'] != 'ok':
                 continue
-            h: dict[str, Any] = {
-                'server': label,
-                'ms': None,
-                'kind': 'not-routed',
-                'chars': None,
-            }
-            if label in (sample.targets or []):
-                h['kind'] = 'timeout'
-            if reply := sample.replies.get(label):
-                h['ms'], payload, is_error = reply
-                if is_error:
-                    h['kind'] = 'error'
-                    msg = (
-                        payload.get('message')
-                        if isinstance(payload, dict)
-                        else None
-                    )
+            ms, payload, is_error = sample.replies.get(
+                label, (None, None, False)
+            )
+            chars = None
+            if label not in sample.replies:
+                kind = 'not-routed'
+                if label in (sample.targets or []):
+                    kind = 'timeout'
                     self.report.add(
-                        'error',
-                        'REQUEST_ERROR',
+                        'warn',
+                        'REQUEST_TIMEOUT',
                         label,
-                        f'hover in {path}: {msg or repr(payload)}',
+                        f'no hover reply in {self.opts.settle_ms} ms for {path}',
                     )
-                elif payload is None:
-                    h['kind'] = 'null'
-                else:
-                    h['kind'] = 'result'
-                    h['chars'] = _hover_chars(payload)
-            elif h['kind'] == 'timeout':
+            elif is_error:
+                kind = 'error'
                 self.report.add(
-                    'warn',
-                    'REQUEST_TIMEOUT',
+                    'error',
+                    'REQUEST_ERROR',
                     label,
-                    f'no hover reply in {self.opts.settle_ms} ms for {path}',
+                    f'hover in {path}: {_error_text(payload)}',
                 )
-            out.append(h)
+            elif payload is None:
+                kind = 'null'
+            else:
+                kind, chars = 'result', _hover_chars(payload)
+            out.append(
+                {'server': label, 'ms': ms, 'kind': kind, 'chars': chars}
+            )
         return out
 
     def launched(self, label: str) -> InferiorProcess | None:
@@ -1928,7 +1867,7 @@ class Session:
         """The profile's shutdown and exit (§4)."""
         if self.opts.client == 'kate':
             for msg in KATE_SHUTDOWN:
-                self.client.write(encode_message(msg))
+                self.send(msg)
             return
         await self.request('shutdown', None, SHUTDOWN_REPLY_TIMEOUT_S)
         self.send({'method': 'exit'})
