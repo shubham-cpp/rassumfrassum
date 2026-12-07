@@ -523,6 +523,7 @@ class LspLogic:
         """SERVER died: take it out of every document's aggregation;
         republish where it had something, or where it alone was
         awaited (SPEC-crash-isolation §2 #10)."""
+        self.diag_index.drop_server(server)
         for uri, state in list(self.documents.items()):
             pushed = state.inflight_pushes.pop(id(server), None)
             state.inflight_pulls.pop(id(server), None)
@@ -1420,6 +1421,7 @@ class LspLogic:
             'unknown_language_warnings': len(self._unknown_langs),
             'ignored_diagnostics': self.ignored_diagnostics,
             'streamed': sum(map(len, self.streamed.values())),
+            'diag_index': self.diag_index.size(),
         }
 
     def process_responses(

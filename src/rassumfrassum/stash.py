@@ -188,3 +188,7 @@ class DiagIndex:
     def drop_server(self, server: Any) -> None:
         for key in [k for k in self._lists if k[0] is server]:
             del self._lists[key]
+
+    def size(self) -> int:
+        """How many (server, uri) lists are kept."""
+        return len(self._lists)
