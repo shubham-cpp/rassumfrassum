@@ -169,6 +169,8 @@ class LspDocument:
     inflight_pulls: dict[int, str | int] = field(
         default_factory=dict
     )  # server_id -> previousResultId
+    # server_id -> its last full pull report's items
+    pulled: dict[int, list] = field(default_factory=dict)
     # id(Server)s given the document, fixed at first sight (doc-filters)
     servers: set[int] = field(default_factory=set)
 
@@ -518,6 +520,7 @@ class LspLogic:
         for uri, state in list(self.documents.items()):
             pushed = state.inflight_pushes.pop(id(server), None)
             state.inflight_pulls.pop(id(server), None)
+            state.pulled.pop(id(server), None)
             if pushed or (
                 not state.push_dispatched and self._pushdiags_complete(state)
             ):
@@ -1322,6 +1325,8 @@ class LspLogic:
         ):
             if payload.get('kind') != 'unchanged':
                 self._wrap_diagnostics(payload.get('items'), server, uri)
+                if isinstance(items := payload.get('items'), list):
+                    doc_state.pulled[id(server)] = items
             doc_state.inflight_pulls[id(server)] = cast(
                 str | int, payload.get("resultId")
             )
@@ -1450,8 +1455,14 @@ class LspLogic:
         # (no row) keep what their server said.
         if known(method) and all(is_empty(i.payload) for i in ok):
             return (copy.deepcopy(spec.empty), False)
-        # A single answer passes through (§6 step 4)
-        if len(ok) == 1:
+        if method == 'textDocument/diagnostic' and (
+            len(self.candidates(method, spec, params)) > 1
+        ):
+            # A fan-out, even if one answered: no resultId for the
+            # client, and 'unchanged' means the last items
+            self._expand_unchanged(ok, params or {})
+        elif len(ok) == 1:
+            # A single answer passes through (§6 step 4)
             return (ok[0].payload, False)
 
         name = spec.merge or 'generic'
@@ -1462,6 +1473,16 @@ class LspLogic:
             warn(f'merge {name} failed for {method}: {e!r}')
             res = merge_first(ok, ctx)
         return (res, False)
+
+    def _expand_unchanged(self, ok: list[PayloadItem], params: JSON) -> None:
+        """Each 'unchanged' pull report in OK as a full one with its
+        server's last items for the document in PARAMS."""
+        state = self._pull_state(params)
+        for i in ok:
+            p = i.payload
+            if isinstance(p, dict) and p.get('kind') == 'unchanged':
+                items = state.pulled.get(id(i.server), []) if state else []
+                i.payload = {'kind': 'full', 'items': items}
 
     def _wrap(self, method: str, ok: list[PayloadItem], params: JSON) -> None:
         """Replace the data of OK's items with resolve tokens; a
@@ -1668,6 +1689,11 @@ class LspLogic:
                 await self._publish_pushdiags(
                     params['textDocument']['uri'], state
                 )
+            if len(self.targets) > 1 and 'previousResultId' in params:
+                # The client's resultId is at most one server's
+                params = {
+                    k: v for k, v in params.items() if k != 'previousResultId'
+                }
         if _token_routed(method, params):
             data = params.get('data')
             entry = self.resolve_stash.lookup(data)
