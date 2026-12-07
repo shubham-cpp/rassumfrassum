@@ -57,6 +57,7 @@ from .strategy import (
     Routes,
     Strategy,
     Word,
+    known,
 )
 from .strategy import method_spec as _method_spec
 from .util import (
@@ -1447,7 +1448,7 @@ class LspLogic:
             return ({}, False)
         # All empty: EMPTY[method] (§6 step 6).  Extension methods
         # (no row) keep what their server said.
-        if method in METHODS and all(is_empty(i.payload) for i in ok):
+        if known(method) and all(is_empty(i.payload) for i in ok):
             return (copy.deepcopy(spec.empty), False)
         # A single answer passes through (§6 step 4)
         if len(ok) == 1:

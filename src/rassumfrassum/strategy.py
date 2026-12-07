@@ -2,7 +2,8 @@
 
 Every request method has one `MethodSpec`: its default strategy, the
 capability that makes a server a candidate, its merge and its EMPTY
-reply.  Methods without a row get `MethodSpec(Strategy.ONE)`.
+reply.  LSP requests without a row get one derived from the
+metaModel (§3); other methods get `MethodSpec(Strategy.ONE)`.
 """
 
 import copy
@@ -10,6 +11,7 @@ import enum
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
+from . import lspspec
 from .json import JSON
 
 
@@ -264,12 +266,34 @@ METHODS: dict[str, MethodSpec] = {
     'workspaceSymbol/resolve': _row(S.ORIGIN, pair='workspace/symbol'),
 }
 
+
+def _derived(cap: str | None, result: str) -> MethodSpec:
+    if result == 'list':
+        return MethodSpec(S.MERGE, cap=cap, merge='concat', empty=[])
+    if result == 'edit':
+        return MethodSpec(S.MERGE, cap=cap, merge='workspace_edit')
+    return _row(S.ONE, cap=cap)
+
+
+# LSP requests without a row above: moniker, inlineValue, will*Files,
+# textDocumentContent, workspace/diagnostic
+DERIVED: dict[str, MethodSpec] = {
+    m: _derived(cap, result)
+    for m, (cap, result) in lspspec.REQUESTS.items()
+    if m not in METHODS
+}
+
 _UNKNOWN = MethodSpec(Strategy.ONE)
 
 
 def method_spec(method: str) -> MethodSpec:
     """METHOD's row, or ONE with no capability for unknown methods."""
-    return METHODS.get(method, _UNKNOWN)
+    return METHODS.get(method) or DERIVED.get(method, _UNKNOWN)
+
+
+def known(method: str) -> bool:
+    """Whether METHOD has a row, written or derived."""
+    return method in METHODS or method in DERIVED
 
 
 def empty_for(method: str) -> Any:
@@ -308,4 +332,6 @@ CAP_METHODS: dict[str, str] = {
     'callHierarchyProvider': TD + 'prepareCallHierarchy',
     'typeHierarchyProvider': TD + 'prepareTypeHierarchy',
     'inlineCompletionProvider': TD + 'inlineCompletion',
+    'monikerProvider': TD + 'moniker',
+    'inlineValueProvider': TD + 'inlineValue',
 }

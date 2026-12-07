@@ -164,7 +164,9 @@ class MethodSpec:
     prefilter: str | None = None  # key into the prefilter registry (amended 2026-12-05, RA-0 a)
 ```
 
-Unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[0]` when admitted — today's behaviour. It has no `merge`, so a class-made fan-out of an extension method uses `generic` (§1). Routes may name such a method by its raw name (preset-routing).
+**LSP requests without a row** get one derived from the LSP metaModel (`strategy.DERIVED`; amended 2026-12-07, B-1): `lspspec.REQUESTS` (written by `tools/gen_lspspec.py`) gives each client-to-server request its `serverCapability` as `cap` and its result shape. An array result → MERGE `concat`, `EMPTY` `[]` (moniker, inlineValue); a `WorkspaceEdit` → MERGE `workspace_edit` (`will*Files`); anything else → ONE (textDocumentContent, `workspace/diagnostic`). They have no family: routes name them by method. `workspace_edit` concatenates `changes` per URI by rank; once any answer has `documentChanges`, every answer's edits go there (`changes` become `TextDocumentEdit`s with `version: null`); `changeAnnotations` merge, the higher rank winning. Before, these went to the first server whether or not it advertised them.
+
+Other unknown methods get `MethodSpec(ONE)`: no cap, so `cands[:1]` is `servers[0]` when admitted — today's behaviour. It has no `merge`, so a class-made fan-out of an extension method uses `generic` (§1). Routes may name such a method by its raw name (preset-routing).
 
 **PAIR with params (R6, C-8):** a PAIR target is `select_targets(spec.pair, METHODS[spec.pair], candidates(spec.pair, …, params), params)[:1]` with **this request's** params, so `prepareRename`, `rangesFormatting` and follow-ups pass document admission exactly as their parent does. `params=None` means advertisement only.
 
@@ -216,7 +218,7 @@ Principles: values failing `supports()` are omitted, never sent as `false`; `wor
 
 | Rule | Capabilities | Value |
 |---|---|---|
-| any-of | hover, documentHighlight, selectionRange, definition-likes, references | `true` if `targets_K` non-empty |
+| any-of | hover, documentHighlight, selectionRange, definition-likes, references, moniker, inlineValue | `true` if `targets_K` non-empty |
 | per-field | `completionProvider` | `triggerCharacters` ordered union; `resolveProvider` any; `allCommitCharacters` highest-ranked only (others copied into their items when `commitCharactersSupport`); `completionItem.labelDetailsSupport` any |
 | per-field | `codeActionProvider` | `resolveProvider` any; `codeActionKinds` union of kinds for which `routes.keeps_kind(server, kind)` is true (C-17), omitted if any target is `true` or kind-less; `documentation` union |
 | per-field | `inlayHintProvider`, `workspaceSymbolProvider` | `resolveProvider` any |
@@ -396,7 +398,7 @@ Toy servers (`test2.run_toy_server` plus the `upstream-fixes` harness: inbox, `s
 - Completion/codeAction dedup — same label, different edits.
 - Injecting diagnostics into an empty code-action context — with doc-filters' dedup (`doc-dedup`).
 - Per-preset timeout knobs — no user story yet.
-- `will*Files` fan-out, `workspace/diagnostic`, inlineValue, moniker, textDocumentContent — no target client needs them.
+- `workspace/diagnostic` merging (it is ONE; `workspaceDiagnostics` is never advertised); `will*Files` filter matching (a server gets every file operation its capability allows, whatever its `filters`).
 
 ## Open Questions
 

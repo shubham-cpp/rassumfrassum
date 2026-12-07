@@ -372,6 +372,37 @@ def merge_inlay(items: Sequence[Item], ctx: MergeCtx) -> Any:
     return sorted(out, key=_position_key)
 
 
+def merge_workspace_edit(items: Sequence[Item], ctx: MergeCtx) -> Any:
+    """WorkspaceEdits by rank as one: `changes` concatenated per URI,
+    or, once any answer has `documentChanges`, every answer's edits as
+    `documentChanges`; changeAnnotations merged, higher rank winning."""
+    edits = [it.payload for it in items if isinstance(it.payload, dict)]
+    as_docs = any(isinstance(e.get('documentChanges'), list) for e in edits)
+    changes: dict = {}
+    docs: list = []
+    notes: dict = {}
+    for e in edits:
+        if isinstance(e.get('documentChanges'), list):
+            docs.extend(e['documentChanges'])
+        elif isinstance(ch := e.get('changes'), dict):
+            for uri, xs in ch.items():
+                if not isinstance(xs, list):
+                    continue
+                if as_docs:
+                    doc = {'uri': uri, 'version': None}
+                    docs.append({'textDocument': doc, 'edits': xs})
+                else:
+                    changes.setdefault(uri, []).extend(xs)
+        if isinstance(ca := e.get('changeAnnotations'), dict):
+            notes = {**ca, **notes}
+    out: dict = {'documentChanges': docs} if as_docs else {}
+    if changes:
+        out['changes'] = changes
+    if notes:
+        out['changeAnnotations'] = notes
+    return out or _empty(ctx)
+
+
 def add_source_attribution(diags: Any, server: Any) -> None:
     """Give each diagnostic in DIAGS without a 'source' SERVER's name."""
     for d in diags if isinstance(diags, list) else []:
@@ -484,6 +515,7 @@ MERGES: dict[str, Callable[[Sequence[Item], MergeCtx], Any]] = {
     'pull_diagnostics': merge_pull_diagnostics,
     'workspace_symbols': merge_workspace_symbols,
     'inlay': merge_inlay,
+    'workspace_edit': merge_workspace_edit,
 }
 
 
@@ -693,6 +725,8 @@ _ANY = (
     'typeDefinitionProvider',
     'implementationProvider',
     'referencesProvider',
+    'monikerProvider',
+    'inlineValueProvider',
 )
 _CHOSEN = (
     'renameProvider',
