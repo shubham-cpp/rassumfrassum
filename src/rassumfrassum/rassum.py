@@ -262,6 +262,9 @@ class AggregationState:
     timer_ends: float = float('inf')  # loop time timeout_task fires
     deadline_task: asyncio.Task | None = field(default=None)
     params: Any = None  # the client's params, for process_responses
+    # True while the request is still being written to its targets:
+    # replies are recorded, completion waits (SPEC-core-protocol §1.1)
+    dispatching: bool = False
 
 
 def open_request(
@@ -855,7 +858,12 @@ async def run_multiplexer(
 
         record_reply(ag, proc, item)
         debug(outstanding_text(ag))
+        if not ag.dispatching:
+            await _settle(ag)
 
+    async def _settle(ag: AggregationState) -> None:
+        """AG got a reply: answer it, or (re)arm its timer."""
+        method = ag.method
         if ag.outstanding:
             # The first reply starts the aggregation timer (§10)
             if ag.timeout_task is None:
@@ -908,10 +916,18 @@ async def run_multiplexer(
         # list passes admits() too (SPEC-RA §1, F-14)
         target_servers = [t for t in result if logic.admits(t, method, params)]
         if target_servers:
+            # Record who must answer before the first write: a target
+            # may reply while process_request awaits for the next one
+            target_procs = {
+                cast(InferiorProcess, s.cookie) for s in target_servers
+            }
+            inflight_requests[req_id] = (method, params, target_procs)
+            ag = open_request(req_id, method, target_procs)
+            ag.params = params
+            ag.dispatching = True
+            response_aggregations[req_id] = ag
             # Send to selected servers; process_request may return
-            # per-server params.  A target that died meanwhile is
-            # refused, and then handled as a death (SPEC-CI §2 #3)
-            refused: list[InferiorProcess] = []
+            # per-server params
             logic.targets = target_servers
             for t in target_servers:
                 server_params = await logic.process_request(method, params, t)
@@ -924,21 +940,17 @@ async def run_multiplexer(
                     msg['params'] = server_params
                 if enqueue(cast(InferiorProcess, t.cookie), msg):
                     log_message(f"[{t.name}] -->", msg, method)
-                elif t.dead:
-                    refused.append(cast(InferiorProcess, t.cookie))
-
-            # Record who must answer
-            target_procs = {
-                cast(InferiorProcess, s.cookie) for s in target_servers
-            }
-            inflight_requests[req_id] = (method, params, target_procs)
-            ag = open_request(req_id, method, target_procs)
-            ag.params = params
-            response_aggregations[req_id] = ag
+            ag.dispatching = False
             ag.deadline_task = asyncio.create_task(request_deadline(ag))
             debug(outstanding_text(ag))
-            for p in refused:
-                await drop_dead_target(ag, p)
+            # A target that died meanwhile (refused, or dead before it
+            # answered) is handled as a death now (SPEC-CI §2 #3)
+            for p in [p for p in procs if p in ag.outstanding]:
+                if p.server.dead:
+                    await drop_dead_target(ag, p)
+            # Replies that came in meanwhile are settled now
+            if ag.aggregate and not ag.dispatched:
+                await _settle(ag)
         else:
             # Nobody to ask: the method's EMPTY reply (SPEC-RA §4)
             await _respond_to_client(
@@ -1131,8 +1143,8 @@ async def run_multiplexer(
         """PROC died before answering AG (SPEC-crash-isolation §2 #3):
         wait for the others; else answer with what arrived; else
         -32803."""
-        if proc not in ag.outstanding or ag.dispatched:
-            return
+        if proc not in ag.outstanding or ag.dispatched or ag.dispatching:
+            return  # while dispatching: handled once every target is written
         ag.outstanding.discard(proc)
         if (info := inflight_requests.get(ag.id)) is not None:
             info[2].discard(proc)

@@ -87,6 +87,7 @@ Spec: `…/#messageOrdering`, `…/#textDocument_didChange`.
      - Intercepts the lifecycle (§2) and `$/cancelRequest` (§3).
      - Otherwise runs the hook (`on_client_request` / `on_client_notification`) and `process_request`.
      - **Enqueues** the result on each target's writer queue, registers `inflight_requests` and arms the request deadline (§1.7).
+     - The request's state (every target outstanding) is registered **before** the first write. `process_request` may await between two targets' writes, and an earlier target can reply meanwhile: that reply is recorded in the state, never relayed on its own. Completion (all answered, `ready()`, the aggregation timer, a dead target) is decided only once every target has been written (§3.4).
      - It never awaits a server pipe or a server reply, and neither do the hooks it runs (§1.5). Response collection stays in the per-server readers and per-request aggregation tasks, as today.
    - **Writer, one per server.** Each `Server` owns a FIFO `outq` and one writer task that writes and `drain()`s. **Every** write to a server goes through `enqueue(server, msg)`: client-originated messages, rass-originated requests, `$/cancelRequest`, `exit`, and replies to server requests. Pipe order is therefore enqueue order.
 2. **Invariant.** For every server S, the client-originated messages S receives are a subsequence of the client's send order. A `$/cancelRequest` always follows the request it cancels.
