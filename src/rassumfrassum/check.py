@@ -14,7 +14,6 @@ import os
 import re
 import shutil
 import signal
-import string
 import subprocess
 import sys
 import time
@@ -793,49 +792,35 @@ def read_systemd_env() -> dict[str, str]:
     return parse_show_environment(p.stdout)
 
 
-# One-letter escapes in a $'...' value (bash ANSI-C quoting)
-_C_ESCAPES = {
-    'a': 7, 'b': 8, 'e': 27, 'E': 27, 'f': 12, 'n': 10, 'r': 13,
-    't': 9, 'v': 11, '\\': 92, "'": 39, '"': 34, '?': 63,
-}  # fmt: skip
+# A backslash escape in a $'...' value (bash ANSI-C quoting)
+_C_ESCAPE = re.compile(
+    r'\\(?:([0-7]{1,3})|x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{1,4})'
+    r'|U([0-9a-fA-F]{1,8})|(.))',
+    re.DOTALL,
+)
+_C_ONE_LETTER = dict(zip('abeEfnrtv\\\'"?', b'\a\b\x1b\x1b\f\n\r\t\v\\\'"?'))
 
 
 def _unescape_ansi_c(body: str) -> str:
     """Undo the $'...' quoting that systemd uses for unusual values.
     Octal and hex escapes are bytes, decoded as UTF-8 at the end."""
     out = bytearray()
-    i, n = 0, len(body)
-    while i < n:
-        c = body[i]
-        i += 1
-        if c != '\\' or i == n:
-            out += c.encode('utf-8', 'surrogateescape')
-            continue
-        c = body[i]
-        i += 1
-        if c in _C_ESCAPES:
-            out.append(_C_ESCAPES[c])
-        elif c in '01234567':
-            j = i - 1
-            while i < n and i - j < 3 and body[i] in '01234567':
-                i += 1
-            out.append(int(body[j:i], 8) & 0xFF)
-        elif c == 'x':
-            j = i
-            while i < n and i - j < 2 and body[i] in string.hexdigits:
-                i += 1
-            out += bytes([int(body[j:i], 16)]) if i > j else b'\\x'
-        elif c in 'uU':
-            j = i
-            width = 4 if c == 'u' else 8
-            while i < n and i - j < width and body[i] in string.hexdigits:
-                i += 1
-            if i > j:
-                out += chr(int(body[j:i], 16)).encode('utf-8')
-            else:
-                out += b'\\' + c.encode()
-        else:
+    pos = 0
+    for m in _C_ESCAPE.finditer(body):
+        out += body[pos : m.start()].encode('utf-8', 'surrogateescape')
+        pos = m.end()
+        octal, hex2, u4, u8, c = m.groups()
+        if octal:
+            out.append(int(octal, 8) & 0xFF)
+        elif hex2:
+            out.append(int(hex2, 16))
+        elif u4 or u8:
+            out += chr(int(u4 or u8, 16)).encode('utf-8')
+        elif c in _C_ONE_LETTER:
+            out.append(_C_ONE_LETTER[c])
+        else:  # unknown, or \x \u \U without digits: kept as is
             out += b'\\' + c.encode('utf-8', 'surrogateescape')
+    out += body[pos:].encode('utf-8', 'surrogateescape')
     return out.decode('utf-8', 'surrogateescape')
 
 
