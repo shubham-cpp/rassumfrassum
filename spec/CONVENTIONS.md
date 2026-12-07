@@ -32,8 +32,8 @@ src/rassumfrassum/
   preset.py      preset discovery and loading
   presets/*.py   bundled presets (python, tyruff, tslint, vue, vuetail, …)
   json.py, util.py, stdio.py
-  test2.py       LspTestEndpoint + fake-server helpers used by test scenarios
 test/<scenario>/ run.sh (+ client.py, server.py) — one directory per behavior
+test/test2.py    LspTestEndpoint + fake-server helpers used by test scenarios
 test/yoyo.py     wires client.py ↔ rass ↔ server.py processes
 spec/            capability-map, CONVENTIONS, SPEC-<id>.md, research/
 ```
@@ -61,7 +61,7 @@ New modules go in `src/rassumfrassum/` as flat files (e.g. `check.py`, `routing.
 ## Testing strategy
 
 - **Scenario tests are the unit of verification.** Every behavior in a spec's success criteria gets a `test/<scenario>/run.sh`:
-  - `client.py` uses `rassumfrassum.test2.LspTestEndpoint` and asserts on messages.
+  - `client.py` uses `test2.LspTestEndpoint` (from `test/test2.py`) and asserts on messages.
   - `server.py` is a scripted fake server; flags such as `--crash-after-init` or `--has-rename` select behavior.
   - Name scenarios after the behavior, e.g. `test/crash-secondary-keeps-session/`.
 - Tests that need real servers are allowed only where fake servers can't reproduce the behavior. They must `exit 77` (skip) when the server is missing.

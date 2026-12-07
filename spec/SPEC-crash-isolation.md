@@ -43,7 +43,7 @@ src/rassumfrassum/rassum.py      on_server_death(), death watchers, pre-initiali
 src/rassumfrassum/frassum.py     Server.dead/.death, admits() liveness clause, on_server_died()
                                  (diagnostics, commands, stash, registrations, progress)
 src/rassumfrassum/presets/vue.py Vue3Logic._broker: try/finally, always answers tsserver/response
-src/rassumfrassum/test2.py       toy-server --close-stdin-on / --exit-after / --bad-frame-on METHOD
+test/test2.py                    toy-server --close-stdin-on / --exit-after / --bad-frame-on METHOD
                                  (extends the upstream-fixes harness)
 test/crash-*/                    new scenarios; test/server-crash rewritten
 ```

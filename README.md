@@ -340,9 +340,6 @@ The codebase lives in `src/rassumfrassum/` and is split into several modules:
   like dict merging for debugging and monitoring the multiplexer's
   operation.
 
-- `test2.py` contains test utilities used by both client and server
-  test scripts.
-
 - `json.py` handles bare JSON-over-stdio logistics and is completely
   ignorant of LSP. It deals with protocol framing and I/O operations.
 
@@ -353,7 +350,7 @@ There are tests under `test/`. Each test is a subdir, usually with a
 multiple servers) and a `run.sh`, which creates a FIFO special file to
 wire up the stdio connections and launches `client.py` connected to
 `rass`.  `client.py` has the test assertions.  Both `client.py` and
-`server.py` use common utils from `src/rassumfrassum/test2.py`.
+`server.py` use common utils from `test/test2.py`.
 
 To run all tests, use `test/run-all.sh`.
 
