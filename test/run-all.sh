@@ -46,56 +46,75 @@ fi
 # exists (best effort; no 'gio' on macOS or Windows).
 OUTDIR=$(mktemp -d)
 
-# Convert TEST_DIRS to array for batch processing
-TEST_ARRAY=($TEST_DIRS)
-TOTAL_TESTS=${#TEST_ARRAY[@]}
-
-# Launch tests in batches
-for ((i=0; i<TOTAL_TESTS; i+=BATCH_SIZE)); do
-    PIDS=()
-    BATCH_END=$((i + BATCH_SIZE))
-    if [ $BATCH_END -gt $TOTAL_TESTS ]; then
-        BATCH_END=$TOTAL_TESTS
-    fi
-
-    # Launch current batch
-    for ((j=i; j<BATCH_END; j++)); do
-        d="${TEST_ARRAY[$j]}"
-        n=$(basename "$d")
-        echo "Start: $n"
-
-        # Run in background, capturing output and timing
-        (
-            start=$(now)
-            output=$(timeout "$TIMEOUT" "$d/run.sh" 2>&1)
-            rc=$?
-            end=$(now)
-            elapsed=$(awk "BEGIN {printf \"%.3f\", $end - $start}")
-
-            # Determine status with colors
-            case $rc in
-                0) status=$(colorize "PASSED" green) ;;
-                77) status=$(colorize "SKIPPED" yellow) ;;
-                124) status=$(colorize "TIMED OUT" red) ;;
-                *) status=$(colorize "FAILED" red) ;;
-            esac
-
-            # Save results
-            echo "$rc" > "$OUTDIR/$n.rc"
-            echo "$elapsed" > "$OUTDIR/$n.time"
-            echo "$output" > "$OUTDIR/$n.output"
-
-            # Print completion message
-            printf "%s: %s (%ss)\n" "$status" "$n" "$elapsed"
-        ) &
-        PIDS+=($!)
-    done
-
-    # Wait for current batch to finish
-    for pid in "${PIDS[@]}"; do
-        wait $pid
+# The slowest scenarios (5 s and up when idle) start first, so none of
+# them is left running alone at the end; the rest follow in name order.
+SLOW_FIRST=(streaming-pull-retrigger-bounded cancel-replies-once vue
+    aggregation-hygiene initialize-never-answered crash-log-hygiene
+    doc-snippets request-server-deadline lifecycle-shutdown-exit
+    drop-tardy-response check-hover-sample initialize-late-primary
+    parallel-server-requests)
+ORDERED=()
+for n in "${SLOW_FIRST[@]}"; do
+    for d in $TEST_DIRS; do
+        [ "$d" = "test/$n" ] && ORDERED+=("$d")
     done
 done
+for d in $TEST_DIRS; do
+    case " ${SLOW_FIRST[*]} " in
+        *" ${d#test/} "*) ;;
+        *) ORDERED+=("$d") ;;
+    esac
+done
+
+run_one() {
+    local d=$1 n
+    n=$(basename "$d")
+    echo "Start: $n"
+
+    # Run in background, capturing output and timing
+    (
+        start=$(now)
+        output=$(timeout "$TIMEOUT" "$d/run.sh" 2>&1)
+        rc=$?
+        end=$(now)
+        elapsed=$(awk "BEGIN {printf \"%.3f\", $end - $start}")
+
+        # Determine status with colors
+        case $rc in
+            0) status=$(colorize "PASSED" green) ;;
+            77) status=$(colorize "SKIPPED" yellow) ;;
+            124) status=$(colorize "TIMED OUT" red) ;;
+            *) status=$(colorize "FAILED" red) ;;
+        esac
+
+        # Save results
+        echo "$rc" > "$OUTDIR/$n.rc"
+        echo "$elapsed" > "$OUTDIR/$n.time"
+        echo "$output" > "$OUTDIR/$n.output"
+
+        # Print completion message
+        printf "%s: %s (%ss)\n" "$status" "$n" "$elapsed"
+    ) &
+}
+
+# Wait until one background test ends: 'wait -n' where bash has it
+# (4.3+), else poll (macOS's bash 3.2)
+if [ "${BASH_VERSINFO[0]}" -gt 4 ] ||
+    { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 3 ]; }; then
+    wait_one() { wait -n; }
+else
+    wait_one() { sleep 0.1; }
+fi
+
+# A rolling pool: at most BATCH_SIZE tests run at once, and a new one
+# starts as soon as any ends
+for d in "${ORDERED[@]}"; do
+    while [ $(($(jobs -pr | wc -l))) -ge "$BATCH_SIZE" ]; do
+        wait_one
+    done
+    run_one "$d"
+done
+wait
 
 echo
 
