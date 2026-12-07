@@ -5,7 +5,7 @@ import os
 
 from presetkit import scenario_file, toy
 
-SERVER = scenario_file('hung-server-does-not-block', 'server.py')
+SERVER = scenario_file('toy.py')
 
 
 def servers():

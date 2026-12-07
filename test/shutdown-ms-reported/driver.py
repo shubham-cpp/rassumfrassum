@@ -24,7 +24,7 @@ class RecordingLogic(LspLogic):
 
 
 def spec(label: str, *extra: str) -> ServerSpec:
-    server = os.path.join(here, 'server.py')
+    server = os.path.join(here, '..', 'lifecycle-shutdown-exit', 'server.py')
     return ServerSpec(
         label=label, cmd=(sys.executable, server, '--name', label, *extra)
     )

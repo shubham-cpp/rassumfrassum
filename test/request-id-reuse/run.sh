@@ -4,5 +4,5 @@ cd "$(dirname "$0")"
 . ../env.sh
 
 "$PYTHON" ../yoyo.py ./client.py --rass-- \
-    -- "$PYTHON" ./server.py --name s1 --has-definition --as-link \
-    -- "$PYTHON" ./server.py --name s2 --has-definition --in-dict
+    -- "$PYTHON" ../definition-aggregation/server.py --name s1 --has-definition --as-link \
+    -- "$PYTHON" ../definition-aggregation/server.py --name s2 --has-definition --in-dict

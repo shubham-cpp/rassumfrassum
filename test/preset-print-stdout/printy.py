@@ -14,5 +14,8 @@ def servers():
     print('PRESET-SERVERS')
     subprocess.run([sys.executable, '-c', "print('PRESET-CHILD')"], check=True)
     return [
-        {'name': 's1', 'cmd': [sys.executable, os.path.join(HERE, 'server.py')]}
+        {
+            'name': 's1',
+            'cmd': [sys.executable, os.path.join(HERE, '..', 'toy.py')],
+        }
     ]

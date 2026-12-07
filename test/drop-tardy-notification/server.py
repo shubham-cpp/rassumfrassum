@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Server for too-late-diagnostics-from-s1 test"""
+"""Server for drop-tardy-notification and late-diagnostics-from-s2"""
 
 import time
 

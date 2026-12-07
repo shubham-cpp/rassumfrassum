@@ -13,7 +13,10 @@ import tempfile
 
 TIMEOUT = 15 * float(os.environ.get('TIMEOUT_SCALE', '1') or 1)
 RASS = [sys.executable, '-m', 'rassumfrassum', '--log-level', 'warn', '--']
-SERVER = [sys.executable, os.path.join(os.path.dirname(__file__), 'server.py')]
+SERVER = [
+    sys.executable,
+    os.path.join(os.path.dirname(__file__), '..', 'toy.py'),
+]
 
 
 def frame(msg) -> bytes:

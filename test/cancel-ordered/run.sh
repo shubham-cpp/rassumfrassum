@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 dir=$(mk_tmp)
 
 "$PYTHON" ../yoyo.py ./client.py --rass-- \
-    -- "$PYTHON" ./server.py --name s1 --record "$dir/s1.rec" --definition-delay-ms 300 \
+    -- "$PYTHON" ../pipelined-hover-didchange/server.py --name s1 --record "$dir/s1.rec" --definition-delay-ms 300 \
     2>"$dir/stderr" || fail "session"
 
 "$PYTHON" - "$dir/s1.rec" <<'PY' || fail "s1's record"

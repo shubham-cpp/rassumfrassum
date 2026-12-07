@@ -8,7 +8,7 @@ import sys
 from presetkit import scenario_file
 
 PY = sys.executable
-SERVER = scenario_file('hung-server-does-not-block', 'server.py')
+SERVER = scenario_file('toy.py')
 
 
 def server(name, delay):

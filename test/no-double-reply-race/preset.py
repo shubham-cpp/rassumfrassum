@@ -14,7 +14,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 
 
 def servers():
-    server = os.path.join(here, 'server.py')
+    server = os.path.join(here, '..', 'toy.py')
     return [
         [sys.executable, server, '--name', 's1'],
         [sys.executable, server, '--name', 's2'],

@@ -20,7 +20,7 @@ rass --version 2>/dev/null | grep -q '^rass ' || fail "--version not on stdout"
 if ! on_windows; then
     # The real interpreter: a shim (mise) may put /dev/null on a closed fd 1
     real=$("$PY" -c 'import sys; print(sys.executable)')
-    err=$("$real" -m rassumfrassum --log-level silent -- "$PY" ./server.py 2>&1 >&- </dev/null)
+    err=$("$real" -m rassumfrassum --log-level silent -- "$PY" ../toy.py 2>&1 >&- </dev/null)
     rc=$?
     [ $rc = 1 ] || fail "(closed fd 1) rc=$rc, want 1: $err"
     [ "$err" = "rass: fatal: stdout is closed; no protocol channel" ] ||

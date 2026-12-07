@@ -14,8 +14,8 @@ fail() { echo "FAIL: $*"; cat "$TMP/err" 2>/dev/null; exit 1; }
 # ends them once rass is gone
 out=$("$PY" ../driver.py --after-init kill --stderr "$TMP/err" \
     --run "\"$PY\" ./check_groups.py $TMP/s1.pid $TMP/s2.pid" -- \
-    -- "$PY" ./server.py --name s1 --pid-file "$TMP/s1.pid" --stall-stdin \
-    -- "$PY" ./server.py --name s2 --pid-file "$TMP/s2.pid" --stall-stdin) ||
+    -- "$PY" ../toy.py --name s1 --pid-file "$TMP/s1.pid" --stall-stdin \
+    -- "$PY" ../toy.py --name s2 --pid-file "$TMP/s2.pid" --stall-stdin) ||
     fail "driver: $out"
 echo "$out"
 grep -qx 'rass-rc -9' <<<"$out" || fail "rass was not SIGKILLed: $out"

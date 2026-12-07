@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Server for pipelined-hover-didchange: hover answers with the number
+"""Server for pipelined-hover-didchange and cancel-ordered: hover answers with the number
 of didChange seen for the hovered URI; definition answers []."""
 
 import asyncio

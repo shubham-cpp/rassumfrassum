@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Server for lifecycle-shutdown-exit: run_toy_server plus toy_options,
+"""Server for lifecycle-shutdown-exit and shutdown-ms-reported: run_toy_server plus toy_options,
 and two ways to answer 'shutdown' badly:
 
   --shutdown-delay-ms N    answer 'shutdown' N ms late

@@ -8,5 +8,5 @@ cd "$(dirname "$0")"
 toy=(--request-after-init workspace/configuration '{"items": [{"section": "python"}]}'
      --expect-response '[{"pythonPath": "/usr/bin/python3"}]')
 "$PYTHON" ../yoyo.py ./client.py --rass-- \
-    -- "$PYTHON" ./server.py --name s1 "${toy[@]}" \
-    -- "$PYTHON" ./server.py --name s2 "${toy[@]}"
+    -- "$PYTHON" ../toy.py --name s1 "${toy[@]}" \
+    -- "$PYTHON" ../toy.py --name s2 "${toy[@]}"

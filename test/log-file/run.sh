@@ -12,7 +12,7 @@ TMP=$(mk_tmp)
 drive() {
     local name=$1; shift
     out=$("$PY" ../driver.py --after-init exit --stderr "$TMP/err-$name" -- \
-        "$@" -- "$PY" ./server.py --name s1) || fail "($name) driver: $out"
+        "$@" -- "$PY" ../toy.py --name s1) || fail "($name) driver: $out"
     grep -qx 'rass-rc 0' <<<"$out" || fail "($name) rass rc: $out"
 }
 

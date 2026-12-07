@@ -7,8 +7,8 @@ dir=$(mk_tmp)
 
 timeout "$(scaled_ms 60000 | awk '{print $1/1000}')" \
     "$PYTHON" ../yoyo.py --expect-rass-rc 0 ./client.py --rass-- \
-    -- "$PYTHON" ./server.py --name s1 \
-    -- "$PYTHON" ./server.py --name s2 --stall-stdin --pid-file "$dir/s2.pid" \
+    -- "$PYTHON" ../toy.py --name s1 \
+    -- "$PYTHON" ../toy.py --name s2 --stall-stdin --pid-file "$dir/s2.pid" \
     2>"$dir/stderr" || fail "session"
 
 pid=$(head -1 "$dir/s2.pid")
