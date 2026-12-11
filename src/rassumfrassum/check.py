@@ -902,7 +902,7 @@ SHEBANG_BYTES = 256
 LANGUAGE_IDS = {
     'py': 'python', 'pyi': 'python', 'ts': 'typescript',
     'tsx': 'typescriptreact', 'js': 'javascript', 'jsx': 'javascriptreact',
-    'vue': 'vue', 'css': 'css', 'scss': 'scss', 'less': 'less',
+    'vue': 'vue', 'svelte': 'svelte', 'css': 'css', 'scss': 'scss', 'less': 'less',
     'html': 'html', 'json': 'json', 'md': 'markdown', 'rs': 'rust',
     'go': 'go', 'lua': 'lua', 'sh': 'shellscript', 'toml': 'toml',
     'yaml': 'yaml', 'yml': 'yaml', 'c': 'c', 'cpp': 'cpp', 'nix': 'nix',

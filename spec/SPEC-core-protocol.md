@@ -161,6 +161,8 @@ Spec: `…/#shutdown`, `…/#exit`.
 
 7. **`processId`** (D8, owned here). In the `initialize` params sent to servers, set `processId` to `os.getpid()`. rass is the process that started them, so servers that watch their parent exit on their own if rass is SIGKILLed. This complements PDEATHSIG on macOS.
 
+8. **Root spelled under `$HOME`** (added 2026-12-07; opt-in, `--home-spelled-root`). With the flag, when `$HOME` is reached through a symlink (Fedora Atomic: `/home` -> `/var/home`), a `file:` `rootUri`, `rootPath` or `workspaceFolders[].uri` under `realpath($HOME)` is respelled under `$HOME` in the `initialize` params sent to servers. Kate canonicalizes the root (`QFileInfo::canonicalFilePath`) but not document URIs, so servers that compare paths as strings (svelte-language-server: tsconfig `include`, package.json `imports`) put every document outside the project. Other paths, other schemes and a non-symlinked `$HOME` are untouched. Logged at info. Opt-in because a client that builds every path from `getcwd()` (`rass check`, scripts) uses the resolved spelling for documents too, and respelling only its root would split them the other way. Scenario: `initialize-home-spelling`.
+
 ### 3. Cancellation, stragglers, error precedence: extends U2 (D6)
 
 Spec: `…/#cancelRequest`, `…/#errorCodes`, `…/#implementationConsiderations`.
@@ -295,6 +297,7 @@ Source for `capability-map.md` §Behaviour changes, the single sign-off list (R0
 - Malformed client input gets `-32700`/`-32600`, and a hook exception `-32603`, where the session used to end [emacs for `-32700`].
 - rass request ids become `rass-<nonce>-N` [emacs].
 - Servers see `processId` = rass's pid (not [emacs]: the signal scenarios read it; amended 2026-12-05, S5), and `dynamicRegistration: false` [emacs].
+- With `--home-spelled-root`, servers see an `initialize` root under `realpath($HOME)` respelled under `$HOME` when `$HOME` is a symlink (§2.8).
 - Registration ids [emacs] and server progress tokens seen by the client are namespaced (`0:w`).
 - Hung server → rc 1 with a `fatal()` line; SIGTERM/SIGINT → 143/130 (§2.6). With Kate the normal rc is 0 if servers finish within 200 ms, else 143.
 - Terminal Ctrl-C reaps every server's process group, grandchildren included.

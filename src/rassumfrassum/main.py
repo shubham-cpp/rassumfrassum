@@ -150,6 +150,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Pass every server diagnostic through: skip servers' "
         'diagnostics.ignore rules and the diagnostic_filter hook.',
     )
+    parser.add_argument(
+        '--home-spelled-root',
+        action='store_true',
+        help="Respell an initialize root under realpath($HOME) under "
+        "$HOME when $HOME is a symlink, for an editor (Kate) that "
+        'resolves symlinks in the root but not in document URIs.',
+    )
     add_option(parser, '--route')
     add_option(parser, '--logic-class')
     add_option(parser, '--no-config')

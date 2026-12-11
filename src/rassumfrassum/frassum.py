@@ -9,7 +9,7 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, cast
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 from .docfilter import (
     LANGUAGE_ALIASES,
@@ -625,6 +625,10 @@ class LspLogic:
         # The servers' parent is rass: a server that watches
         # processId must watch us, not the editor (§2.7)
         params['processId'] = os.getpid()
+        # Kate resolves symlinks in the root but not in document URIs
+        # (§2.8)
+        if getattr(self.opts, 'home_spelled_root', False):
+            _home_spelled_roots(params)
         caps = params.setdefault('capabilities', {})
         doc_caps = caps.setdefault('textDocument', {})
         if doc_caps.pop('$streamingDiagnostics', None):
@@ -2144,3 +2148,50 @@ def _uri_matches_pattern(
     except Exception:  # noqa: BLE001 (any bad pattern: forward)
         # Pattern matching error - be conservative and forward
         return True
+
+
+def home_spelling(path: str, home: str | None = None) -> str:
+    """PATH with a leading realpath($HOME) spelled as $HOME, when
+    $HOME is reached through a symlink (/home -> /var/home); else
+    PATH unchanged (SPEC-core-protocol §2.8)."""
+    home = os.environ.get('HOME') if home is None else home
+    if not home or not os.path.isabs(home):
+        return path
+    home = os.path.normpath(home)
+    real = os.path.realpath(home)
+    if real == home:
+        return path
+    if path == real or path.startswith(real.rstrip('/') + '/'):
+        return home + path[len(real) :]
+    return path
+
+
+def _home_spelled_uri(uri: str) -> str:
+    if not uri.startswith('file://'):
+        return uri
+    u = urlparse(uri)
+    path = unquote(u.path)
+    fixed = home_spelling(path)
+    if fixed == path:
+        return uri
+    return u._replace(path=quote(fixed)).geturl()
+
+
+def _home_spelled_roots(params: JSON) -> None:
+    """Respell rootUri, rootPath and workspaceFolders in PARAMS
+    (initialize) under $HOME's spelling (§2.8)."""
+    changed = []
+
+    def respell(holder: dict, key: str, fix: Callable[[str], str]) -> None:
+        old = holder.get(key)
+        if isinstance(old, str) and (new := fix(old)) != old:
+            holder[key] = new
+            changed.append(new)
+
+    respell(params, 'rootUri', _home_spelled_uri)
+    respell(params, 'rootPath', home_spelling)
+    for f in params.get('workspaceFolders') or ():
+        if isinstance(f, dict):
+            respell(f, 'uri', _home_spelled_uri)
+    if changed:
+        info(f"initialize: root respelled under $HOME: {', '.join(changed)}")
